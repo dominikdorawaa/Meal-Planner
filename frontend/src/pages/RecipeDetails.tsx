@@ -4,6 +4,7 @@ import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { todayIsoDate } from '../lib/planDates';
 import { RecipeGallery } from '../components/RecipeGallery';
+import { RecipePhotoViewer } from '../components/RecipePhotoViewer';
 import { recipeImages } from '../lib/recipeImage';
 import { NutritionSummary } from '../components/NutritionSummary';
 import { recipeExtraNutrients, type ExtraNutrient } from '../lib/nutrients';
@@ -68,6 +69,7 @@ export function RecipeDetails() {
   const [totalWeight, setTotalWeight] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [showMenu, setShowMenu] = useState(false);
+  const [viewedImage, setViewedImage] = useState<number | null>(null);
 
   const [inputType, setInputType] = useState<AmountInputType>('portions');
   const [portionInput, setPortionInput] = useState<number | ''>(1);
@@ -345,7 +347,11 @@ export function RecipeDetails() {
         </div>
       </div>
 
-      <RecipeGallery images={images} alt={recipe.name} />
+      <RecipeGallery images={images} alt={recipe.name} onOpen={setViewedImage} />
+
+      {viewedImage !== null && images.length > 0 && (
+        <RecipePhotoViewer images={images} startIndex={viewedImage} alt={recipe.name} onClose={() => setViewedImage(null)} />
+      )}
 
       <main className="relative -mt-7 w-full max-w-xl mx-auto rounded-t-[28px] bg-surface pt-5 flex flex-col">
         <div className="px-4">

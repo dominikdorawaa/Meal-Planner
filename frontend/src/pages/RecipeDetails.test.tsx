@@ -378,6 +378,28 @@ describe('RecipeDetails loading', () => {
   });
 });
 
+describe('RecipeDetails photos', () => {
+  it('shows the tapped photo in full only for viewing and closes the preview', async () => {
+    mocks.getRecipe.mockResolvedValue({
+      ...OWN_RECIPE,
+      images: [
+        { url: 'https://storage.example.com/a.jpg', focus_x: 50, focus_y: 50 },
+        { url: 'https://storage.example.com/b.jpg', focus_x: 50, focus_y: 50 },
+      ],
+    });
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipePhotoViewer.open', { index: 2 }) }));
+
+    const viewer = screen.getByRole('dialog', { name: t('recipePhotoViewer.title') });
+    expect(within(viewer).getByTestId('recipe-photo-viewer-counter').textContent).toBe('2/2');
+    expect(within(viewer).queryByRole('button', { name: t('recipePhotoViewer.remove') })).toBeNull();
+    expect(within(viewer).queryByRole('button', { name: new RegExp(t('recipePhotoViewer.add')) })).toBeNull();
+    fireEvent.click(within(viewer).getByRole('button', { name: t('recipePhotoViewer.close') }));
+    expect(screen.queryByRole('dialog', { name: t('recipePhotoViewer.title') })).toBeNull();
+  });
+});
+
 describe('RecipeDetails plan entries', () => {
   it('opens a plan entry added by weight with its grams and saves a changed amount', async () => {
     renderDetails(EDIT_PATH);

@@ -1,6 +1,7 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useCallback, useRef, type ChangeEvent } from 'react';
 import { t } from '../i18n';
 import { useBottomSheet } from '../lib/bottomSheet';
+import { useDialogFocus } from '../lib/dialog';
 
 interface RecipePhotoSheetProps {
   onPick: (files: File[]) => void;
@@ -11,7 +12,13 @@ const optionClass =
   'w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-container-low active:scale-[0.98] transition-all text-left';
 
 export function RecipePhotoSheet({ onPick, onClose }: RecipePhotoSheetProps) {
-  const sheetRef = useBottomSheet(true, onClose);
+  const swipeRef = useBottomSheet(true, onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useCallback((sheet: HTMLDivElement | null) => {
+    dialogRef.current = sheet;
+    return swipeRef(sheet);
+  }, [swipeRef]);
+  useDialogFocus(dialogRef, onClose);
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
 
@@ -27,6 +34,7 @@ export function RecipePhotoSheet({ onPick, onClose }: RecipePhotoSheetProps) {
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="recipe-photo-title"
         className="w-full sm:max-w-xl bg-surface rounded-t-[32px] px-6 pt-4 pb-safe-6 animate-slide-up shadow-2xl flex flex-col gap-2"
         onClick={event => event.stopPropagation()}

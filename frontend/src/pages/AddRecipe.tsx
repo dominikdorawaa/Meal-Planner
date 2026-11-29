@@ -21,6 +21,7 @@ import { t } from '../i18n';
 import { useCloseOnBack } from '../lib/backNavigation';
 import { RecipePhotoSheet } from '../components/RecipePhotoSheet';
 import { RecipePhotoFocusSheet } from '../components/RecipePhotoFocusSheet';
+import { RecipePhotoViewer } from '../components/RecipePhotoViewer';
 import {
   imagePosition,
   makeMainImage,
@@ -103,6 +104,7 @@ export default function AddRecipe() {
   const [showPhotoSheet, setShowPhotoSheet] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [editedImage, setEditedImage] = useState<number | null>(null);
+  const [viewedImage, setViewedImage] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -116,7 +118,7 @@ export default function AddRecipe() {
     setProductTarget(null);
   };
 
-  useCloseOnBack(hasUnsavedChanges && !showLeaveConfirm && !isSaving && !isUploadingPhoto, () => setShowLeaveConfirm(true));
+  useCloseOnBack(hasUnsavedChanges && !showLeaveConfirm && !isSaving && !isUploadingPhoto && viewedImage === null, () => setShowLeaveConfirm(true));
   useCloseOnBack(showIngredientSearch, closeIngredientSearch);
   useCloseOnBack(amountTarget !== null, () => setAmountTarget(null));
 
@@ -228,6 +230,7 @@ export default function AddRecipe() {
   const removeImage = (index: number) => {
     setPhotoError(null);
     setEditedImage(null);
+    if (images.length <= 1) setViewedImage(null);
     setImages(current => current.filter((_, i) => i !== index));
   };
 
@@ -359,8 +362,8 @@ export default function AddRecipe() {
                   <div key={image.url} className={`relative aspect-[4/3] overflow-hidden bg-surface-container-low ${index === 0 ? 'col-span-3 rounded-[22px]' : 'rounded-2xl'}`}>
                     <button
                       type="button"
-                      onClick={() => setEditedImage(index)}
-                      aria-label={t('recipeForm.photoEdit', { index: index + 1 })}
+                      onClick={() => setViewedImage(index)}
+                      aria-label={t('recipePhotoViewer.open', { index: index + 1 })}
                       className="absolute inset-0 w-full h-full active:scale-[0.97] transition-transform"
                     >
                       <img src={image.url} alt="" className="w-full h-full object-cover" style={{ objectPosition: imagePosition(image) }} />
@@ -612,6 +615,25 @@ export default function AddRecipe() {
             setIngredientToDelete(null);
           }}
           onCancel={() => setIngredientToDelete(null)}
+        />
+      )}
+
+      {viewedImage !== null && images.length > 0 && (
+        <RecipePhotoViewer
+          images={images}
+          startIndex={viewedImage}
+          alt={name.trim() || t('recipePhotoViewer.title')}
+          onClose={() => setViewedImage(null)}
+          editing={{
+            canAdd: images.length + uploadingCount < MAX_RECIPE_IMAGES,
+            uploading: isUploadingPhoto,
+            error: photoError,
+            covered: showPhotoSheet || editedImage !== null,
+            onAdd: () => setShowPhotoSheet(true),
+            onFrame: setEditedImage,
+            onMakeMain: index => setImages(current => makeMainImage(current, index)),
+            onRemove: removeImage,
+          }}
         />
       )}
 
