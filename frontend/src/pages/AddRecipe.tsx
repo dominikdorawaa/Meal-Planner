@@ -627,6 +627,8 @@ export default function AddRecipe() {
           editing={{
             canAdd: images.length + uploadingCount < MAX_RECIPE_IMAGES,
             uploading: isUploadingPhoto,
+            error: photoError,
+            covered: showPhotoSheet || editedImage !== null,
             onAdd: () => setShowPhotoSheet(true),
             onFrame: setEditedImage,
             onMakeMain: index => setImages(current => makeMainImage(current, index)),

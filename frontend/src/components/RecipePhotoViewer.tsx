@@ -1,11 +1,14 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type UIEvent } from 'react';
 import { t } from '../i18n';
 import { useBottomSheet } from '../lib/bottomSheet';
+import { useDialogFocus } from '../lib/dialog';
 import type { RecipeImage } from '../lib/recipeImage';
 
 export interface RecipePhotoViewerEditing {
   canAdd: boolean;
   uploading: boolean;
+  error: string | null;
+  covered: boolean;
   onAdd: () => void;
   onFrame: (index: number) => void;
   onMakeMain: (index: number) => void;
@@ -35,7 +38,14 @@ function clampIndex(index: number, count: number): number {
 }
 
 export function RecipePhotoViewer({ images, startIndex, alt, onClose, editing }: RecipePhotoViewerProps) {
-  const rootRef = useBottomSheet(true, onClose);
+  const covered = editing?.covered ?? false;
+  const swipeRef = useBottomSheet(true, onClose, covered);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useCallback((root: HTMLDivElement | null) => {
+    dialogRef.current = root;
+    return swipeRef(root);
+  }, [swipeRef]);
+  useDialogFocus(dialogRef, onClose, !covered);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const count = images.length;
   const [position, setPosition] = useState<Position>(() => {
@@ -75,8 +85,7 @@ export function RecipePhotoViewer({ images, startIndex, alt, onClose, editing }:
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') onClose();
-    else if (event.key === 'ArrowLeft') goTo(shown - 1);
+    if (event.key === 'ArrowLeft') goTo(shown - 1);
     else if (event.key === 'ArrowRight') goTo(shown + 1);
     else return;
     event.preventDefault();
@@ -89,11 +98,13 @@ export function RecipePhotoViewer({ images, startIndex, alt, onClose, editing }:
       role="dialog"
       aria-modal="true"
       aria-label={t('recipePhotoViewer.title')}
+      tabIndex={-1}
+      inert={covered}
       onKeyDown={handleKeyDown}
-      className="dark fixed inset-0 z-[150] flex flex-col bg-black text-white animate-fade-in"
+      className="dark fixed inset-0 z-[150] flex flex-col bg-black text-white outline-hidden animate-fade-in"
     >
       <div className="relative flex items-center justify-between gap-3 px-4 pt-safe-3 pb-3">
-        <button type="button" autoFocus onClick={onClose} aria-label={t('recipePhotoViewer.close')} className={roundButtonClass}>
+        <button type="button" onClick={onClose} aria-label={t('recipePhotoViewer.close')} className={roundButtonClass}>
           <span aria-hidden="true" className="material-symbols-outlined">close</span>
         </button>
         {count > 1 && (
@@ -171,6 +182,9 @@ export function RecipePhotoViewer({ images, startIndex, alt, onClose, editing }:
               />
             ))}
           </div>
+        )}
+        {editing?.error && (
+          <p role="alert" className="text-sm font-semibold text-error text-center">{editing.error}</p>
         )}
         {editing && (
           <div className="flex items-stretch gap-2 max-w-md w-full mx-auto">

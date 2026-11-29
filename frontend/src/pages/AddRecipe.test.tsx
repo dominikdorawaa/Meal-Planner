@@ -765,6 +765,33 @@ describe('AddRecipe photos', () => {
     expect(viewerAdd()?.hasAttribute('disabled')).toBe(false);
   });
 
+  it('shows in the preview why a photo from it was not added', async () => {
+    mocks.uploadImage.mockRejectedValue(new ApiError('Zdjęcie jest za duże.', 413));
+    editedRecipeWithOnePhoto();
+
+    fireEvent.click(await screen.findByRole('button', { name: viewPhoto(1) }));
+    fireEvent.click(viewerAdd()!);
+    fireEvent.change(screen.getByTestId('recipe-photo-gallery'), { target: { files: [photoFile()] } });
+
+    expect((await within(viewer()).findByRole('alert')).textContent).toBe('Zdjęcie jest za duże.');
+  });
+
+  it('closes the framing sheet with escape before the preview', async () => {
+    editedRecipeWithPhotos();
+    await screen.findByRole('button', { name: viewPhoto(1) });
+
+    openFraming(1);
+    expect(document.activeElement).toBe(framingSheet());
+    expect(screen.getByRole('dialog', { name: t('recipePhotoViewer.title'), hidden: true }).hasAttribute('inert')).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: t('recipePhoto.focusTitle') })).toBeNull();
+    expect(viewer().hasAttribute('inert')).toBe(false);
+    expect(document.activeElement?.textContent).toContain(t('recipePhotoViewer.frame'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('closes the preview when its last photo is removed', async () => {
     editedRecipeWithOnePhoto();
 

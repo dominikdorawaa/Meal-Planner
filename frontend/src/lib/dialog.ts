@@ -13,10 +13,12 @@ export function useLockPageScroll() {
   }, []);
 }
 
-export function useDialogFocus(dialogRef: RefObject<HTMLDivElement | null>, onClose: () => void) {
+export function useDialogFocus(dialogRef: RefObject<HTMLDivElement | null>, onClose: () => void, active = true) {
   const latestClose = useRef(onClose);
+  const latestActive = useRef(active);
   useEffect(() => {
     latestClose.current = onClose;
+    latestActive.current = active;
   });
 
   useEffect(() => {
@@ -24,6 +26,7 @@ export function useDialogFocus(dialogRef: RefObject<HTMLDivElement | null>, onCl
     dialogRef.current?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!latestActive.current) return;
       const dialog = dialogRef.current;
       if (event.key === 'Escape') {
         latestClose.current();

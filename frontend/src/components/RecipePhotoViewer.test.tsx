@@ -20,6 +20,8 @@ function editing(overrides: Partial<RecipePhotoViewerEditing> = {}): RecipePhoto
   return {
     canAdd: true,
     uploading: false,
+    error: null,
+    covered: false,
     onAdd: vi.fn(),
     onFrame: vi.fn(),
     onMakeMain: vi.fn(),
@@ -163,5 +165,41 @@ describe('RecipePhotoViewer', () => {
 
     expect(counter()).toBe('2/2');
     expect(screen.getAllByRole('img').map(photo => photo.getAttribute('src'))).toEqual([A.url, B.url]);
+  });
+});
+
+describe('RecipePhotoViewer focus', () => {
+  it('moves focus into the preview, keeps it there and gives it back on close', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(<RecipePhotoViewer images={[A]} startIndex={0} alt="Pasta" onClose={vi.fn()} editing={editing()} />);
+    const dialog = screen.getByRole('dialog');
+    const remove = screen.getByRole('button', { name: t('recipePhotoViewer.remove') });
+
+    expect(document.activeElement).toBe(dialog);
+    remove.focus();
+    fireEvent.keyDown(remove, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('recipePhotoViewer.close') }));
+
+    unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('ignores keys and swipes while a sheet covers it', () => {
+    const onClose = vi.fn();
+    render(<RecipePhotoViewer images={[A, B]} startIndex={0} alt="Pasta" onClose={onClose} editing={editing({ covered: true })} />);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('recipe-photo-viewer-scroller').closest('[inert]')).not.toBeNull();
+  });
+
+  it('shows why a photo was not added', () => {
+    renderViewer([A], { editing: editing({ error: 'Too big' }) });
+
+    expect(screen.getByRole('alert').textContent).toBe('Too big');
   });
 });

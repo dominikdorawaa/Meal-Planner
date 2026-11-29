@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { t } from '../i18n';
 import { useBottomSheet } from '../lib/bottomSheet';
+import { useDialogFocus } from '../lib/dialog';
 import { imagePosition, moveFocus, nudgeFocus, type RecipeImage } from '../lib/recipeImage';
 
 interface RecipePhotoFocusSheetProps {
@@ -23,7 +24,13 @@ const optionClass =
   'w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-container-low active:scale-[0.98] transition-all text-left';
 
 export function RecipePhotoFocusSheet({ image, isMain, onDone, onMakeMain, onRemove, onClose }: RecipePhotoFocusSheetProps) {
-  const sheetRef = useBottomSheet(true, onClose);
+  const swipeRef = useBottomSheet(true, onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useCallback((sheet: HTMLDivElement | null) => {
+    dialogRef.current = sheet;
+    return swipeRef(sheet);
+  }, [swipeRef]);
+  useDialogFocus(dialogRef, onClose);
   const imageRef = useRef<HTMLImageElement>(null);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const [draft, setDraft] = useState(image);
@@ -65,6 +72,7 @@ export function RecipePhotoFocusSheet({ image, isMain, onDone, onMakeMain, onRem
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="recipe-photo-focus-title"
         className="w-full sm:max-w-xl bg-surface rounded-t-[32px] px-6 pt-4 pb-safe-6 animate-slide-up shadow-2xl flex flex-col gap-2"
         onClick={event => event.stopPropagation()}
