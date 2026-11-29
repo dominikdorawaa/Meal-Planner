@@ -1,56 +1,138 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.off.OffLookupService;
+import com.calendories.server.off.OffProduct;
+import com.calendories.server.product.ExtraNutrients;
+import com.calendories.server.product.Measure;
+import com.calendories.server.product.MeasureKind;
+import com.calendories.server.product.MeasureKindRepository;
 import com.calendories.server.product.Product;
 import com.calendories.server.product.ProductFilters;
 import com.calendories.server.product.ProductPage;
 import com.calendories.server.product.ProductService;
+import com.calendories.server.product.ProductSource;
+import com.calendories.server.product.ProductStatus;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IngredientMatcherTest {
 
     private static final String EMAIL = "cook@example.com";
+    private static final Locale POLISH = Locale.forLanguageTag("pl");
+    private static final BooleanSupplier ALLOWED = () -> true;
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final ProductService productService = mock(ProductService.class);
-    private final IngredientMatcher matcher = new IngredientMatcher(productService);
+    private final OffLookupService offLookupService = mock(OffLookupService.class);
+    private final MeasureKindRepository measureKindRepository = mock(MeasureKindRepository.class);
+    private final OpenRouterChat chat = mock(OpenRouterChat.class);
+    private final IngredientMatcher matcher = new IngredientMatcher(productService, offLookupService,
+            measureKindRepository, chat);
+
+    @BeforeEach
+    void defaults() {
+        when(productService.search(anyString(), any(ProductFilters.class), eq(0), anyInt(), eq(EMAIL)))
+                .thenReturn(new ProductPage(List.of(), 0, 5, false));
+        when(offLookupService.search(anyString())).thenReturn(List.of());
+        when(measureKindRepository.findAllById(anyIterable()))
+                .thenReturn(List.of(kind("piece", 5000), kind("tbsp", 100), kind("package", 5000)));
+    }
 
     private void found(String query, Product... products) {
-        when(productService.search(eq(query), any(ProductFilters.class), eq(0), anyInt(), eq(EMAIL)))
-                .thenReturn(new ProductPage(List.of(products), 0, 1, false));
+        when(productService.search(eq(query), any(ProductFilters.class), eq(0), eq(IngredientMatcher.CANDIDATES), eq(EMAIL)))
+                .thenReturn(new ProductPage(List.of(products), 0, 5, false));
+    }
+
+    private void answers(String... contents) {
+        when(chat.configured()).thenReturn(true);
+        var stub = when(chat.complete(anyString(), any()));
+        for (String content : contents) {
+            stub = stub.thenReturn(content);
+        }
     }
 
     private static Product product(String name, String unit) {
         Product product = new Product();
         product.setName(name);
         product.setUnit(unit);
+        product.setSource(ProductSource.OPEN_FOOD_FACTS);
         return product;
+    }
+
+    private static Product basic(String name, String unit) {
+        Product product = product(name, unit);
+        product.setSource(ProductSource.BASIC);
+        return product;
+    }
+
+    private static MeasureKind kind(String code, double maxBaseAmount) {
+        MeasureKind kind = new MeasureKind();
+        kind.setCode(code);
+        kind.setMaxBaseAmount(maxBaseAmount);
+        kind.setMaxAmount(100.0);
+        return kind;
+    }
+
+    private static OffProduct offProduct(String code, String name) {
+        return new OffProduct(code, name, "Brand", 300.0, 5.0, 2.0, 60.0, ExtraNutrients.NONE, "", true, null);
+    }
+
+    private List<ImportedIngredient> match(BooleanSupplier aiRequest, ExtractedIngredient... ingredients) {
+        return matcher.match(Arrays.asList(ingredients), EMAIL, POLISH, aiRequest);
+    }
+
+    private ImportedIngredient matchOne(ExtractedIngredient ingredient) {
+        return match(ALLOWED, ingredient).getFirst();
+    }
+
+    private static ImportedIngredient imported(String name, double amount, String unit, Product product, String search) {
+        return new ImportedIngredient(name, amount, unit, product, false, search);
+    }
+
+    private JsonNode sentRequest(int call) {
+        ArgumentCaptor<Object> request = ArgumentCaptor.forClass(Object.class);
+        verify(chat, times(call + 1)).complete(anyString(), request.capture());
+        return MAPPER.readTree((String) request.getAllValues().get(call));
     }
 
     @Test
     void keepsAmountWithoutProductWhenNothingIsFound() {
-        found("gochujang");
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Pasta gochujang", "gochujang", 2, "tbsp", 36.0));
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Pasta gochujang", "gochujang", 2, "tbsp", 36.0), EMAIL);
-
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Pasta gochujang", 2, "tbsp", null));
+        assertThat(ingredient).isEqualTo(imported("Pasta gochujang", 2, "tbsp", null, "gochujang"));
     }
 
     @Test
-    void keepsUnitThatTheProductSupports() {
+    void keepsUnitThatTheProductSupportsWithoutAi() {
         Product flour = product("Mąka pszenna", "100g");
         found("mąka", flour);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Mąka", 250, "g", flour));
+        assertThat(ingredient).isEqualTo(imported("Mąka", 250, "g", flour, "mąka"));
+        verify(chat, never()).complete(anyString(), any());
     }
 
     @Test
@@ -58,9 +140,9 @@ class IngredientMatcherTest {
         Product butter = product("Masło", "100g");
         found("masło", butter);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Masło", "masło", 2, "slice", 20.0), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Masło", "masło", 2, "slice", 20.0));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Masło", 20.0, "g", butter));
+        assertThat(ingredient).isEqualTo(imported("Masło", 20.0, "g", butter, "masło"));
     }
 
     @Test
@@ -68,9 +150,9 @@ class IngredientMatcherTest {
         Product milk = product("Mleko", "100ml");
         found("mleko", milk);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Mleko", "mleko", 1, "slice", 250.0), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 1, "slice", 250.0));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Mleko", 250.0, "ml", milk));
+        assertThat(ingredient).isEqualTo(imported("Mleko", 250.0, "ml", milk, "mleko"));
     }
 
     @Test
@@ -78,9 +160,9 @@ class IngredientMatcherTest {
         Product sugar = product("Cukier", "100g");
         found("cukier", sugar);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Cukier", "cukier", 1, "slice", null), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Cukier", "cukier", 1, "slice", null));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Cukier", 100, "g", sugar));
+        assertThat(ingredient).isEqualTo(imported("Cukier", 100, "g", sugar, "cukier"));
     }
 
     @Test
@@ -88,9 +170,9 @@ class IngredientMatcherTest {
         Product bun = product("Bułka", "pc");
         found("bułka", bun);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Bułka", "bułka", 80, "g", 80.0), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Bułka", "bułka", 80, "g", 80.0));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Bułka", 1, "piece", bun));
+        assertThat(ingredient).isEqualTo(imported("Bułka", 1, "piece", bun, "bułka"));
     }
 
     @Test
@@ -98,8 +180,238 @@ class IngredientMatcherTest {
         Product bun = product("Bułka", "pc");
         found("bułka", bun);
 
-        ImportedIngredient ingredient = matcher.match(new ExtractedIngredient("Bułki", "bułka", 3, "piece", null), EMAIL);
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Bułki", "bułka", 3, "piece", null));
 
-        assertThat(ingredient).isEqualTo(new ImportedIngredient("Bułki", 3, "piece", bun));
+        assertThat(ingredient).isEqualTo(imported("Bułki", 3, "piece", bun, "bułka"));
+    }
+
+    @Test
+    void doesNotAskAiWhenTheDailyLimitIsUsedUp() {
+        Product flour = product("Mąka pszenna", "100g");
+        found("mąka", flour);
+        when(chat.configured()).thenReturn(true);
+
+        List<ImportedIngredient> ingredients = match(() -> false, new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+
+        assertThat(ingredients).containsExactly(imported("Mąka", 250, "g", flour, "mąka"));
+        verify(chat, never()).complete(anyString(), any());
+    }
+
+    @Test
+    void letsAiChooseTheCandidateAndConvertTheAmount() {
+        Product branded = product("Oliwa z oliwek Monini", "100ml");
+        Product oil = basic("Oliwa z oliwek", "100ml");
+        oil.addMeasure(kind("tbsp", 100), 14);
+        found("oliwa", branded, oil);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2.04, \"unit\": \"tbsp\"}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Oliwa", "oliwa", 30, "ml", 30.0));
+
+        assertThat(ingredient).isEqualTo(imported("Oliwa", 2.0, "tbsp", oil, "oliwa"));
+        JsonNode sent = sentRequest(0).path("ingredients").path(0);
+        assertThat(sent.path("candidates").path(0).path("name").asString()).isEqualTo("Oliwa z oliwek");
+        assertThat(sent.path("candidates").path(0).path("measures").path("tbsp").asDouble()).isEqualTo(14);
+        assertThat(sent.path("candidates").path(1).path("per").asString()).isEqualTo("100ml");
+    }
+
+    @Test
+    void describesPieceProductsForAi() {
+        found("bułka", product("Bułka", "pc"));
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"piece\"}]}");
+
+        matchOne(new ExtractedIngredient("Bułki", "bułka", 2, "piece", null));
+
+        assertThat(sentRequest(0).path("ingredients").path(0).path("candidates").path(0).path("per").asString())
+                .isEqualTo("piece");
+    }
+
+    @Test
+    void keepsRecipeAmountWhenAiGivesAMeasureTheProductLacks() {
+        Product flour = product("Mąka", "100g");
+        found("mąka", flour);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"bar\"}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+
+        assertThat(ingredient).isEqualTo(imported("Mąka", 250, "g", flour, "mąka"));
+    }
+
+    @Test
+    void capsTinyAndHugeAmountsFromAi() {
+        Product flour = product("Mąka", "100g");
+        found("mąka", flour);
+        found("cukier", flour);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 0.01, \"unit\": \"g\"},"
+                + "{\"id\": 1, \"product\": 1, \"amount\": 99999, \"unit\": \"g\"}]}");
+
+        List<ImportedIngredient> ingredients = match(ALLOWED, new ExtractedIngredient("Mąka", "mąka", 1, "g", 1.0),
+                new ExtractedIngredient("Cukier", "cukier", 1, "g", 1.0));
+
+        assertThat(ingredients).extracting(ImportedIngredient::amount).containsExactly(0.1, 5000.0);
+    }
+
+    @Test
+    void fallsBackToTheFirstCandidateWhenAiAnswerIsBroken() {
+        Product flour = product("Mąka", "100g");
+        found("mąka", flour);
+        when(chat.configured()).thenReturn(true);
+        when(chat.complete(anyString(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"));
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+
+        assertThat(ingredient).isEqualTo(imported("Mąka", 250, "g", flour, "mąka"));
+        verify(offLookupService, never()).search(anyString());
+    }
+
+    @Test
+    void fallsBackToTheFirstCandidateWhenAiSkipsAnIngredient() {
+        Product flour = product("Mąka", "100g");
+        found("mąka", flour);
+        answers("{\"ingredients\": [{\"product\": 1}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+
+        assertThat(ingredient.product()).isSameAs(flour);
+    }
+
+    @Test
+    void takesProductFromOpenFoodFactsWhenNoCandidateFits() {
+        found("gochujang", product("Sos czosnkowy", "100g"));
+        OffProduct paste = offProduct("5900000000015", "Pasta gochujang");
+        when(offLookupService.search("gochujang")).thenReturn(List.of(offProduct("5900000000022", "Ketchup"), paste));
+        Product saved = product("Pasta gochujang", "100g");
+        when(offLookupService.keep(paste)).thenReturn(saved);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null}]}",
+                "{\"ingredients\": [{\"id\": 0, \"product\": 2}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Pasta gochujang", "gochujang", 50, "g", 50.0));
+
+        assertThat(ingredient).isEqualTo(imported("Pasta gochujang", 50, "g", saved, "gochujang"));
+        JsonNode offRequest = sentRequest(1).path("ingredients").path(0);
+        assertThat(offRequest.path("candidates").path(1).path("name").asString()).isEqualTo("Pasta gochujang");
+        assertThat(offRequest.path("candidates").path(1).path("kcal").asDouble()).isEqualTo(300);
+    }
+
+    @Test
+    void searchesOpenFoodFactsForAtMostThreeIngredients() {
+        answers("{\"ingredients\": [{\"id\": 0}, {\"id\": 1}, {\"id\": 2}, {\"id\": 3}]}");
+
+        match(ALLOWED, new ExtractedIngredient("A", "a", 1, "g", 1.0), new ExtractedIngredient("B", "b", 1, "g", 1.0),
+                new ExtractedIngredient("C", "c", 1, "g", 1.0), new ExtractedIngredient("D", "d", 1, "g", 1.0));
+
+        verify(offLookupService, times(IngredientMatcher.MAX_OFF_SEARCHES)).search(anyString());
+        verify(offLookupService, never()).search("d");
+        verify(chat, times(1)).complete(anyString(), any());
+    }
+
+    @Test
+    void survivesAFailedOpenFoodFactsSearch() {
+        when(offLookupService.search("a")).thenThrow(new IllegalStateException("down"));
+        answers("{\"ingredients\": [{\"id\": 0}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("A", "a", 1, "g", 1.0));
+
+        assertThat(ingredient.product()).isNull();
+    }
+
+    @Test
+    void estimatesProductWhenOpenFoodFactsHasNoneEither() {
+        when(offLookupService.search("gochujang")).thenReturn(List.of(offProduct("5900000000015", "Ketchup")));
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null, \"estimate\": {\"name\": \"Pasta gochujang\","
+                        + " \"per\": \"100g\", \"kcal\": 210, \"protein\": 4, \"fat\": 1.5, \"carbs\": 45,"
+                        + " \"measures\": {\"tbsp\": 18, \"piece\": 0, \"package\": 500, \"spoon\": 10},"
+                        + " \"amount\": 2, \"unit\": \"tbsp\"}}]}",
+                "{\"ingredients\": [{\"id\": 0, \"product\": null}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Gochujang", "gochujang", 2, "tbsp", 36.0));
+
+        assertThat(ingredient.estimated()).isTrue();
+        assertThat(ingredient.amount()).isEqualTo(2);
+        assertThat(ingredient.unit()).isEqualTo("tbsp");
+        Product product = ingredient.product();
+        assertThat(product.getId()).isNull();
+        assertThat(product.getName()).isEqualTo("Pasta gochujang");
+        assertThat(product.getUnit()).isEqualTo("100g");
+        assertThat(product.getKcal()).isEqualTo(210);
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.PENDING);
+        assertThat(product.getSource()).isEqualTo(ProductSource.USER);
+        assertThat(product.getMeasures()).extracting(Measure::code).containsExactly("g", "tbsp");
+    }
+
+    @Test
+    void estimatesLiquidsPerHundredMillilitresAndUsesIngredientName() {
+        answers("{\"ingredients\": [{\"id\": 0, \"estimate\": {\"name\": \"\", \"per\": \"100ml\", \"kcal\": 40,"
+                + " \"protein\": 0, \"fat\": 0, \"carbs\": 10, \"amount\": 200, \"unit\": \"ml\"}}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Sok z yuzu", "yuzu", 200, "ml", 200.0));
+
+        assertThat(ingredient.product().getName()).isEqualTo("Sok z yuzu");
+        assertThat(ingredient.product().getUnit()).isEqualTo("100ml");
+        assertThat(ingredient.amount()).isEqualTo(200);
+        assertThat(ingredient.unit()).isEqualTo("ml");
+    }
+
+    @Test
+    void shortensLongEstimatedNames() {
+        String longName = "x".repeat(300);
+        answers("{\"ingredients\": [{\"id\": 0, \"estimate\": {\"name\": \"" + longName + "\", \"kcal\": 40,"
+                + " \"protein\": 1, \"fat\": 1, \"carbs\": 5}}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("X", "x", 10, "g", 10.0));
+
+        assertThat(ingredient.product().getName()).hasSize(IngredientMatcher.MAX_NAME_LENGTH);
+    }
+
+    @Test
+    void dropsEstimateWithImpossibleNutrition() {
+        answers("{\"ingredients\": [{\"id\": 0, \"estimate\": {\"name\": \"Pasta\", \"kcal\": 50, \"protein\": 90,"
+                + " \"fat\": 40, \"carbs\": 30, \"amount\": 1, \"unit\": \"tbsp\"}}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Pasta", "pasta", 1, "tbsp", 18.0));
+
+        assertThat(ingredient).isEqualTo(imported("Pasta", 1, "tbsp", null, "pasta"));
+    }
+
+    @Test
+    void usesEstimateWhenOpenFoodFactsChoiceIsNotAllowed() {
+        when(offLookupService.search("gochujang")).thenReturn(List.of(offProduct("5900000000015", "Pasta gochujang")));
+        answers("{\"ingredients\": [{\"id\": 0, \"estimate\": {\"name\": \"Pasta gochujang\", \"kcal\": 210,"
+                + " \"protein\": 4, \"fat\": 1.5, \"carbs\": 45, \"amount\": 36, \"unit\": \"g\"}}]}");
+        AtomicInteger calls = new AtomicInteger();
+
+        List<ImportedIngredient> ingredients = match(() -> calls.incrementAndGet() == 1,
+                new ExtractedIngredient("Gochujang", "gochujang", 2, "tbsp", 36.0));
+
+        assertThat(ingredients.getFirst().estimated()).isTrue();
+        verify(offLookupService, never()).keep(any());
+    }
+
+    @Test
+    void ignoresOpenFoodFactsChoiceOutsideTheCandidates() {
+        when(offLookupService.search("gochujang")).thenReturn(List.of(offProduct("5900000000015", "Pasta gochujang")));
+        answers("{\"ingredients\": [{\"id\": 0}]}", "{\"ingredients\": [{\"id\": 0, \"product\": 7}, {\"id\": 5}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Gochujang", "gochujang", 2, "tbsp", 36.0));
+
+        assertThat(ingredient.product()).isNull();
+        verify(offLookupService, never()).keep(any());
+    }
+
+    @Test
+    void sendsEveryIngredientOfEveryRecipeInOneRequest() {
+        found("jajko", basic("Jajko", "100g"));
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1}, {\"id\": 1, \"product\": 1}]}");
+        List<ExtractedIngredient> ingredients = new ArrayList<>(List.of(
+                new ExtractedIngredient("Jajko", "jajko", 2, "piece", 100.0),
+                new ExtractedIngredient("Jajka", "jajko", 3, "piece", 150.0)));
+
+        List<ImportedIngredient> matched = matcher.match(ingredients, EMAIL, POLISH, ALLOWED);
+
+        assertThat(matched).hasSize(2);
+        assertThat(sentRequest(0).path("ingredients")).hasSize(2);
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(chat).complete(prompt.capture(), any());
+        assertThat(prompt.getValue()).contains("Polish");
     }
 }

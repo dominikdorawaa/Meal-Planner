@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -51,7 +53,7 @@ public class RecipeImportService {
         ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
         List<ImportedRecipe> recipes;
         try {
-            recipes = importWith(source, userId, email);
+            recipes = importWith(source, userId, email, attempt);
             outcome = ImportAttemptStatus.SUCCEEDED;
         } catch (RecipeReaderException exception) {
             log.warn("Recipe import failed: {}", exception.reason(), exception);
@@ -64,14 +66,20 @@ public class RecipeImportService {
         return new RecipeImportResult(recipes, quota.status(userId));
     }
 
-    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email) {
-        List<ExtractedRecipe> extracted = reader.read(source, LocaleContextHolder.getLocale());
+    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email, RecipeImportAttempt attempt) {
+        Locale language = LocaleContextHolder.getLocale();
+        List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
         }
+        List<ExtractedIngredient> allIngredients = extracted.stream()
+                .flatMap(recipe -> recipe.ingredients().stream())
+                .toList();
+        Iterator<ImportedIngredient> matched = matcher.match(allIngredients, email, language,
+                () -> quota.useExtraRequest(attempt)).iterator();
         List<ImportedRecipe> recipes = extracted.stream()
                 .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
-                        recipe.ingredients().stream().map(ingredient -> matcher.match(ingredient, email)).toList(),
+                        recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
                         recipe.steps(), null))
                 .toList();
         if (recipes.size() != 1 || !extracted.getFirst().dishPhoto()) {

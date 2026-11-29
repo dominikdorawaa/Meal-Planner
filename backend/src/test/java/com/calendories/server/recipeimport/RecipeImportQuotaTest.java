@@ -52,7 +52,7 @@ class RecipeImportQuotaTest {
     void countsSuccessfulAndRecentPendingImportsOfTheCurrentUtcDay() {
         userAttempts(ImportAttemptStatus.SUCCEEDED, DAY_START, 2);
         userAttempts(ImportAttemptStatus.PENDING, PENDING_SINCE, 1);
-        when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(10L);
+        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(10L);
 
         assertThat(quota.status(USER)).isEqualTo(new ImportQuotaStatus(2, 5, NEXT_DAY, true));
     }
@@ -101,10 +101,30 @@ class RecipeImportQuotaTest {
 
     @Test
     void blocksEveryoneAfterAppDailyLimit() {
-        when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
+        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
 
         assertThat(quota.status(USER).available()).isFalse();
         assertThat(rejection(() -> quota.start(USER)).getMessageKey()).isEqualTo(RecipeImportQuota.UNAVAILABLE_TODAY);
+    }
+
+    @Test
+    void countsExtraProviderRequestsOfAnImport() {
+        RecipeImportAttempt attempt = quota.start(USER);
+
+        assertThat(quota.useExtraRequest(attempt)).isTrue();
+
+        assertThat(attempt.getProviderRequests()).isEqualTo(2);
+        verify(repository, times(2)).save(attempt);
+    }
+
+    @Test
+    void refusesExtraProviderRequestsAfterAppDailyLimit() {
+        RecipeImportAttempt attempt = quota.start(USER);
+        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
+
+        assertThat(quota.useExtraRequest(attempt)).isFalse();
+
+        assertThat(attempt.getProviderRequests()).isEqualTo(1);
     }
 
     @Test

@@ -1,4 +1,6 @@
 import type { Product } from './apiClient';
+import type { ProductPrefill } from './barcodeLookup';
+import { isBaseMeasure } from './measures';
 import type { IngredientDraft } from './recipeIngredient';
 import { newRecipeImage, type RecipeImage } from './recipeImage';
 import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
@@ -19,6 +21,8 @@ export interface ImportedIngredient {
   amount: number;
   unit: string;
   product: Product | null;
+  estimated?: boolean;
+  search?: string | null;
 }
 
 export interface ImportedRecipe {
@@ -55,8 +59,40 @@ export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft
       amount: Number(ingredient.amount) || 0,
       unit: ingredient.unit,
       product: ingredient.product ?? null,
+      estimated: Boolean(ingredient.product && ingredient.estimated),
+      search: ingredient.search || undefined,
     })),
     instructions: recipe.steps.map(step => newStepDraft({ name: step.name ?? '', text: step.text })),
+  };
+}
+
+export function needsCreating(product: Product | null | undefined): product is Product {
+  return Boolean(product && !product.id);
+}
+
+export function estimatedProductPayload(product: Product) {
+  return {
+    name: product.name,
+    kcal: product.kcal,
+    protein: product.protein,
+    fat: product.fat,
+    carbs: product.carbs,
+    unit: product.unit ?? '100g',
+    measures: (product.measures ?? [])
+      .filter(measure => !isBaseMeasure(product, measure.code))
+      .map(measure => ({ code: measure.code, base_amount: measure.base_amount, default: Boolean(measure.default) })),
+  };
+}
+
+export function estimatedProductPrefill(product: Product): ProductPrefill {
+  return {
+    name: product.name,
+    kcal: product.kcal,
+    protein: product.protein,
+    fat: product.fat,
+    carbs: product.carbs,
+    unit: product.unit ?? '100g',
+    measures: product.measures ?? [],
   };
 }
 

@@ -68,6 +68,15 @@ public class RecipeImportQuota {
         return repository.save(new RecipeImportAttempt(userId, ImportAttemptStatus.PENDING, clock.instant()));
     }
 
+    public synchronized boolean useExtraRequest(RecipeImportAttempt attempt) {
+        if (!appAvailable(dayStart())) {
+            return false;
+        }
+        attempt.countProviderRequest();
+        repository.save(attempt);
+        return true;
+    }
+
     public void finish(RecipeImportAttempt attempt, ImportAttemptStatus outcome) {
         attempt.finish(outcome);
         repository.save(attempt);
@@ -82,7 +91,7 @@ public class RecipeImportQuota {
 
     private boolean appAvailable(Instant dayStart) {
         return !repository.existsByStatusAndCreatedAtGreaterThanEqual(ImportAttemptStatus.PROVIDER_LIMIT, dayStart)
-                && repository.countByStatusInAndCreatedAtGreaterThanEqual(PROVIDER_REQUESTS, dayStart) < appDailyLimit;
+                && repository.sumProviderRequests(PROVIDER_REQUESTS, dayStart) < appDailyLimit;
     }
 
     private Instant dayStart() {
