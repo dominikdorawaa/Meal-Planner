@@ -1,5 +1,6 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.recipe.RecipeImageType;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class OpenRouterRecipeReaderTest {
     void sendsTextAndImageAndReadsRecipes() {
         OpenRouterRecipeReader reader = reader(200, ANSWER, "secret-key");
 
-        var recipes = reader.read(new ImportSource("Omlet z 2 jajek", new byte[]{1, 2, 3}, "image/png"),
+        var recipes = reader.read(new ImportSource("Omlet z 2 jajek", new byte[]{1, 2, 3}, RecipeImageType.PNG),
                 Locale.forLanguageTag("pl"));
 
         assertThat(recipes).singleElement().satisfies(recipe -> assertThat(recipe.name()).isEqualTo("Omlet"));
@@ -78,7 +79,7 @@ class OpenRouterRecipeReaderTest {
     void sendsOnlyImageWhenThereIsNoText() {
         OpenRouterRecipeReader reader = reader(200, ANSWER, "secret-key");
 
-        reader.read(new ImportSource("", new byte[]{1}, "image/jpeg"), Locale.ENGLISH);
+        reader.read(new ImportSource("", new byte[]{1}, RecipeImageType.JPEG), Locale.ENGLISH);
 
         JsonNode parts = MAPPER.readTree(requestBody.get()).path("messages").path(1).path("content");
         assertThat(parts).hasSize(1);
@@ -104,6 +105,19 @@ class OpenRouterRecipeReaderTest {
 
         assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
                 RecipeReaderException.Reason.DAILY_LIMIT);
+    }
+
+    @Test
+    void asksToConvertAmericanCups() {
+        assertThat(OpenRouterRecipeReader.PROMPT).contains("American").contains("szklanka");
+    }
+
+    @Test
+    void treatsLongErrorBodyAsFailureWithoutLoggingItWhole() {
+        OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterRecipeReader.MAX_LOGGED_BODY_LENGTH * 2), "key");
+
+        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+                RecipeReaderException.Reason.FAILED);
     }
 
     @Test

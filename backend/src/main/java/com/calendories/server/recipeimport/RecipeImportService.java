@@ -31,6 +31,9 @@ public class RecipeImportService {
     static final String FAILED = "recipe-import.failed";
     static final String NOT_CONFIGURED = "recipe-import.not-configured";
 
+    private record Failure(ImportAttemptStatus outcome, HttpStatus status, String messageKey) {
+    }
+
     private final RecipeService recipeService;
     private final RecipeImportQuota quota;
     private final RecipeReader reader;
@@ -44,40 +47,50 @@ public class RecipeImportService {
     public RecipeImportResult importRecipes(MultipartFile file, String text, String email) {
         UUID userId = recipeService.requireUser(email).getId();
         ImportSource source = source(file, text);
-        quota.ensureAllowed(userId);
-        List<ExtractedRecipe> extracted = read(source, userId);
-        if (extracted.isEmpty()) {
-            quota.record(userId, false);
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
+        RecipeImportAttempt attempt = quota.start(userId);
+        ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
+        List<ImportedRecipe> recipes;
+        try {
+            recipes = importWith(source, userId, email);
+            outcome = ImportAttemptStatus.SUCCEEDED;
+        } catch (RecipeReaderException exception) {
+            log.warn("Recipe import failed: {}", exception.reason(), exception);
+            Failure failure = failure(exception.reason());
+            outcome = failure.outcome();
+            throw new ApiException(failure.status(), failure.messageKey());
+        } finally {
+            quota.finish(attempt, outcome);
         }
-        quota.record(userId, true);
-        String imageUrl = extracted.size() == 1 && extracted.getFirst().dishPhoto() ? storePhoto(source, userId) : null;
-        List<ImportedRecipe> recipes = extracted.stream()
-                .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
-                        recipe.ingredients().stream().map(ingredient -> matcher.match(ingredient, email)).toList(),
-                        recipe.steps(), imageUrl))
-                .toList();
         return new RecipeImportResult(recipes, quota.status(userId));
     }
 
-    private List<ExtractedRecipe> read(ImportSource source, UUID userId) {
-        try {
-            return reader.read(source, LocaleContextHolder.getLocale());
-        } catch (RecipeReaderException exception) {
-            log.warn("Recipe import failed: {}", exception.reason(), exception);
-            if (exception.reason() == RecipeReaderException.Reason.NOT_CONFIGURED) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, NOT_CONFIGURED);
-            }
-            quota.record(userId, false);
-            if (exception.reason() == RecipeReaderException.Reason.DAILY_LIMIT) {
-                quota.markExhaustedForToday();
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, RecipeImportQuota.UNAVAILABLE_TODAY);
-            }
-            if (exception.reason() == RecipeReaderException.Reason.BUSY) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
-            }
-            throw new ApiException(HttpStatus.BAD_GATEWAY, FAILED);
+    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email) {
+        List<ExtractedRecipe> extracted = reader.read(source, LocaleContextHolder.getLocale());
+        if (extracted.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
         }
+        List<ImportedRecipe> recipes = extracted.stream()
+                .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
+                        recipe.ingredients().stream().map(ingredient -> matcher.match(ingredient, email)).toList(),
+                        recipe.steps(), null))
+                .toList();
+        if (recipes.size() != 1 || !extracted.getFirst().dishPhoto()) {
+            return recipes;
+        }
+        ImportedRecipe recipe = recipes.getFirst();
+        return List.of(new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(), recipe.ingredients(),
+                recipe.steps(), storePhoto(source, userId)));
+    }
+
+    private static Failure failure(RecipeReaderException.Reason reason) {
+        return switch (reason) {
+            case NOT_CONFIGURED -> new Failure(ImportAttemptStatus.PROVIDER_REJECTED, HttpStatus.SERVICE_UNAVAILABLE,
+                    NOT_CONFIGURED);
+            case DAILY_LIMIT -> new Failure(ImportAttemptStatus.PROVIDER_LIMIT, HttpStatus.SERVICE_UNAVAILABLE,
+                    RecipeImportQuota.UNAVAILABLE_TODAY);
+            case BUSY -> new Failure(ImportAttemptStatus.PROVIDER_REJECTED, HttpStatus.SERVICE_UNAVAILABLE, BUSY);
+            case FAILED -> new Failure(ImportAttemptStatus.FAILED, HttpStatus.BAD_GATEWAY, FAILED);
+        };
     }
 
     private static ImportSource source(MultipartFile file, String text) {
@@ -97,16 +110,17 @@ public class RecipeImportService {
         byte[] content = read(file);
         RecipeImageType type = RecipeImageType.detect(content)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, IMAGE_UNSUPPORTED));
-        return new ImportSource(trimmed, content, type.contentType());
+        return new ImportSource(trimmed, content, type);
     }
 
     private String storePhoto(ImportSource source, UUID userId) {
         if (!source.hasImage()) {
             return null;
         }
-        String extension = RecipeImageType.detect(source.image()).map(RecipeImageType::extension).orElse("jpg");
+        RecipeImageType type = source.imageType();
         try {
-            return storage.store(userId + "/" + UUID.randomUUID() + "." + extension, source.image(), source.imageType());
+            return storage.store(userId + "/" + UUID.randomUUID() + "." + type.extension(), source.image(),
+                    type.contentType());
         } catch (RuntimeException exception) {
             log.warn("Could not keep the imported dish photo", exception);
             return null;

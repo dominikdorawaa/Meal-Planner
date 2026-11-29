@@ -25,6 +25,7 @@ import java.util.Map;
 public class OpenRouterRecipeReader implements RecipeReader {
 
     static final String DAILY_LIMIT_MARKER = "free-models-per-day";
+    static final int MAX_LOGGED_BODY_LENGTH = 500;
 
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
@@ -34,8 +35,9 @@ public class OpenRouterRecipeReader implements RecipeReader {
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
             - Write every name, ingredient and step in %s, translating when the source uses another language.
-            - "unit" is one of: g, ml, piece, tbsp, tsp, cup, pinch, clove, slice. Convert ounces, pounds and other
-              units to g or ml, and keep spoons, cups and pieces as they are.
+            - "unit" is one of: g, ml, piece, tbsp, tsp, cup, pinch, clove, slice. Convert ounces, pounds, American
+              cups and other units to g or ml. Use "cup" only for a Polish glass of 250 ml ("szklanka"), and keep
+              spoons, pinches, cloves, slices and pieces as they are.
             - "grams" is your estimate of the ingredient weight in grams, or millilitres for liquids.
             - "search" is a short generic product name in %s to look up in a food database, without brands,
               amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil".
@@ -98,7 +100,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
             parts.add(Map.of("type", "text", "text", source.text()));
         }
         if (source.hasImage()) {
-            String data = "data:" + source.imageType() + ";base64," + Base64.getEncoder().encodeToString(source.image());
+            String data = "data:" + source.imageType().contentType() + ";base64," + Base64.getEncoder().encodeToString(source.image());
             parts.add(Map.of("type", "image_url", "image_url", Map.of("url", data)));
         }
         return Map.of(
@@ -125,7 +127,8 @@ public class OpenRouterRecipeReader implements RecipeReader {
     private static RecipeReaderException failure(RestClientResponseException exception) {
         int status = exception.getStatusCode().value();
         String body = exception.getResponseBodyAsString();
-        log.warn("OpenRouter request failed with status {}: {}", status, body);
+        log.warn("OpenRouter request failed with status {}: {}", status,
+                body.length() > MAX_LOGGED_BODY_LENGTH ? body.substring(0, MAX_LOGGED_BODY_LENGTH) : body);
         if (status == 429 && body.contains(DAILY_LIMIT_MARKER)) {
             return new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, exception);
         }

@@ -72,10 +72,15 @@ afterEach(() => {
 });
 
 describe('ImportRecipe', () => {
-  it('shows how many imports are left today', async () => {
+  it('shows how many imports are left today and when the limit renews', async () => {
     renderImport();
 
     expect(await screen.findByText('Zostały 3 importy na dziś')).toBeTruthy();
+    expect(screen.getByText('Limit odnowi się za 2 h 30 min.')).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
+
+    expect(await screen.findByText('Limit odnowi się za 1 h 30 min.')).toBeTruthy();
   });
 
   it('imports a resized photo and opens the filled form', async () => {
@@ -180,7 +185,7 @@ describe('ImportRecipe', () => {
     expect(await screen.findByText('Wykorzystano dzisiejsze importy. Kolejne za 2 h 30 min.')).toBeTruthy();
     expect((screen.getByRole('button', { name: new RegExp(t('recipeImport.camera')) }) as HTMLButtonElement).disabled).toBe(true);
 
-    await act(async () => { vi.advanceTimersByTime(2 * 60 * 60_000 + 30_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60 * 60_000 + 30_000); });
 
     expect(await screen.findByText('Wykorzystano dzisiejsze importy. Kolejne za 30 min.')).toBeTruthy();
   });

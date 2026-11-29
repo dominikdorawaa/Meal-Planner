@@ -19,8 +19,8 @@ function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
-    return () => window.clearInterval(timer);
+    const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
+    return () => clearInterval(timer);
   }, [active]);
   return now;
 }
@@ -50,6 +50,7 @@ function QuotaLine({ quota, now }: { quota: ImportQuota; now: number }) {
   return (
     <p role="status" className="text-sm font-medium text-on-surface-variant px-1">
       {t(`recipeImport.remaining.${pluralForm(quota.remaining)}` as MessageKey, { count: quota.remaining })}
+      <span className="block text-xs mt-0.5">{t('recipeImport.resetsIn', { time: countdownLabel(quota.resets_at, now) })}</span>
     </p>
   );
 }
@@ -65,7 +66,7 @@ export default function ImportRecipe() {
   const [found, setFound] = useState<ImportedRecipe[]>([]);
 
   const blocked = quota !== null && (!quota.available || quota.remaining === 0);
-  const now = useNow(blocked);
+  const now = useNow(quota !== null);
 
   useEffect(() => {
     let active = true;

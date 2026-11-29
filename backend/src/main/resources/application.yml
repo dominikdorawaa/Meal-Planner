@@ -57,6 +57,7 @@ server:
 
 recipe-import:
   user-daily-limit: ${RECIPE_IMPORT_USER_DAILY_LIMIT:5}
+  user-daily-failure-limit: ${RECIPE_IMPORT_USER_DAILY_FAILURE_LIMIT:10}
   app-daily-limit: ${RECIPE_IMPORT_APP_DAILY_LIMIT:50}
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}

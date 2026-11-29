@@ -758,5 +758,6 @@
   "units.slice.one": "slice",
   "units.slice.few": "slices",
   "units.slice.many": "slices",
-  "units.slice.other": "slices"
+  "units.slice.other": "slices",
+  "recipeImport.resetsIn": "The limit renews in {time}."
 }

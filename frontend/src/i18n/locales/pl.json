@@ -758,5 +758,6 @@
   "units.slice.one": "plaster",
   "units.slice.few": "plastry",
   "units.slice.many": "plastrów",
-  "units.slice.other": "plastra"
+  "units.slice.other": "plastra",
+  "recipeImport.resetsIn": "Limit odnowi się za {time}."
 }

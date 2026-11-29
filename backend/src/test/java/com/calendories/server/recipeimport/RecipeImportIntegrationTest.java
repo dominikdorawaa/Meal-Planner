@@ -3,10 +3,12 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
 import com.calendories.server.recipe.RecipeImageStorage;
+import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeStep;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
 import com.calendories.server.user.UserRole;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,8 +17,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
@@ -29,7 +31,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,6 +62,17 @@ class RecipeImportIntegrationTest {
 
     @MockitoBean
     private RecipeImageStorage storage;
+
+    @Autowired
+    private RecipeImportAttemptRepository attempts;
+
+    @MockitoSpyBean
+    private IngredientMatcher matcher;
+
+    @AfterEach
+    void clearAttempts() {
+        attempts.deleteAll();
+    }
 
     private User saveUser() {
         User user = new User();
@@ -140,7 +155,7 @@ class RecipeImportIntegrationTest {
         ArgumentCaptor<ImportSource> source = ArgumentCaptor.forClass(ImportSource.class);
         verify(reader).read(source.capture(), any());
         assertThat(source.getValue().image()).isEqualTo(PNG);
-        assertThat(source.getValue().imageType()).isEqualTo("image/png");
+        assertThat(source.getValue().imageType()).isEqualTo(RecipeImageType.PNG);
     }
 
     @Test
@@ -219,6 +234,46 @@ class RecipeImportIntegrationTest {
     }
 
     @Test
+    void doesNotCountBusyProviderTowardsTheSharedLimit() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"));
+
+        mockMvc.perform(importText(user, "Omlet")).andExpect(status().isServiceUnavailable());
+
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.PROVIDER_REJECTED);
+    }
+
+    @Test
+    void stopsUserAfterTooManyFailedAttempts() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of());
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(importText(user, "Kot")).andExpect(status().isUnprocessableContent());
+        }
+
+        mockMvc.perform(importText(user, "Kot"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("Za dużo nieudanych prób na dziś. Spróbuj jutro."));
+        verify(reader, times(10)).read(any(), any());
+    }
+
+    @Test
+    void countsImportAsFailedWhenMatchingBreaks() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        doThrow(new IllegalStateException("search down")).when(matcher).match(any(), anyString());
+
+        mockMvc.perform(importText(user, "Zupa")).andExpect(status().is5xxServerError());
+
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.FAILED);
+        mockMvc.perform(get("/api/recipe-imports/quota").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(jsonPath("$.remaining").value(5));
+    }
+
+    @Test
     void reportsFailedReading() throws Exception {
         User user = saveUser();
         when(reader.read(any(), any()))
@@ -241,7 +296,6 @@ class RecipeImportIntegrationTest {
     }
 
     @Test
-    @DirtiesContext
     void closesImportForTodayWhenProviderLimitIsReached() throws Exception {
         User user = saveUser();
         when(reader.read(any(), any()))
