@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { t } from '../i18n';
 import { addDaysToIsoDate, todayIsoDate } from '../lib/planDates';
 import { fullDayLabel, shortDayLabel, weekStartOf } from '../lib/planTarget';
@@ -79,6 +79,9 @@ describe('PlanTargetSheet', () => {
   });
 
   it('adds with a thumbnail and waits for a meal to be chosen', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 25, 12));
+    onTestFinished(() => { vi.useRealTimers(); });
     const today = todayIsoDate();
     const { onConfirm, consumedForDay } = renderSheet({
       mode: 'add',
