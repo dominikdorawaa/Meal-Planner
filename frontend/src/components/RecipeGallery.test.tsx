@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RecipeGallery } from './RecipeGallery';
 import { DEFAULT_RECIPE_IMAGE_URLS } from '../lib/recipeImage';
@@ -58,5 +58,22 @@ describe('RecipeGallery', () => {
 
     expect(screen.queryByTestId('recipe-gallery')).toBeNull();
     expect(screen.getAllByRole('img', { name: 'Pasta' })[0].getAttribute('src')).toBe(DEFAULT_RECIPE_IMAGE_URLS.light);
+  });
+});
+
+describe('RecipeGallery opening photos', () => {
+  it('opens the tapped photo when it can be opened', () => {
+    const onOpen = vi.fn();
+    render(<RecipeGallery images={images} alt="Pasta" onOpen={onOpen} />);
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipePhotoViewer.open', { index: 2 }) }));
+
+    expect(onOpen).toHaveBeenCalledWith(1);
+  });
+
+  it('offers no photo buttons without a way to open them', () => {
+    render(<RecipeGallery images={images} alt="Pasta" />);
+
+    expect(screen.queryByRole('button', { name: t('recipePhotoViewer.open', { index: 1 }) })).toBeNull();
   });
 });

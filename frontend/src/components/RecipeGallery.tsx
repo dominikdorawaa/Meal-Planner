@@ -3,7 +3,14 @@ import { t } from '../i18n';
 import type { RecipeImage } from '../lib/recipeImage';
 import { RecipeCoverImage } from './RecipeCoverImage';
 
-export function RecipeGallery({ images, alt, children }: { images: RecipeImage[]; alt: string; children?: ReactNode }) {
+interface RecipeGalleryProps {
+  images: RecipeImage[];
+  alt: string;
+  children?: ReactNode;
+  onOpen?: (index: number) => void;
+}
+
+export function RecipeGallery({ images, alt, children, onOpen }: RecipeGalleryProps) {
   const [current, setCurrent] = useState(0);
   const count = images.length;
   const shown = Math.min(current, Math.max(0, count - 1));
@@ -31,6 +38,14 @@ export function RecipeGallery({ images, alt, children }: { images: RecipeImage[]
                 className="absolute inset-0 w-full h-full"
                 imgClassName="absolute inset-0 w-full h-full object-cover"
               />
+              {onOpen && (
+                <button
+                  type="button"
+                  onClick={() => onOpen(index)}
+                  aria-label={t('recipePhotoViewer.open', { index: index + 1 })}
+                  className="absolute inset-0 w-full h-full"
+                />
+              )}
             </div>
           ))}
         </div>

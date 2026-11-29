@@ -5,6 +5,7 @@ import AddRecipe from './AddRecipe';
 import { t } from '../i18n';
 import { MEASURE_KINDS, measure, withMeasures } from '../lib/measureFixtures';
 import { ApiError } from '../lib/apiClient';
+import { installBackNavigation } from '../lib/backNavigation';
 
 const mocks = vi.hoisted(() => ({
   getRecipe: vi.fn(),
@@ -537,7 +538,28 @@ function choosePhotos(source: 'camera' | 'gallery', files = [photoFile()]) {
   return files;
 }
 
-const editPhoto = (index: number) => t('recipeForm.photoEdit', { index });
+const viewPhoto = (index: number) => t('recipePhotoViewer.open', { index });
+const viewer = () => screen.getByRole('dialog', { name: t('recipePhotoViewer.title') });
+const framingSheet = () => screen.getByRole('dialog', { name: t('recipePhoto.focusTitle') });
+const viewerCounter = () => within(viewer()).getByTestId('recipe-photo-viewer-counter').textContent;
+const viewerAdd = () => within(viewer()).queryByRole('button', { name: new RegExp(t('recipePhotoViewer.add')) });
+
+function openFraming(index: number) {
+  fireEvent.click(screen.getByRole('button', { name: viewPhoto(index) }));
+  fireEvent.click(within(viewer()).getByRole('button', { name: t('recipePhotoViewer.frame') }));
+}
+
+function closeViewer() {
+  fireEvent.click(within(viewer()).getByRole('button', { name: t('recipePhotoViewer.close') }));
+}
+
+function editedRecipeWithOnePhoto() {
+  mocks.getRecipe.mockResolvedValue({
+    id: 'r1', name: 'Owsianka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, own: true, ingredients: [],
+    images: [{ url: 'https://storage.example.com/a.jpg', focus_x: 50, focus_y: 50 }],
+  });
+  renderAddRecipe('/edit-recipe/r1');
+}
 
 function editedRecipeWithPhotos() {
   mocks.getRecipe.mockResolvedValue({
@@ -567,7 +589,7 @@ describe('AddRecipe photos', () => {
     const [file] = choosePhotos('gallery');
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    await screen.findByRole('button', { name: editPhoto(1) });
+    await screen.findByRole('button', { name: viewPhoto(1) });
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(file);
     expect(mocks.uploadImage).toHaveBeenCalledWith(expect.any(Blob));
     expect(document.querySelector('img')?.getAttribute('src')).toBe('https://storage.example.com/recipe-images/u1/photo.jpg');
@@ -591,7 +613,7 @@ describe('AddRecipe photos', () => {
     expect(screen.getByRole('button', { name: t('recipeForm.save') }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: t('recipeForm.photoAdd') }).hasAttribute('disabled')).toBe(true);
     finishUpload('https://storage.example.com/camera.jpg');
-    await screen.findByRole('button', { name: editPhoto(1) });
+    await screen.findByRole('button', { name: viewPhoto(1) });
     expect(screen.getByRole('button', { name: t('recipeForm.save') }).hasAttribute('disabled')).toBe(false);
   });
 
@@ -602,7 +624,7 @@ describe('AddRecipe photos', () => {
 
     const files = choosePhotos('gallery', ['a', 'b', 'c', 'd'].map(name => photoFile(`${name}.png`)));
 
-    await screen.findByRole('button', { name: editPhoto(3) });
+    await screen.findByRole('button', { name: viewPhoto(3) });
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(3);
     mocks.resizeRecipePhoto.mock.calls.forEach(([file], index) => expect(file).toBe(files[index]));
     expect(screen.getByRole('alert').textContent).toBe(t('recipeForm.photoLimit', { count: 3 }));
@@ -660,11 +682,15 @@ describe('AddRecipe photos', () => {
 
   it('sets the framing of a photo and makes it main from the framing sheet', async () => {
     editedRecipeWithPhotos();
+    await screen.findByRole('button', { name: viewPhoto(2) });
 
-    fireEvent.click(await screen.findByRole('button', { name: editPhoto(2) }));
+    openFraming(2);
     fireEvent.keyDown(screen.getByTestId('recipe-photo-focus-frame'), { key: 'ArrowRight' });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipePhoto.makeMain')) }));
+    fireEvent.click(within(framingSheet()).getByRole('button', { name: new RegExp(t('recipePhoto.makeMain')) }));
 
+    expect(screen.queryByRole('dialog', { name: t('recipePhoto.focusTitle') })).toBeNull();
+    expect(viewerCounter()).toBe('1/3');
+    closeViewer();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await saveAndReadImages()).toEqual([
       { url: 'https://storage.example.com/b.jpg', focus_x: 35, focus_y: 40 },
@@ -675,23 +701,95 @@ describe('AddRecipe photos', () => {
 
   it('keeps the framing after done, discards it on close and removes a photo from the sheet', async () => {
     editedRecipeWithPhotos();
+    await screen.findByRole('button', { name: viewPhoto(1) });
 
-    fireEvent.click(await screen.findByRole('button', { name: editPhoto(1) }));
-    expect(screen.queryByRole('button', { name: new RegExp(t('recipePhoto.makeMain')) })).toBeNull();
+    openFraming(1);
+    expect(within(framingSheet()).queryByRole('button', { name: new RegExp(t('recipePhoto.makeMain')) })).toBeNull();
     fireEvent.keyDown(screen.getByTestId('recipe-photo-focus-frame'), { key: 'ArrowDown' });
-    fireEvent.click(screen.getByRole('button', { name: t('recipePhoto.done') }));
+    fireEvent.click(within(framingSheet()).getByRole('button', { name: t('recipePhoto.done') }));
+    closeViewer();
 
-    fireEvent.click(screen.getByRole('button', { name: editPhoto(3) }));
+    openFraming(3);
     fireEvent.keyDown(screen.getByTestId('recipe-photo-focus-frame'), { key: 'ArrowUp' });
-    fireEvent.click(screen.getByRole('dialog').parentElement!);
+    fireEvent.click(framingSheet().parentElement!);
+    closeViewer();
 
-    fireEvent.click(screen.getByRole('button', { name: editPhoto(2) }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: new RegExp(t('recipePhoto.remove')) }));
+    openFraming(2);
+    fireEvent.click(within(framingSheet()).getByRole('button', { name: new RegExp(t('recipePhoto.remove')) }));
+    expect(viewerCounter()).toBe('2/2');
+    closeViewer();
 
     expect(await saveAndReadImages()).toEqual([
       { url: 'https://storage.example.com/a.jpg', focus_x: 50, focus_y: 55 },
       { url: 'https://storage.example.com/c.jpg', focus_x: 50, focus_y: 50 },
     ]);
+  });
+
+  it('shows the tapped photo in full and makes it main or removes it from the preview', async () => {
+    editedRecipeWithPhotos();
+
+    fireEvent.click(await screen.findByRole('button', { name: viewPhoto(3) }));
+    expect(viewerCounter()).toBe('3/3');
+    expect(within(viewer()).getAllByRole('img').map(photo => photo.getAttribute('src'))).toEqual([
+      'https://storage.example.com/a.jpg',
+      'https://storage.example.com/b.jpg',
+      'https://storage.example.com/c.jpg',
+    ]);
+    expect(viewerAdd()).toBeNull();
+
+    fireEvent.click(within(viewer()).getByRole('button', { name: t('recipePhoto.makeMain') }));
+    expect(viewerCounter()).toBe('1/3');
+    fireEvent.click(within(viewer()).getByRole('button', { name: t('recipePhotoViewer.remove') }));
+    expect(viewerCounter()).toBe('1/2');
+    expect(viewerAdd()).toBeTruthy();
+    closeViewer();
+
+    expect(await saveAndReadImages()).toEqual([
+      { url: 'https://storage.example.com/a.jpg', focus_x: 50, focus_y: 50 },
+      { url: 'https://storage.example.com/b.jpg', focus_x: 30, focus_y: 40 },
+    ]);
+  });
+
+  it('adds another photo straight from the preview and shows it there', async () => {
+    let finishUpload: (url: string) => void = () => {};
+    mocks.uploadImage.mockReturnValue(new Promise<string>(resolve => { finishUpload = resolve; }));
+    editedRecipeWithOnePhoto();
+
+    fireEvent.click(await screen.findByRole('button', { name: viewPhoto(1) }));
+    fireEvent.click(viewerAdd()!);
+    fireEvent.change(screen.getByTestId('recipe-photo-camera'), { target: { files: [photoFile()] } });
+
+    expect((await within(viewer()).findByRole('button', { name: t('recipeForm.photoUploading') })).hasAttribute('disabled')).toBe(true);
+    finishUpload('https://storage.example.com/new.jpg');
+    await waitFor(() => expect(viewerCounter()).toBe('2/2'));
+    expect(viewerAdd()?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('closes the preview when its last photo is removed', async () => {
+    editedRecipeWithOnePhoto();
+
+    fireEvent.click(await screen.findByRole('button', { name: viewPhoto(1) }));
+    fireEvent.click(within(viewer()).getByRole('button', { name: t('recipePhotoViewer.remove') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: t('recipeForm.photoAdd') })).toBeTruthy();
+  });
+
+  it('closes the preview with the back button before asking about unsaved changes', async () => {
+    const uninstall = installBackNavigation();
+    try {
+      editedRecipeWithPhotos();
+      fireEvent.change(await screen.findByDisplayValue('Owsianka'), { target: { value: 'Owsianka z jabłkiem' } });
+      fireEvent.click(screen.getByRole('button', { name: viewPhoto(1) }));
+      await waitFor(() => expect(window.history.state?.overlayGuard).toBe(true));
+
+      window.history.back();
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByText(t('recipe.leaveTitle'))).toBeNull();
+    } finally {
+      uninstall();
+    }
   });
 });
 
