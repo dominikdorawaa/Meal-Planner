@@ -5,6 +5,7 @@ import { ShoppingList } from './pages/ShoppingList';
 import { Plan } from './pages/Plan';
 import { AddFood } from './pages/AddFood';
 import AddRecipe from './pages/AddRecipe';
+import ImportRecipe from './pages/ImportRecipe';
 import { RecipeDetails } from './pages/RecipeDetails';
 import { Onboarding } from './pages/Onboarding';
 import { Profile } from './pages/Profile';
@@ -63,6 +64,7 @@ function App() {
           <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to="/login" />} />
           <Route path="/add-food" element={isLoggedIn ? <AddFood /> : <Navigate to="/login" />} />
           <Route path="/add-recipe" element={isLoggedIn ? <AddRecipe /> : <Navigate to="/login" />} />
+          <Route path="/import-recipe" element={isLoggedIn ? <ImportRecipe /> : <Navigate to="/login" />} />
           <Route path="/edit-recipe/:id" element={isLoggedIn ? <AddRecipe /> : <Navigate to="/login" />} />
           <Route path="/recipe/:id" element={isLoggedIn ? <RecipeDetails /> : <Navigate to="/login" />} />
           <Route path="/product/:id" element={isLoggedIn ? <ProductDetails /> : <Navigate to="/login" />} />

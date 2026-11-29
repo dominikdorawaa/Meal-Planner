@@ -54,6 +54,7 @@ The backend is organized by feature (`auth`, `meal`, `recipe`, `product`, `shopp
 Requirements: Docker with Docker Compose.
 
 1. Copy `.env.example` to `.env` in the repository root and set `DB_PASSWORD` (any password for the local database) and `JWT_SECRET` (a random string of at least 32 characters).
+   Recipe import from photos and text also needs `OPENROUTER_API_KEY` (an [OpenRouter](https://openrouter.ai) API key). Without it the app works, but import shows as unavailable.
 2. Start the whole stack:
 
    ```bash

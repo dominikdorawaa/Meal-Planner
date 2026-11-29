@@ -2,6 +2,7 @@ import type { RecipeImageInput } from './recipeImage';
 import type { MeasureKind, ProductMeasure } from './measures';
 import { getLanguage, t } from '../i18n';
 import type { ShoppingDepartments } from './shoppingCategories';
+import type { ImportQuota, RecipeImportResult } from './recipeImport';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || (
   import.meta.env.MODE === 'development'
@@ -137,7 +138,8 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  requiresAuth = true
+  requiresAuth = true,
+  slowNotice = true
 ): Promise<T> {
   const isFormData = body instanceof FormData;
   const headers: Record<string, string> = {
@@ -152,6 +154,7 @@ async function request<T>(
 
   let isLong = false;
   const timeoutId = setTimeout(() => {
+    if (!slowNotice) return;
     isLong = true;
     longPendingRequestsCount++;
     if (longPendingRequestsCount === 1) {
@@ -332,6 +335,18 @@ export const api = {
       form.append('file', photo, 'recipe-photo.jpg');
       const { url } = await request<{ url: string }>('POST', '/api/recipes/images', form);
       return url;
+    }
+  },
+
+  recipeImports: {
+    async quota(): Promise<ImportQuota> {
+      return request<ImportQuota>('GET', '/api/recipe-imports/quota');
+    },
+    async importRecipe({ photo, text }: { photo?: Blob; text?: string }): Promise<RecipeImportResult> {
+      const form = new FormData();
+      if (photo) form.append('file', photo, 'recipe-import.jpg');
+      if (text) form.append('text', text);
+      return request<RecipeImportResult>('POST', '/api/recipe-imports', form, true, false);
     }
   },
 

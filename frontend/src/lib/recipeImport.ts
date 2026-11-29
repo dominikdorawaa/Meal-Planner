@@ -1,0 +1,77 @@
+import type { Product } from './apiClient';
+import type { IngredientDraft } from './recipeIngredient';
+import { newRecipeImage, type RecipeImage } from './recipeImage';
+import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
+
+export const IMPORT_PHOTO_MAX_SIZE = 2000;
+export const IMPORT_PHOTO_QUALITY = 0.85;
+export const IMPORT_TEXT_MAX_LENGTH = 20_000;
+
+export interface ImportQuota {
+  remaining: number;
+  limit: number;
+  resets_at: string;
+  available: boolean;
+}
+
+export interface ImportedIngredient {
+  name: string;
+  amount: number;
+  unit: string;
+  product: Product | null;
+}
+
+export interface ImportedRecipe {
+  name: string;
+  portions: number;
+  prep_time: number;
+  ingredients: ImportedIngredient[];
+  steps: { name: string | null; text: string }[];
+  image_url: string | null;
+}
+
+export interface RecipeImportResult {
+  recipes: ImportedRecipe[];
+  quota: ImportQuota;
+}
+
+export interface ImportedRecipeDraft {
+  name: string;
+  prepTime: string;
+  portions: string;
+  images: RecipeImage[];
+  ingredients: IngredientDraft[];
+  instructions: RecipeStepDraft[];
+}
+
+export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft {
+  return {
+    name: recipe.name,
+    prepTime: recipe.prep_time > 0 ? String(recipe.prep_time) : '',
+    portions: recipe.portions > 0 ? String(recipe.portions) : '1',
+    images: recipe.image_url ? [newRecipeImage(recipe.image_url)] : [],
+    ingredients: recipe.ingredients.map(ingredient => ({
+      name: ingredient.name,
+      amount: Number(ingredient.amount) || 0,
+      unit: ingredient.unit,
+      product: ingredient.product ?? null,
+    })),
+    instructions: recipe.steps.map(step => newStepDraft({ name: step.name ?? '', text: step.text })),
+  };
+}
+
+export function isImportedRecipe(value: unknown): value is ImportedRecipe {
+  if (!value || typeof value !== 'object') return false;
+  const recipe = value as Partial<ImportedRecipe>;
+  return typeof recipe.name === 'string' && Array.isArray(recipe.ingredients) && Array.isArray(recipe.steps);
+}
+
+export interface Countdown {
+  hours: number;
+  minutes: number;
+}
+
+export function countdownTo(resetsAt: string, now: number = Date.now()): Countdown {
+  const totalMinutes = Math.max(1, Math.ceil((Date.parse(resetsAt) - now) / 60_000));
+  return { hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60 };
+}

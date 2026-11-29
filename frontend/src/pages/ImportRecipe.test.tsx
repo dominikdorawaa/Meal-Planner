@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import ImportRecipe from './ImportRecipe';
+import { t } from '../i18n';
+import { ApiError } from '../lib/apiClient';
+import type { ImportedRecipe, ImportQuota } from '../lib/recipeImport';
+
+const mocks = vi.hoisted(() => ({
+  quota: vi.fn(),
+  importRecipe: vi.fn(),
+  resizeRecipePhoto: vi.fn(),
+}));
+
+vi.mock('../lib/apiClient', async importOriginal => ({
+  ...(await importOriginal<typeof import('../lib/apiClient')>()),
+  api: { recipeImports: { quota: mocks.quota, importRecipe: mocks.importRecipe } },
+}));
+
+vi.mock('../lib/recipePhoto', () => ({
+  resizeRecipePhoto: mocks.resizeRecipePhoto,
+}));
+
+const RESETS_AT = '2026-11-30T00:00:00Z';
+const QUOTA: ImportQuota = { remaining: 3, limit: 5, resets_at: RESETS_AT, available: true };
+const OMELETTE: ImportedRecipe = {
+  name: 'Omlet',
+  portions: 2,
+  prep_time: 15,
+  image_url: null,
+  steps: [{ name: null, text: 'Roztrzep jajka.' }],
+  ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: null }],
+};
+const PANCAKES: ImportedRecipe = { ...OMELETTE, name: 'Naleśniki' };
+
+function FormScreen() {
+  const location = useLocation();
+  const recipe = (location.state as { importedRecipe?: ImportedRecipe } | null)?.importedRecipe;
+  return <p>form with {recipe?.name}</p>;
+}
+
+function renderImport() {
+  return render(
+    <MemoryRouter initialEntries={['/recipes', '/import-recipe']} initialIndex={1}>
+      <Routes>
+        <Route path="/recipes" element={<p>recipes screen</p>} />
+        <Route path="/import-recipe" element={<ImportRecipe />} />
+        <Route path="/add-recipe" element={<FormScreen />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function pickPhoto(testId = 'recipe-import-gallery') {
+  const file = new File(['photo'], 'screenshot.png', { type: 'image/png' });
+  fireEvent.change(screen.getByTestId(testId), { target: { files: [file] } });
+  return file;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date('2026-11-29T21:30:00Z'));
+  mocks.quota.mockResolvedValue(QUOTA);
+  mocks.resizeRecipePhoto.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
+  mocks.importRecipe.mockResolvedValue({ recipes: [OMELETTE], quota: { ...QUOTA, remaining: 2 } });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+describe('ImportRecipe', () => {
+  it('shows how many imports are left today', async () => {
+    renderImport();
+
+    expect(await screen.findByText('Zostały 3 importy na dziś')).toBeTruthy();
+  });
+
+  it('imports a resized photo and opens the filled form', async () => {
+    renderImport();
+
+    const file = pickPhoto();
+
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(file, 2000, 0.85);
+    expect(mocks.importRecipe).toHaveBeenCalledWith({ photo: expect.any(Blob) });
+  });
+
+  it('imports from the camera too', async () => {
+    renderImport();
+
+    pickPhoto('recipe-import-camera');
+
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+  });
+
+  it('ignores an empty file choice', async () => {
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+
+    fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files: [] } });
+
+    expect(mocks.importRecipe).not.toHaveBeenCalled();
+  });
+
+  it('imports pasted text', async () => {
+    renderImport();
+
+    const importButton = screen.getByRole('button', { name: t('recipeImport.fromText') }) as HTMLButtonElement;
+    expect(importButton.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(t('recipeImport.textLabel')), { target: { value: '  Omlet z 3 jajek  ' } });
+    fireEvent.click(importButton);
+
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(mocks.importRecipe).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
+  });
+
+  it('shows a reading screen while waiting', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.importRecipe.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText(t('recipeImport.reading'))).toBeTruthy();
+    await act(async () => finish({ recipes: [OMELETTE], quota: QUOTA }));
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+  });
+
+  it('lets the user choose when several recipes were found', async () => {
+    mocks.importRecipe.mockResolvedValue({ recipes: [OMELETTE, PANCAKES], quota: QUOTA });
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText('Znaleźliśmy 2 przepisy. Wybierz jeden.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Naleśniki/ }));
+
+    expect(await screen.findByText('form with Naleśniki')).toBeTruthy();
+  });
+
+  it('shows the server message and refreshes the quota when import fails', async () => {
+    mocks.importRecipe.mockRejectedValue(new ApiError('Nie znaleźliśmy tu przepisu.', 422));
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+    mocks.quota.mockResolvedValue({ ...QUOTA, remaining: 1 });
+
+    pickPhoto();
+
+    expect(await screen.findByText('Nie znaleźliśmy tu przepisu.')).toBeTruthy();
+    expect(await screen.findByText('Został 1 import na dziś')).toBeTruthy();
+  });
+
+  it('shows a generic message for unexpected errors', async () => {
+    mocks.importRecipe.mockRejectedValue(new Error('network'));
+    mocks.quota.mockResolvedValueOnce(QUOTA).mockRejectedValueOnce(new Error('offline'));
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText(t('recipeImport.failed'))).toBeTruthy();
+  });
+
+  it('tells the user when the photo cannot be opened', async () => {
+    mocks.resizeRecipePhoto.mockRejectedValue(new Error('decode failed'));
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText(t('recipeImport.photoUnreadable'))).toBeTruthy();
+    expect(mocks.importRecipe).not.toHaveBeenCalled();
+  });
+
+  it('counts down to new imports after the daily limit', async () => {
+    mocks.quota.mockResolvedValue({ ...QUOTA, remaining: 0 });
+    renderImport();
+
+    expect(await screen.findByText('Wykorzystano dzisiejsze importy. Kolejne za 2 h 30 min.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: new RegExp(t('recipeImport.camera')) }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => { vi.advanceTimersByTime(2 * 60 * 60_000 + 30_000); });
+
+    expect(await screen.findByText('Wykorzystano dzisiejsze importy. Kolejne za 30 min.')).toBeTruthy();
+  });
+
+  it('explains when import is closed for everyone today', async () => {
+    mocks.quota.mockResolvedValue({ ...QUOTA, available: false });
+    renderImport();
+
+    expect(await screen.findByText('Import jest dziś niedostępny. Wróci za 2 h 30 min.')).toBeTruthy();
+  });
+
+  it('works without quota when it cannot be loaded and closes with the close button', async () => {
+    mocks.quota.mockRejectedValue(new Error('offline'));
+    renderImport();
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+
+    await waitFor(() => expect(screen.getByText('recipes screen')).toBeTruthy());
+  });
+});

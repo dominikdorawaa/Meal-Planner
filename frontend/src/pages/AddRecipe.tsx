@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAppData } from '../lib/AppDataContext';
 import { api, ApiError, type Product } from '../lib/apiClient';
 import { useBarcodeLookup } from '../lib/useBarcodeLookup';
@@ -38,6 +38,7 @@ import { AMOUNT_LIMITS, RECIPE_LIMITS, isPositiveWithinLimit } from '../lib/inpu
 import { UnitInput } from '../components/FormFields';
 import { FIELD_CLASS, LABEL_CLASS, SECTION_LABEL_CLASS } from '../lib/formStyles';
 import { macroTextClass } from '../lib/macroColors';
+import { importedRecipeDraft, isImportedRecipe } from '../lib/recipeImport';
 
 interface AmountTarget {
   product: Product;
@@ -70,17 +71,23 @@ export default function AddRecipe() {
   const { id } = useParams();
   const isEditMode = !!id;
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, refreshRecipes } = useAppData();
+  const [imported] = useState<RecipeDraft | null>(() => {
+    const importedRecipe = (location.state as { importedRecipe?: unknown } | null)?.importedRecipe;
+    return !isEditMode && isImportedRecipe(importedRecipe) ? importedRecipeDraft(importedRecipe) : null;
+  });
+  const initial = imported ?? EMPTY_DRAFT;
 
-  const [name, setName] = useState('');
-  const [prepTime, setPrepTime] = useState('');
-  const [portions, setPortions] = useState('');
-  const [images, setImages] = useState<RecipeImage[]>([]);
+  const [name, setName] = useState(initial.name);
+  const [prepTime, setPrepTime] = useState(initial.prepTime);
+  const [portions, setPortions] = useState(initial.portions);
+  const [images, setImages] = useState<RecipeImage[]>(initial.images);
 
   const [baseMacros, setBaseMacros] = useState({ kcal: 0, p: 0, f: 0, c: 0 });
 
-  const [ingredients, setIngredients] = useState<IngredientDraft[]>([]);
-  const [instructions, setInstructions] = useState<RecipeStepDraft[]>([]);
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>(initial.ingredients);
+  const [instructions, setInstructions] = useState<RecipeStepDraft[]>(initial.instructions);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(() => (isEditMode ? null : draftSnapshot(EMPTY_DRAFT)));
 
   const [isSaving, setIsSaving] = useState(false);
@@ -308,6 +315,22 @@ export default function AddRecipe() {
       </header>
 
       <main className="flex-1 w-full max-w-xl mx-auto px-4 pt-1 flex flex-col gap-4">
+        {imported && (
+          <p role="status" className="text-sm font-semibold text-on-surface bg-surface-container-low rounded-2xl px-4 py-3">{t('recipeForm.importedHint')}</p>
+        )}
+
+        {!isEditMode && !imported && (
+          <button
+            type="button"
+            onClick={() => navigate('/import-recipe')}
+            className="self-start flex items-center gap-1.5 px-1 text-sm font-medium text-on-surface-variant"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-primary">document_scanner</span>
+            {t('recipeForm.importQuestion')}
+            <span className="font-bold text-primary">{t('recipeForm.importAction')}</span>
+          </button>
+        )}
+
         {saveError && (
           <p role="alert" className="text-sm font-semibold text-error bg-error/10 rounded-2xl px-4 py-3">{saveError}</p>
         )}

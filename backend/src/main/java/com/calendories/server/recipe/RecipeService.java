@@ -178,7 +178,7 @@ public class RecipeService {
         });
     }
 
-    User requireUser(String email) {
+    public User requireUser(String email) {
         if (email == null) {
             throw new AuthenticationCredentialsNotFoundException("Authentication required");
         }

@@ -875,3 +875,70 @@ describe('AddRecipe limits', () => {
     expect(within(ingredientRow('Skyr')).getByText('29,3 tys. kcal')).toBeTruthy();
   });
 });
+
+describe('AddRecipe imported recipe', () => {
+  const imported = {
+    name: 'Omlet',
+    portions: 2,
+    prep_time: 15,
+    image_url: 'https://cdn.example.com/dish.jpg',
+    steps: [{ name: null, text: 'Roztrzep jajka.' }],
+    ingredients: [
+      { name: 'Jajka', amount: 3, unit: 'piece', product: EGG },
+      { name: 'Pasta gochujang', amount: 1, unit: 'tbsp', product: null },
+    ],
+  };
+
+  function renderImported(state: unknown) {
+    return render(
+      <MemoryRouter initialEntries={['/recipes', { pathname: '/add-recipe', state }]} initialIndex={1}>
+        <Routes>
+          <Route path="/recipes" element={<p>recipes screen</p>} />
+          <Route path="/add-recipe" element={<AddRecipe />} />
+          <Route path="/import-recipe" element={<p>import screen</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('fills the form with the imported recipe and asks to check it', () => {
+    const { container } = renderImported({ importedRecipe: imported });
+    const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+    expect(screen.getByText(t('recipeForm.importedHint'))).toBeTruthy();
+    expect(value(t('recipeForm.name'))).toBe('Omlet');
+    expect(value(t('recipeForm.prepTime'))).toBe('15');
+    expect(value(t('recipeForm.portions'))).toBe('2');
+    expect(screen.getByDisplayValue('Roztrzep jajka.')).toBeTruthy();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/dish.jpg');
+    expect(screen.getByRole('button', { name: t('recipeForm.chooseProduct', { name: 'Pasta gochujang' }) })).toBeTruthy();
+    expect((screen.getByRole('button', { name: t('recipeForm.saveRecipe') }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(t('recipeForm.importQuestion'))).toBeNull();
+  });
+
+  it('saves the imported recipe once every ingredient has a product', async () => {
+    renderImported({ importedRecipe: imported });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeIngredient', { name: 'Pasta gochujang' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeForm.removeIngredientConfirm') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0]).toMatchObject({
+      name: 'Omlet',
+      prep_time: 15,
+      portions: 2,
+      images: [{ url: 'https://cdn.example.com/dish.jpg' }],
+      ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: { id: 'p3' } }],
+    });
+  });
+
+  it('ignores state that is not an imported recipe and offers the import', () => {
+    renderImported({ importedRecipe: { name: 'Broken' } });
+
+    expect((screen.getByLabelText(t('recipeForm.name')) as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipeForm.importAction')) }));
+
+    expect(screen.getByText('import screen')).toBeTruthy();
+  });
+});
