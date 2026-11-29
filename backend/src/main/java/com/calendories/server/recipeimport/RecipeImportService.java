@@ -3,7 +3,7 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
-import com.calendories.server.recipe.RecipeService;
+import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -34,18 +34,18 @@ public class RecipeImportService {
     private record Failure(ImportAttemptStatus outcome, HttpStatus status, String messageKey) {
     }
 
-    private final RecipeService recipeService;
+    private final UserService userService;
     private final RecipeImportQuota quota;
     private final RecipeReader reader;
     private final IngredientMatcher matcher;
     private final RecipeImageStorage storage;
 
     public ImportQuotaStatus quota(String email) {
-        return quota.status(recipeService.requireUser(email).getId());
+        return quota.status(userService.requireUser(email).getId());
     }
 
     public RecipeImportResult importRecipes(MultipartFile file, String text, String email) {
-        UUID userId = recipeService.requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         ImportSource source = source(file, text);
         RecipeImportAttempt attempt = quota.start(userId);
         ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;

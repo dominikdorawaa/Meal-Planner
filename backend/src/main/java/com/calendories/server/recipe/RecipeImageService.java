@@ -1,6 +1,7 @@
 package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
+import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,11 +19,11 @@ public class RecipeImageService {
     static final String IMAGE_TOO_LARGE = "recipe.image-too-large";
     static final String IMAGE_UNSUPPORTED = "recipe.image-unsupported";
 
-    private final RecipeService recipeService;
+    private final UserService userService;
     private final RecipeImageStorage storage;
 
     public String upload(MultipartFile file, String email) {
-        UUID userId = recipeService.requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         if (file == null || file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, IMAGE_MISSING);
         }
