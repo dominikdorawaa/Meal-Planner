@@ -1,0 +1,363 @@
+package com.calendories.server.recipeimport;
+
+import com.calendories.server.TestcontainersConfiguration;
+import com.calendories.server.auth.JwtService;
+import com.calendories.server.recipe.RecipeImageStorage;
+import com.calendories.server.recipe.RecipeImageType;
+import com.calendories.server.recipe.RecipeStep;
+import com.calendories.server.user.User;
+import com.calendories.server.user.UserRepository;
+import com.calendories.server.user.UserRole;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "recipe-import.app-daily-limit=100000")
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class RecipeImportIntegrationTest {
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0};
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @MockitoBean
+    private RecipeReader reader;
+
+    @MockitoBean
+    private RecipeImageStorage storage;
+
+    @Autowired
+    private RecipeImportAttemptRepository attempts;
+
+    @MockitoSpyBean
+    private IngredientMatcher matcher;
+
+    @AfterEach
+    void clearAttempts() {
+        attempts.deleteAll();
+    }
+
+    private User saveUser() {
+        User user = new User();
+        user.setEmail("importer-" + UUID.randomUUID() + "@example.com");
+        user.setPasswordHash("hash");
+        user.setRole(UserRole.USER);
+        return userRepository.save(user);
+    }
+
+    private String bearer(User user) {
+        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+    }
+
+    private static ExtractedRecipe omelette(boolean dishPhoto) {
+        return new ExtractedRecipe("Omlet", 2, 15, List.of(
+                new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0),
+                new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0)),
+                List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
+    }
+
+    private MockMultipartHttpServletRequestBuilder importText(User user, String text) {
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/recipe-imports");
+        request.param("text", text).header(HttpHeaders.AUTHORIZATION, bearer(user));
+        return request;
+    }
+
+    @Test
+    void importsRecipeFromTextAndMatchesProducts() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+
+        mockMvc.perform(importText(user, "Omlet z 3 jajek"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].name").value("Omlet"))
+                .andExpect(jsonPath("$.recipes[0].portions").value(2.0))
+                .andExpect(jsonPath("$.recipes[0].prep_time").value(15))
+                .andExpect(jsonPath("$.recipes[0].steps[0].text").value("Roztrzep jajka."))
+                .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].name").value("Jajka"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].name").value("Pasta xqzv"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].amount").value(1.0))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].unit").value("tbsp"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].product").value(nullValue()))
+                .andExpect(jsonPath("$.quota.remaining").value(4))
+                .andExpect(jsonPath("$.quota.limit").value(5));
+
+        ArgumentCaptor<ImportSource> source = ArgumentCaptor.forClass(ImportSource.class);
+        verify(reader).read(source.capture(), eq(Locale.forLanguageTag("pl")));
+        assertThat(source.getValue().text()).isEqualTo("Omlet z 3 jajek");
+        assertThat(source.getValue().hasImage()).isFalse();
+    }
+
+    @Test
+    void readsRecipeInTheLanguageOfTheRequest() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+
+        mockMvc.perform(importText(user, "Omelette").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+                .andExpect(status().isOk());
+
+        verify(reader).read(any(), eq(Locale.ENGLISH));
+    }
+
+    @Test
+    void keepsDishPhotoAsRecipeImage() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+        when(storage.store(anyString(), any(), anyString())).thenReturn("https://cdn.example.com/dish.png");
+
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].image_url").value("https://cdn.example.com/dish.png"));
+
+        ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+        verify(storage).store(path.capture(), eq(PNG), eq("image/png"));
+        assertThat(path.getValue()).matches(user.getId() + "/[0-9a-f-]{36}\\.png");
+        ArgumentCaptor<ImportSource> source = ArgumentCaptor.forClass(ImportSource.class);
+        verify(reader).read(source.capture(), any());
+        assertThat(source.getValue().image()).isEqualTo(PNG);
+        assertThat(source.getValue().imageType()).isEqualTo(RecipeImageType.PNG);
+    }
+
+    @Test
+    void skipsPhotoWhenItCannotBeStored() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+        when(storage.store(anyString(), any(), anyString())).thenThrow(new IllegalStateException("storage down"));
+
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
+    }
+
+    @Test
+    void doesNotStoreTextImportAsPhotoOrPhotoForSeveralRecipes() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
+
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(true), omelette(true)));
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes.length()").value(2))
+                .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
+
+        verify(storage, never()).store(anyString(), any(), anyString());
+    }
+
+    @Test
+    void doesNotCountImportWithoutRecipe() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(importText(user, "Zdjęcie kota"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error").value("Nie znaleźliśmy tu przepisu. Spróbuj z innym zdjęciem albo tekstem."));
+
+        mockMvc.perform(get("/api/recipe-imports/quota").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.remaining").value(5))
+                .andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.resets_at").isString());
+    }
+
+    @Test
+    void blocksImportsAfterDailyLimit() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(importText(user, "Omlet")).andExpect(status().isOk());
+        }
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("Wykorzystano dzisiejsze importy."));
+    }
+
+    @Test
+    void reportsBusyProviderWithoutCountingImport() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Import jest chwilowo przeciążony. Spróbuj za chwilę."));
+        mockMvc.perform(get("/api/recipe-imports/quota").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(jsonPath("$.remaining").value(5));
+    }
+
+    @Test
+    void doesNotCountBusyProviderTowardsTheSharedLimit() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"));
+
+        mockMvc.perform(importText(user, "Omlet")).andExpect(status().isServiceUnavailable());
+
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.PROVIDER_REJECTED);
+    }
+
+    @Test
+    void stopsUserAfterTooManyFailedAttempts() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of());
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(importText(user, "Kot")).andExpect(status().isUnprocessableContent());
+        }
+
+        mockMvc.perform(importText(user, "Kot"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("Za dużo nieudanych prób na dziś. Spróbuj jutro."));
+        verify(reader, times(10)).read(any(), any());
+    }
+
+    @Test
+    void countsImportAsFailedWhenMatchingBreaks() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        doThrow(new IllegalStateException("search down")).when(matcher).match(any(), anyString());
+
+        mockMvc.perform(importText(user, "Zupa")).andExpect(status().is5xxServerError());
+
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.FAILED);
+        mockMvc.perform(get("/api/recipe-imports/quota").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(jsonPath("$.remaining").value(5));
+    }
+
+    @Test
+    void reportsFailedReading() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.FAILED, "broken"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("Nie udało się odczytać przepisu. Spróbuj ponownie."));
+    }
+
+    @Test
+    void reportsMissingConfiguration() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.NOT_CONFIGURED, "no key"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Import przepisów jest niedostępny."));
+    }
+
+    @Test
+    void closesImportForTodayWhenProviderLimitIsReached() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Import jest dziś niedostępny. Spróbuj jutro."));
+        mockMvc.perform(get("/api/recipe-imports/quota").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(jsonPath("$.available").value(false));
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isServiceUnavailable());
+
+        verify(reader).read(any(), any());
+    }
+
+    @Test
+    void rejectsMissingSource() throws Exception {
+        User user = saveUser();
+
+        mockMvc.perform(importText(user, "   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Dodaj zdjęcie albo wklej tekst przepisu."));
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "empty.png", "image/png", new byte[0]))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest());
+        verify(reader, never()).read(any(), any());
+    }
+
+    @Test
+    void rejectsTooLongText() throws Exception {
+        User user = saveUser();
+
+        mockMvc.perform(importText(user, "a".repeat(RecipeImportService.MAX_TEXT_LENGTH + 1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Tekst przepisu jest za długi. Maksymalnie 20 000 znaków."));
+    }
+
+    @Test
+    void rejectsUnsupportedAndTooLargeImages() throws Exception {
+        User user = saveUser();
+
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "doc.pdf", "application/pdf", "%PDF-1.4".getBytes()))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isUnsupportedMediaType());
+
+        byte[] large = new byte[(int) RecipeImportService.MAX_IMAGE_BYTES + 1];
+        System.arraycopy(PNG, 0, large, 0, PNG.length);
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("file", "big.png", "image/png", large))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isPayloadTooLarge());
+        verify(reader, never()).read(any(), any());
+    }
+
+    @Test
+    void requiresSignedInUser() throws Exception {
+        mockMvc.perform(multipart("/api/recipe-imports").param("text", "Omlet"))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(get("/api/recipe-imports/quota"))
+                .andExpect(status().is4xxClientError());
+    }
+}

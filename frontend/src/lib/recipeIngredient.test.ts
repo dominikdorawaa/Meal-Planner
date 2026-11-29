@@ -165,7 +165,7 @@ describe('ingredientAmountLabel', () => {
     expect(ingredientAmountLabel({ amount: 2, unit: 'piece', product: egg })).toBe('2 szt.');
     expect(ingredientAmountLabel({ amount: 1, unit: 'łyżka', product: null })).toBe('1 łyżka');
     expect(ingredientAmountLabel({ amount: 2, unit: 'package', product: null })).toBe('2 opak.');
-    expect(ingredientAmountLabel({ amount: 1, unit: 'tbsp', product: skyr })).toBe('1 tbsp');
+    expect(ingredientAmountLabel({ amount: 1, unit: 'tbsp', product: skyr })).toBe('1 łyżka');
   });
 });
 

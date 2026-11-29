@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
 
-enum RecipeImageType {
+public enum RecipeImageType {
     JPEG("image/jpeg", "jpg"),
     PNG("image/png", "png"),
     WEBP("image/webp", "webp");
@@ -19,15 +19,15 @@ enum RecipeImageType {
         this.extension = extension;
     }
 
-    String contentType() {
+    public String contentType() {
         return contentType;
     }
 
-    String extension() {
+    public String extension() {
         return extension;
     }
 
-    static Optional<RecipeImageType> detect(byte[] content) {
+    public static Optional<RecipeImageType> detect(byte[] content) {
         if (content.length >= 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF) {
             return Optional.of(JPEG);
         }

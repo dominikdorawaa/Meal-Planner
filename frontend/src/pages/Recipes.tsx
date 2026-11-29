@@ -327,6 +327,14 @@ export function Recipes() {
           </div>
           <button
             type="button"
+            onClick={() => navigate('/import-recipe')}
+            aria-label={t('recipeImport.title')}
+            className="w-[46px] h-[46px] shrink-0 rounded-full bg-surface-container-low text-primary flex items-center justify-center active:scale-95 transition-transform"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[22px]">document_scanner</span>
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/add-recipe')}
             aria-label={t('recipes.new')}
             className="w-[46px] h-[46px] shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-95 transition-transform"
@@ -454,6 +462,19 @@ export function Recipes() {
               <span className="flex flex-col">
                 <span className="text-sm font-bold">{t('recipes.empty.add')}</span>
                 <span className="text-xs font-medium text-on-surface-variant mt-0.5">{t('recipes.empty.addHint')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/import-recipe')}
+              className="mt-2 w-full min-h-[72px] rounded-2xl border border-dashed border-outline-variant/25 bg-surface-container-low px-4 flex items-center gap-3 text-left text-primary active:scale-[0.98] transition-transform"
+            >
+              <span className="w-8 h-8 rounded-full bg-surface-container-highest flex items-center justify-center shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">document_scanner</span>
+              </span>
+              <span className="flex flex-col">
+                <span className="text-sm font-bold">{t('recipes.empty.import')}</span>
+                <span className="text-xs font-medium text-on-surface-variant mt-0.5">{t('recipes.empty.importHint')}</span>
               </span>
             </button>
             {scope === 'mine' && (

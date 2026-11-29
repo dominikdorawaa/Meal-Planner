@@ -2,12 +2,9 @@ package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.product.ProductRepository;
-import com.calendories.server.user.User;
-import com.calendories.server.user.UserRepository;
+import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -34,25 +31,25 @@ public class RecipeService {
 
     private final RecipeRepository recipeRepository;
     private final SavedRecipeRepository savedRecipeRepository;
-    private final UserRepository userRepository;
+    private final UserService userService;
     private final ProductRepository productRepository;
     private final RecipeImageStorage imageStorage;
 
     @Transactional(readOnly = true)
     public List<Recipe> findVisible(String email) {
-        UUID userId = optionalUserId(email);
+        UUID userId = userService.findUserId(email);
         return describe(recipeRepository.findVisible(userId, RecipeVisibility.PUBLIC), userId);
     }
 
     @Transactional(readOnly = true)
     public List<Recipe> findSaved(String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         return describe(savedRecipeRepository.findVisibleSavedRecipes(userId, RecipeVisibility.PUBLIC), userId);
     }
 
     @Transactional(readOnly = true)
     public Recipe findById(UUID id, String email) {
-        UUID userId = optionalUserId(email);
+        UUID userId = userService.findUserId(email);
         Recipe recipe = recipeRepository.findById(id)
                 .filter(found -> isOwnedBy(found, userId) || isAvailableToOthers(found))
                 .orElseThrow(RecipeService::notFound);
@@ -61,7 +58,7 @@ public class RecipeService {
 
     @Transactional
     public Recipe create(Recipe recipe, String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         recipe.setId(null);
         recipe.setCreatedBy(userId);
         recipe.setVisibility(RecipeVisibility.PRIVATE);
@@ -77,7 +74,7 @@ public class RecipeService {
 
     @Transactional
     public Recipe update(UUID id, Recipe details, String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         Recipe recipe = findEditable(id, userId);
         recipe.setName(details.getName());
         if (details.isImagesSent()) {
@@ -105,7 +102,7 @@ public class RecipeService {
 
     @Transactional
     public Recipe setArchived(UUID id, boolean archived, String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         Recipe recipe = findEditable(id, userId);
         recipe.setIsArchived(archived);
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
@@ -113,7 +110,7 @@ public class RecipeService {
 
     @Transactional
     public void save(UUID id, String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         Recipe recipe = recipeRepository.findById(id)
                 .filter(found -> !found.getIsArchived())
                 .filter(found -> isOwnedBy(found, userId) || isAvailableToOthers(found))
@@ -125,7 +122,7 @@ public class RecipeService {
 
     @Transactional
     public void unsave(UUID id, String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = userService.requireUser(email).getId();
         savedRecipeRepository.deleteByUserIdAndRecipeId(userId, id);
     }
 
@@ -176,21 +173,6 @@ public class RecipeService {
                         .forEach(url -> imageStorage.delete(url, ownerId));
             }
         });
-    }
-
-    User requireUser(String email) {
-        if (email == null) {
-            throw new AuthenticationCredentialsNotFoundException("Authentication required");
-        }
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-    }
-
-    private UUID optionalUserId(String email) {
-        if (email == null) {
-            return null;
-        }
-        return userRepository.findByEmail(email).map(User::getId).orElse(null);
     }
 
     private Recipe findEditable(UUID id, UUID userId) {

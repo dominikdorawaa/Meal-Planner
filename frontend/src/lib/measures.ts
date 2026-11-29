@@ -1,4 +1,4 @@
-import { getLanguage, t, type Language } from '../i18n';
+import { getLanguage, t, type Language, type MessageKey } from '../i18n';
 import { formatCompactNumber } from './compactNumber';
 import { AMOUNT_LIMITS } from './inputLimits';
 
@@ -95,9 +95,16 @@ export function measureListName(names: MeasureNames | null | undefined, language
   return forms ? forms.few ?? forms.other ?? forms.one ?? null : null;
 }
 
-function fallbackLabel(code: string): string {
+const NAMED_UNITS = new Set(['tbsp', 'tsp', 'cup', 'pinch', 'clove', 'slice']);
+
+function fallbackLabel(code: string, amount = 1): string {
   if (code === PIECE_CODE || code === 'szt') return t('units.szt');
   if (code === PACKAGE_CODE || code === 'opak') return t('units.opak');
+  if (NAMED_UNITS.has(code)) {
+    const category = new Intl.PluralRules(getLanguage()).select(amount);
+    const form = category === 'one' || category === 'few' || category === 'many' ? category : 'other';
+    return t(`units.${code}.${form}` as MessageKey);
+  }
   return code;
 }
 
@@ -107,7 +114,7 @@ export function measureLabel(measure: Pick<ProductMeasure, 'code' | 'names'>, am
 
 export function unitLabel(unit: string, amount: number, product?: MeasuredProduct | null): string {
   const measure = product ? findMeasure(product, unit) : null;
-  return measure ? measureLabel(measure, amount) : fallbackLabel(unit);
+  return measure ? measureLabel(measure, amount) : fallbackLabel(unit, amount);
 }
 
 const LEGACY_SHOPPING_UNITS: Record<string, string> = { [PIECE_CODE]: 'szt', [PACKAGE_CODE]: 'opak' };

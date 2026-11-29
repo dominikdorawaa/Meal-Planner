@@ -174,7 +174,7 @@ describe('RecipeDetails loading', () => {
     renderDetails();
 
     expect(await screen.findByText('8 sztuk (960 g)')).toBeTruthy();
-    expect(screen.getByText('20 tbsp')).toBeTruthy();
+    expect(screen.getByText('20 łyżek')).toBeTruthy();
   });
 
   it('shows the nutrition of each ingredient in macro colors for the chosen portions', async () => {

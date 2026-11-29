@@ -15,7 +15,7 @@ import {
   unitLabel,
 } from './measures';
 import { measure, withGenericMeasures, withMeasures } from './measureFixtures';
-import { t } from '../i18n';
+import { setLanguage, t } from '../i18n';
 
 const banana = withMeasures({ unit: '100g' }, measure('piece', 120, true), measure('package', 1000));
 const milk = withMeasures({ unit: '100ml' }, measure('cup', 250));
@@ -81,7 +81,27 @@ describe('labels', () => {
     expect(unitLabel('szt', 2)).toBe(t('units.szt'));
     expect(unitLabel('opak', 2)).toBe(t('units.opak'));
     expect(unitLabel('piece', 2, banana)).toBe('sztuki');
-    expect(unitLabel('tbsp', 2, banana)).toBe('tbsp');
+    expect(unitLabel('tbsp', 2, banana)).toBe('łyżki');
+    expect(unitLabel('handful', 2, banana)).toBe('handful');
+  });
+
+  it('names kitchen units of imported ingredients in the right form', () => {
+    expect(unitLabel('tbsp', 1)).toBe('łyżka');
+    expect(unitLabel('tsp', 2)).toBe('łyżeczki');
+    expect(unitLabel('cup', 5)).toBe('szklanek');
+    expect(unitLabel('clove', 1.5)).toBe('ząbka');
+    expect(unitLabel('pinch', 22)).toBe('szczypty');
+    expect(unitLabel('slice', 12)).toBe('plastrów');
+  });
+
+  it('names kitchen units in English', () => {
+    setLanguage('en');
+    try {
+      expect(unitLabel('tbsp', 1)).toBe('tablespoon');
+      expect(unitLabel('cup', 1.5)).toBe('cups');
+    } finally {
+      setLanguage('pl');
+    }
   });
 
   it('describes each amount row', () => {

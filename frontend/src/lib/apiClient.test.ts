@@ -244,3 +244,52 @@ describe('apiClient base address', () => {
     expect(await requestedUrl()).toMatch(/^https:\/\/api\.example\.com\/api\//);
   });
 });
+
+describe('recipe imports api', () => {
+  it('reads the import quota', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { remaining: 5, limit: 5, resets_at: '2026-11-30T00:00:00Z', available: true }));
+
+    expect((await api.recipeImports.quota()).remaining).toBe(5);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/recipe-imports\/quota$/);
+  });
+
+  it('sends the photo and text as a form', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { recipes: [], quota: null }));
+
+    await api.recipeImports.importRecipe({ photo: new Blob(['x'], { type: 'image/jpeg' }), text: 'Omlet' });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/recipe-imports$/);
+    expect(init.method).toBe('POST');
+    const form = init.body as FormData;
+    expect(form.get('text')).toBe('Omlet');
+    expect((form.get('file') as File).name).toBe('recipe-import.jpg');
+    expect(init.headers['Content-Type']).toBeUndefined();
+  });
+
+  it('sends only the parts that are given', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { recipes: [], quota: null }));
+
+    await api.recipeImports.importRecipe({ text: 'Omlet' });
+
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.has('file')).toBe(false);
+  });
+
+  it('does not show the server wake up notice while a long import runs', async () => {
+    vi.useFakeTimers();
+    const events = vi.fn();
+    window.addEventListener('backend-loading', events);
+    let respond: (response: Response) => void = () => {};
+    fetchMock.mockReturnValue(new Promise<Response>(resolve => { respond = resolve; }));
+
+    const pending = api.recipeImports.importRecipe({ text: 'Omlet' });
+    await vi.advanceTimersByTimeAsync(15_000);
+    respond(jsonResponse(200, { recipes: [], quota: null }));
+    await pending;
+
+    expect(events).not.toHaveBeenCalled();
+    window.removeEventListener('backend-loading', events);
+    vi.useRealTimers();
+  });
+});

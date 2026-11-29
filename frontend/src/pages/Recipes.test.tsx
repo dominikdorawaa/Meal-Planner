@@ -39,6 +39,7 @@ function renderRecipes(recipes: unknown[] = [OATMEAL, SALMON, PASTA], loading = 
         <Route path="/recipes" element={<Recipes />} />
         <Route path="/recipe/:id" element={<p>details screen</p>} />
         <Route path="/add-recipe" element={<p>new recipe screen</p>} />
+        <Route path="/import-recipe" element={<p>import recipe screen</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -195,6 +196,11 @@ describe('Recipes list', () => {
     renderRecipes();
     fireEvent.click(screen.getByRole('button', { name: t('recipes.new') }));
     expect(screen.getByText('new recipe screen')).toBeTruthy();
+    cleanup();
+
+    renderRecipes();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.title') }));
+    expect(screen.getByText('import recipe screen')).toBeTruthy();
   });
 
   it('opens a recipe from a tile', () => {
@@ -231,6 +237,11 @@ describe('Recipes list', () => {
     expect(screen.queryByRole('button', { name: new RegExp(t('recipes.empty.browseAll')) })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipes.empty.add')) }));
     expect(screen.getByText('new recipe screen')).toBeTruthy();
+    cleanup();
+
+    renderRecipes([]);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipes.empty.importHint')) }));
+    expect(screen.getByText('import recipe screen')).toBeTruthy();
   });
 });
 
