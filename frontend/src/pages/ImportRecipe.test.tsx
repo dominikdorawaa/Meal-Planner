@@ -206,3 +206,46 @@ describe('ImportRecipe', () => {
     await waitFor(() => expect(screen.getByText('recipes screen')).toBeTruthy());
   });
 });
+
+describe('ImportRecipe after the limit renews or the page closes', () => {
+  it('loads a fresh quota once the limit renews', async () => {
+    mocks.quota.mockResolvedValueOnce({ ...QUOTA, remaining: 0, resets_at: '2026-11-29T21:31:00Z' })
+      .mockResolvedValue({ ...QUOTA, remaining: 5, resets_at: '2026-11-30T21:31:00Z' });
+    renderImport();
+    expect(await screen.findByText('Wykorzystano dzisiejsze importy. Kolejne za 1 min.')).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+
+    expect(await screen.findByText('Zostało 5 importów na dziś')).toBeTruthy();
+    expect((screen.getByRole('button', { name: new RegExp(t('recipeImport.camera')) }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not open the form when the user left before the import finished', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.importRecipe.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    renderImport();
+    pickPhoto();
+    await screen.findByText(t('recipeImport.reading'));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    await screen.findByText('recipes screen');
+    await act(async () => finish({ recipes: [OMELETTE], quota: QUOTA }));
+
+    expect(screen.getByText('recipes screen')).toBeTruthy();
+    expect(screen.queryByText('form with Omlet')).toBeNull();
+  });
+
+  it('ignores a failed import after the user left', async () => {
+    let fail: (reason: unknown) => void = () => {};
+    mocks.importRecipe.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    renderImport();
+    pickPhoto();
+    await screen.findByText(t('recipeImport.reading'));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    await screen.findByText('recipes screen');
+    await act(async () => fail(new Error('late')));
+
+    expect(screen.getByText('recipes screen')).toBeTruthy();
+  });
+});

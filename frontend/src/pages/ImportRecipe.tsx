@@ -65,8 +65,15 @@ export default function ImportRecipe() {
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<ImportedRecipe[]>([]);
 
+  const mounted = useRef(true);
   const blocked = quota !== null && (!quota.available || quota.remaining === 0);
   const now = useNow(quota !== null);
+  const renewed = quota !== null && now >= Date.parse(quota.resets_at);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +81,7 @@ export default function ImportRecipe() {
       .then(result => { if (active) setQuota(result); })
       .catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [renewed]);
 
   const openRecipe = (recipe: ImportedRecipe) => {
     navigate('/add-recipe', { replace: true, state: { importedRecipe: recipe } });
@@ -86,6 +93,7 @@ export default function ImportRecipe() {
     setFound([]);
     try {
       const result = await api.recipeImports.importRecipe(source);
+      if (!mounted.current) return;
       setQuota(result.quota);
       if (result.recipes.length === 1) {
         openRecipe(result.recipes[0]);
@@ -93,6 +101,7 @@ export default function ImportRecipe() {
       }
       setFound(result.recipes);
     } catch (err) {
+      if (!mounted.current) return;
       setError(err instanceof ApiError ? err.message : t('recipeImport.failed'));
       api.recipeImports.quota().then(setQuota).catch(() => undefined);
     } finally {

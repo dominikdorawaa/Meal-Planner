@@ -19,7 +19,7 @@ final class ExtractedRecipeParser {
     static final int MAX_NAME_LENGTH = 255;
     static final int MAX_STEP_TEXT_LENGTH = 2000;
     static final double MAX_AMOUNT = 5000;
-    static final double MAX_PORTIONS = 100;
+    static final double MAX_PORTIONS = 50;
     static final int MAX_PREP_MINUTES = 1440;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();

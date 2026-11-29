@@ -74,6 +74,13 @@ class ExtractedRecipeParserTest {
     }
 
     @Test
+    void capsPortionsAtTheRecipeFormLimit() {
+        String content = "{\"recipes\": [{\"name\": \"Bigos\", \"portions\": 80, \"ingredients\": [{\"name\": \"Woda\", \"amount\": 1, \"unit\": \"ml\"}]}]}";
+
+        assertThat(ExtractedRecipeParser.parse(content).getFirst().portions()).isEqualTo(50);
+    }
+
+    @Test
     void defaultsToOnePortionWhenMissing() {
         String content = "{\"recipes\": [{\"name\": \"Zupa\", \"ingredients\": [{\"name\": \"Woda\", \"amount\": 1, \"unit\": \"ml\"}]}]}";
 
