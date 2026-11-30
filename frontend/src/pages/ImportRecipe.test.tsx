@@ -107,6 +107,20 @@ describe('ImportRecipe', () => {
     expect(mocks.importRecipe).toHaveBeenCalledWith({ photos: [expect.any(Blob), expect.any(Blob)] });
   });
 
+  it('resizes the photos one at a time', async () => {
+    let finishFirst: (photo: Blob) => void = () => undefined;
+    mocks.resizeRecipePhoto.mockReturnValueOnce(new Promise<Blob>(resolve => { finishFirst = resolve; }));
+    renderImport();
+    const files = ['page-1.png', 'page-2.png'].map(name => new File(['photo'], name, { type: 'image/png' }));
+
+    fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files } });
+
+    await waitFor(() => expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(1));
+    await act(async () => { finishFirst(new Blob(['small'], { type: 'image/jpeg' })); });
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(2);
+  });
+
   it('refuses more photos than one import can read', async () => {
     renderImport();
     await screen.findByText('Zostały 3 importy na dziś');

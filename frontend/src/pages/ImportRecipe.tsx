@@ -118,9 +118,11 @@ export default function ImportRecipe() {
       setError(t('recipeImport.tooManyPhotos', { count: IMPORT_MAX_PHOTOS }));
       return;
     }
-    let photos: Blob[];
+    const photos: Blob[] = [];
     try {
-      photos = await Promise.all(files.map(file => resizeRecipePhoto(file, IMPORT_PHOTO_MAX_SIZE, IMPORT_PHOTO_QUALITY)));
+      for (const file of files) {
+        photos.push(await resizeRecipePhoto(file, IMPORT_PHOTO_MAX_SIZE, IMPORT_PHOTO_QUALITY));
+      }
     } catch {
       setError(t('recipeImport.photoUnreadable'));
       return;
