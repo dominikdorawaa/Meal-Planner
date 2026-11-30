@@ -2,6 +2,7 @@ package com.calendories.server.recipeimport;
 
 import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
+import com.calendories.server.off.OffLookupService;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeStep;
@@ -69,6 +70,12 @@ class RecipeImportIntegrationTest {
     @MockitoSpyBean
     private IngredientMatcher matcher;
 
+    @MockitoBean
+    private OpenRouterChat chat;
+
+    @MockitoBean
+    private OffLookupService offLookupService;
+
     @AfterEach
     void clearAttempts() {
         attempts.deleteAll();
@@ -124,6 +131,50 @@ class RecipeImportIntegrationTest {
         verify(reader).read(source.capture(), eq(Locale.forLanguageTag("pl")));
         assertThat(source.getValue().text()).isEqualTo("Omlet z 3 jajek");
         assertThat(source.getValue().hasImage()).isFalse();
+    }
+
+    @Test
+    void estimatesUnknownIngredientsAndCountsTheExtraAiRequests() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false), omelette(false)));
+        when(chat.configured()).thenReturn(true);
+        when(chat.complete(anyString(), any())).thenReturn("{\"ingredients\": [{\"id\": 0, \"product\": 1, "
+                + "\"amount\": 3, \"unit\": \"piece\"}, {\"id\": 1, \"estimate\": {\"name\": \"Pasta xqzv\", "
+                + "\"kcal\": 210, \"protein\": 4, \"fat\": 1.5, \"carbs\": 45, \"measures\": {\"tbsp\": 18}, "
+                + "\"amount\": 1, \"unit\": \"tbsp\"}}, {\"id\": 2, \"product\": 1}, {\"id\": 3}]}");
+        when(offLookupService.search(anyString())).thenReturn(List.of());
+
+        mockMvc.perform(importText(user, "Dwa omlety"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].estimated").value(false))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].estimated").value(true))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].search").value("xqzvxqzv"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].product.id").value(nullValue()))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].product.kcal").value(210.0))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].product.measures[1].code").value("tbsp"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].product.measures[1].base_amount").value(18.0))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].amount").value(1.0))
+                .andExpect(jsonPath("$.recipes[1].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.recipes[1].ingredients[1].product").value(nullValue()));
+
+        verify(chat, times(1)).complete(anyString(), any());
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactlyInAnyOrder(ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.EXTRA_REQUEST);
+    }
+
+    @Test
+    void closesImportsForTheDayWhenMatchingHitsTheProviderLimit() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(chat.configured()).thenReturn(true);
+        when(chat.complete(anyString(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.quota.available").value(false));
     }
 
     @Test
@@ -263,7 +314,7 @@ class RecipeImportIntegrationTest {
     void countsImportAsFailedWhenMatchingBreaks() throws Exception {
         User user = saveUser();
         when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
-        doThrow(new IllegalStateException("search down")).when(matcher).match(any(), anyString());
+        doThrow(new IllegalStateException("search down")).when(matcher).match(any(), anyString(), any(), any());
 
         mockMvc.perform(importText(user, "Zupa")).andExpect(status().is5xxServerError());
 

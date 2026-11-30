@@ -77,7 +77,7 @@ function formFrom({ name, barCode, prefill }: NewProductDraft, unit: string) {
 }
 
 export function NewProductSheet({ draft, onClose, onCreated, existingProductAction, mode = 'create', source = null }: NewProductSheetProps) {
-  const [unit, setUnit] = useState(source?.unit ?? '100g');
+  const [unit, setUnit] = useState(source?.unit ?? draft.prefill?.unit ?? '100g');
   const [form, setForm] = useState(() => formFrom(draft, unit));
   const [initialSnapshot] = useState(() => JSON.stringify([form, unit]));
   const unchangedEdit = mode === 'edit' && JSON.stringify([form, unit]) === initialSnapshot;

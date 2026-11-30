@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -65,13 +67,19 @@ public class RecipeImportService {
     }
 
     private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email) {
-        List<ExtractedRecipe> extracted = reader.read(source, LocaleContextHolder.getLocale());
+        Locale language = LocaleContextHolder.getLocale();
+        List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
         }
+        List<ExtractedIngredient> allIngredients = extracted.stream()
+                .flatMap(recipe -> recipe.ingredients().stream())
+                .toList();
+        Iterator<ImportedIngredient> matched = matcher.match(allIngredients, email, language,
+                providerRequests(userId)).iterator();
         List<ImportedRecipe> recipes = extracted.stream()
                 .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
-                        recipe.ingredients().stream().map(ingredient -> matcher.match(ingredient, email)).toList(),
+                        recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
                         recipe.steps(), null))
                 .toList();
         if (recipes.size() != 1 || !extracted.getFirst().dishPhoto()) {
@@ -80,6 +88,20 @@ public class RecipeImportService {
         ImportedRecipe recipe = recipes.getFirst();
         return List.of(new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(), recipe.ingredients(),
                 recipe.steps(), storePhoto(source, userId)));
+    }
+
+    private ProviderRequests providerRequests(UUID userId) {
+        return new ProviderRequests() {
+            @Override
+            public boolean reserve() {
+                return quota.useExtraRequest(userId);
+            }
+
+            @Override
+            public void dailyLimitReached() {
+                quota.recordProviderLimit(userId);
+            }
+        };
     }
 
     private static Failure failure(RecipeReaderException.Reason reason) {

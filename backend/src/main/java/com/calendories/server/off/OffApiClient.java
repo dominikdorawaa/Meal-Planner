@@ -12,6 +12,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -23,19 +25,53 @@ public class OffApiClient {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
+    static final int SEARCH_PAGE_SIZE = 20;
+
     private final RestClient restClient;
+    private final RestClient searchClient;
 
     public OffApiClient(@Value("${off.api.base-url:https://world.openfoodfacts.org}") String baseUrl,
                         @Value("${off.api.user-agent:Calendories/1.0 (https://github.com/dominikdorawaa/Meal-Planner)}") String userAgent,
-                        @Value("${off.api.timeout:3s}") Duration timeout) {
+                        @Value("${off.api.timeout:3s}") Duration timeout,
+                        @Value("${off.api.search-timeout:5s}") Duration searchTimeout) {
+        this.restClient = client(baseUrl, userAgent, timeout);
+        this.searchClient = client(baseUrl, userAgent, searchTimeout);
+    }
+
+    private static RestClient client(String baseUrl, String userAgent, Duration timeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(timeout);
         requestFactory.setReadTimeout(timeout);
-        this.restClient = RestClient.builder()
+        return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .defaultHeader(HttpHeaders.USER_AGENT, userAgent)
                 .build();
+    }
+
+    public List<OffProduct> search(String query) {
+        JsonNode response;
+        try {
+            String body = searchClient.get()
+                    .uri("/cgi/search.pl?search_terms={query}&search_simple=1&action=process&json=1&page_size={size}"
+                            + "&tagtype_0=countries&tag_contains_0=contains&tag_0=poland&fields={fields}",
+                            query, SEARCH_PAGE_SIZE, FIELDS)
+                    .retrieve()
+                    .body(String.class);
+            response = body == null ? null : MAPPER.readTree(body);
+        } catch (RestClientException | JacksonException exception) {
+            throw new OffUnavailableException(exception);
+        }
+        if (response == null || !response.path("products").isArray()) {
+            throw new OffUnavailableException(new IllegalStateException("Unexpected Open Food Facts search response"));
+        }
+        List<OffProduct> products = new ArrayList<>();
+        for (JsonNode node : response.path("products")) {
+            if (node.isObject()) {
+                products.add(OffProductParser.fromNode(node));
+            }
+        }
+        return products;
     }
 
     public Optional<OffProduct> findProduct(String barCode) {

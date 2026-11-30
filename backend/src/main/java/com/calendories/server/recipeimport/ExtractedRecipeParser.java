@@ -41,7 +41,7 @@ final class ExtractedRecipeParser {
         return recipes;
     }
 
-    private static JsonNode readObject(String content) {
+    static JsonNode readObject(String content) {
         int start = content == null ? -1 : content.indexOf('{');
         int end = content == null ? -1 : content.lastIndexOf('}');
         if (start < 0 || end < start) {

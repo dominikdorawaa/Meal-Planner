@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.Optional;
@@ -25,21 +26,25 @@ public class OffLookupService {
 
     static final int MAX_TEXT_LENGTH = 255;
     static final int NOT_FOUND_CACHE_SIZE = 10_000;
+    static final int MAX_SEARCH_RESULTS = 5;
 
     private final OffApiClient apiClient;
     private final ProductRepository productRepository;
     private final MeasureKindRepository measureKindRepository;
     private final RequestLimiter limiter;
+    private final RequestLimiter searchLimiter;
     private final ExpiringCodeCache notFound;
 
     public OffLookupService(OffApiClient apiClient, ProductRepository productRepository,
                             MeasureKindRepository measureKindRepository,
                             @Value("${off.api.requests-per-minute:90}") int requestsPerMinute,
+                            @Value("${off.api.searches-per-minute:8}") int searchesPerMinute,
                             @Value("${off.api.not-found-ttl:24h}") Duration notFoundTtl) {
         this.apiClient = apiClient;
         this.productRepository = productRepository;
         this.measureKindRepository = measureKindRepository;
         this.limiter = new RequestLimiter(requestsPerMinute, Duration.ofMinutes(1), Instant::now);
+        this.searchLimiter = new RequestLimiter(searchesPerMinute, Duration.ofMinutes(1), Instant::now);
         this.notFound = new ExpiringCodeCache(notFoundTtl, NOT_FOUND_CACHE_SIZE, Instant::now);
     }
 
@@ -63,6 +68,31 @@ public class OffLookupService {
                 && NutritionValidator.check(offProduct.name(), offProduct.kcal(), offProduct.protein(),
                 offProduct.fat(), offProduct.carbs(), OffMeasures.unit(offProduct), barCode).isValid();
         return valid ? OffLookupResult.found(save(offProduct)) : OffLookupResult.incomplete(offProduct);
+    }
+
+    public List<OffProduct> search(String query) {
+        if (query == null || query.isBlank() || !searchLimiter.tryAcquire()) {
+            return List.of();
+        }
+        List<OffProduct> found;
+        try {
+            found = apiClient.search(query.trim());
+        } catch (OffUnavailableException exception) {
+            log.warn("Open Food Facts search failed for {}", query, exception);
+            return List.of();
+        }
+        OffImportRules rules = new OffImportRules();
+        return found.stream()
+                .filter(product -> BarCodes.isValid(product.code()))
+                .map(product -> cleaned(product, product.code()))
+                .filter(product -> rules.check(product).accepted())
+                .limit(MAX_SEARCH_RESULTS)
+                .toList();
+    }
+
+    public Product keep(OffProduct offProduct) {
+        return productRepository.findByBarCodeAndStatusAndDeletedAtIsNull(offProduct.code(), ProductStatus.VERIFIED)
+                .orElseGet(() -> save(offProduct));
     }
 
     private Product save(OffProduct offProduct) {
