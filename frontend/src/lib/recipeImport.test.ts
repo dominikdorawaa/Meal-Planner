@@ -18,7 +18,7 @@ describe('importedRecipeDraft', () => {
     expect(draft.prepTime).toBe('15');
     expect(draft.portions).toBe('2.5');
     expect(draft.images).toEqual([{ url: 'https://cdn.example.com/dish.jpg', focus_x: 50, focus_y: 50 }]);
-    expect(draft.ingredients).toEqual([{ name: 'Jajka', amount: 3, unit: 'piece', product: null }]);
+    expect(draft.ingredients).toEqual([{ name: 'Jajka', amount: 3, unit: 'piece', product: null, estimated: false }]);
     expect(draft.instructions.map(({ name, text }) => [name, text])).toEqual([['Start', 'Roztrzep jajka.'], ['', 'Smaż.']]);
   });
 
@@ -34,7 +34,20 @@ describe('importedRecipeDraft', () => {
     expect(draft.prepTime).toBe('');
     expect(draft.portions).toBe('1');
     expect(draft.images).toEqual([]);
-    expect(draft.ingredients).toEqual([{ name: 'Sól', amount: 0, unit: 'pinch', product: null }]);
+    expect(draft.ingredients).toEqual([{ name: 'Sól', amount: 0, unit: 'pinch', product: null, estimated: false }]);
+  });
+
+  it('keeps the search phrase and marks estimates only when they have a product', () => {
+    const paste = { id: '', name: 'Pasta gochujang', kcal: 210, protein: 4, fat: 1.5, carbs: 45 };
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [
+        { name: 'Gochujang', amount: 2, unit: 'tbsp', product: paste, estimated: true, search: 'gochujang' },
+        { name: 'Yuzu', amount: 1, unit: 'piece', product: null, estimated: true, search: null },
+      ],
+    });
+
+    expect(draft.ingredients.map(({ estimated, search }) => [estimated, search])).toEqual([[true, 'gochujang'], [false, undefined]]);
   });
 });
 

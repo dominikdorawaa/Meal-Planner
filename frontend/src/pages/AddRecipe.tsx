@@ -5,10 +5,12 @@ import { api, ApiError, type Product } from '../lib/apiClient';
 import { useBarcodeLookup } from '../lib/useBarcodeLookup';
 import { missingProductMessage } from '../lib/barcodeLookup';
 import {
+  defaultIngredientAmount,
   ingredientAmountLabel,
   ingredientMacros,
   ingredientsWithoutProduct,
   recipeMacrosPerPortion,
+  supportedIngredientUnit,
   type IngredientDraft,
   type IngredientQuantity,
 } from '../lib/recipeIngredient';
@@ -39,7 +41,13 @@ import { AMOUNT_LIMITS, RECIPE_LIMITS, isPositiveWithinLimit } from '../lib/inpu
 import { UnitInput } from '../components/FormFields';
 import { FIELD_CLASS, LABEL_CLASS, SECTION_LABEL_CLASS } from '../lib/formStyles';
 import { macroTextClass } from '../lib/macroColors';
-import { importedRecipeDraft, isImportedRecipe } from '../lib/recipeImport';
+import {
+  estimatedProductPayload,
+  estimatedProductPrefill,
+  importedRecipeDraft,
+  isImportedRecipe,
+  needsCreating,
+} from '../lib/recipeImport';
 
 interface AmountTarget {
   product: Product;
@@ -97,6 +105,7 @@ export default function AddRecipe() {
   const [productTarget, setProductTarget] = useState<number | null>(null);
   const [amountTarget, setAmountTarget] = useState<AmountTarget | null>(null);
   const [newProduct, setNewProduct] = useState<NewProductDraft | null>(null);
+  const [correctedIndex, setCorrectedIndex] = useState<number | null>(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [stepToDelete, setStepToDelete] = useState<number | null>(null);
   const [ingredientToDelete, setIngredientToDelete] = useState<number | null>(null);
@@ -182,6 +191,21 @@ export default function AddRecipe() {
     openAmount(product);
   };
 
+  const confirmEstimate = (index: number) => {
+    setIngredients(previous => previous.map((ingredient, i) => (i === index ? { ...ingredient, estimated: false } : ingredient)));
+  };
+
+  const handleCorrectedProduct = (index: number, product: Product) => {
+    setCorrectedIndex(null);
+    setNewProduct(null);
+    setIngredients(previous => previous.map((ingredient, i) => {
+      if (i !== index) return ingredient;
+      const unit = supportedIngredientUnit(product, ingredient.unit);
+      const quantity = unit ? { amount: ingredient.amount, unit } : defaultIngredientAmount(product);
+      return { ...ingredient, ...quantity, product, estimated: false };
+    }));
+  };
+
   const handleAmountSubmit = ({ amount, unit }: IngredientQuantity) => {
     if (!amountTarget) return;
     const { product, index } = amountTarget;
@@ -247,7 +271,18 @@ export default function AddRecipe() {
     setIsSaving(true);
     setSaveError(null);
 
+    const created = new Map<Product, Product>();
+    const ready = [...ingredients];
     try {
+      for (let i = 0; i < ready.length; i++) {
+        const product = ready[i].product;
+        if (needsCreating(product)) {
+          const saved = created.get(product) ?? await api.products.create(estimatedProductPayload(product));
+          created.set(product, saved);
+          ready[i] = { ...ready[i], product: saved, estimated: false };
+        }
+      }
+
       const portionCount = parseFloat(portions) || 1;
       const calculated = recipeMacrosPerPortion(ingredients, portionCount);
 
@@ -261,7 +296,7 @@ export default function AddRecipe() {
         prep_time: parseInt(prepTime) || 0,
         portions: portionCount,
         ...stepsPayload(instructions),
-        ingredients: ingredients.map(ing => ({
+        ingredients: ready.map(ing => ({
           name: ing.name,
           amount: ing.amount,
           unit: ing.unit,
@@ -278,6 +313,10 @@ export default function AddRecipe() {
       await refreshRecipes();
       navigate(-1);
     } catch (err) {
+      setIngredients(current => current.map(ingredient => {
+        const saved = ingredient.product ? created.get(ingredient.product) : undefined;
+        return saved ? { ...ingredient, product: saved, estimated: false } : ingredient;
+      }));
       setSaveError(t('recipeForm.saveFailed', { message: err instanceof Error ? err.message : '' }));
       setIsSaving(false);
     }
@@ -475,7 +514,8 @@ export default function AddRecipe() {
                   const kcal = ingredientMacros(ing).kcal;
                   const product = ing.product;
                   return (
-                    <li key={ing.id ?? idx} className="flex items-center gap-1 min-h-[56px] border-t border-outline-variant/10 first:border-t-0">
+                    <li key={ing.id ?? idx} className="border-t border-outline-variant/10 first:border-t-0">
+                      <div className="flex items-center gap-1 min-h-[56px]">
                       <button
                         type="button"
                         onClick={() => (product ? setAmountTarget({ product, index: idx }) : chooseProductFor(idx))}
@@ -504,6 +544,36 @@ export default function AddRecipe() {
                       >
                         <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
                       </button>
+                      </div>
+                      {ing.estimated && product && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 -mt-1">
+                          <span className="flex flex-1 min-w-[160px] items-center gap-1 text-xs font-semibold text-on-surface-variant">
+                            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-macro-fat">auto_awesome</span>
+                            {t('recipeForm.estimatedProduct')}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => confirmEstimate(idx)}
+                              aria-label={t('recipeForm.estimateConfirmFor', { name: ing.name })}
+                              className="h-9 px-4 rounded-full bg-primary text-on-primary text-xs font-bold active:scale-95 transition-transform"
+                            >
+                              {t('recipeForm.estimateConfirm')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCorrectedIndex(idx);
+                                setNewProduct({ name: product.name, prefill: estimatedProductPrefill(product) });
+                              }}
+                              aria-label={t('recipeForm.estimateCorrectFor', { name: ing.name })}
+                              className="h-9 px-4 rounded-full bg-surface-container-high text-on-surface text-xs font-bold active:scale-95 transition-transform"
+                            >
+                              {t('recipeForm.estimateCorrect')}
+                            </button>
+                          </span>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -550,7 +620,7 @@ export default function AddRecipe() {
       {showIngredientSearch && (
         <IngredientSearch
           key={productTarget ?? 'new'}
-          initialQuery={productTarget === null ? '' : ingredients[productTarget]?.name}
+          initialQuery={productTarget === null ? '' : ingredients[productTarget]?.search ?? ingredients[productTarget]?.name}
           prompt={productTarget === null ? undefined : t('recipeIngredients.chooseFor', { name: ingredients[productTarget]?.name ?? '' })}
           onClose={closeIngredientSearch}
           onSelect={openAmount}
@@ -574,8 +644,13 @@ export default function AddRecipe() {
         <NewProductSheet
           key={newProduct.barCode ?? newProduct.name ?? 'manual'}
           draft={newProduct}
-          onClose={() => setNewProduct(null)}
-          onCreated={chooseCreatedOrExistingProduct}
+          onClose={() => {
+            setNewProduct(null);
+            setCorrectedIndex(null);
+          }}
+          onCreated={product => (correctedIndex === null
+            ? chooseCreatedOrExistingProduct(product)
+            : handleCorrectedProduct(correctedIndex, product))}
           existingProductAction={{ onOpen: chooseCreatedOrExistingProduct }}
         />
       )}

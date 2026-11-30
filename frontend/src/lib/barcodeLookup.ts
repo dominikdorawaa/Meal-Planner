@@ -14,6 +14,7 @@ export interface ProductPrefill {
   salt?: number | null;
   package_weight?: number | null;
   measures?: ProductMeasure[] | null;
+  unit?: string | null;
 }
 
 export interface BarCodeLookup {

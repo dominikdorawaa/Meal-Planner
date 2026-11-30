@@ -48,9 +48,9 @@ class OpenRouterRecipeReaderTest {
             }
         });
         server.start();
-        return new OpenRouterRecipeReader("http://127.0.0.1:" + server.getAddress().getPort(), apiKey,
+        return new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:" + server.getAddress().getPort(), apiKey,
                 "test/model", List.of(" fallback/one ", "", "test/model", "fallback/two", "fallback/three"),
-                Duration.ofSeconds(5));
+                Duration.ofSeconds(5)));
     }
 
     @AfterEach
@@ -107,13 +107,13 @@ class OpenRouterRecipeReaderTest {
 
     @Test
     void failsWithoutApiKey() {
-        OpenRouterRecipeReader reader = new OpenRouterRecipeReader("http://127.0.0.1:1", " ", "test/model", List.of(),
-                Duration.ofSeconds(1));
+        OpenRouterRecipeReader reader = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", " ", "test/model",
+                List.of(), Duration.ofSeconds(1)));
 
         assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.NOT_CONFIGURED);
-        OpenRouterRecipeReader nullKey = new OpenRouterRecipeReader("http://127.0.0.1:1", null, "test/model", List.of(),
-                Duration.ofSeconds(1));
+        OpenRouterRecipeReader nullKey = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", null, "test/model",
+                List.of(), Duration.ofSeconds(1)));
         assertReason(() -> nullKey.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.NOT_CONFIGURED);
     }
@@ -133,7 +133,7 @@ class OpenRouterRecipeReaderTest {
 
     @Test
     void treatsLongErrorBodyAsFailureWithoutLoggingItWhole() {
-        OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterRecipeReader.MAX_LOGGED_BODY_LENGTH * 2), "key");
+        OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterChat.MAX_LOGGED_BODY_LENGTH * 2), "key");
 
         assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
@@ -197,8 +197,8 @@ class OpenRouterRecipeReaderTest {
 
     @Test
     void failsWhenServerCannotBeReached() {
-        OpenRouterRecipeReader reader = new OpenRouterRecipeReader("http://127.0.0.1:1", "key", "test/model", List.of(),
-                Duration.ofSeconds(1));
+        OpenRouterRecipeReader reader = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", "key", "test/model",
+                List.of(), Duration.ofSeconds(1)));
 
         assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);

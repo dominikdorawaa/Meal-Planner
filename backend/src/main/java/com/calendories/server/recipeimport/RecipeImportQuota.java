@@ -22,7 +22,8 @@ public class RecipeImportQuota {
     static final String UNAVAILABLE_TODAY = "recipe-import.unavailable-today";
     static final Duration PENDING_TIMEOUT = Duration.ofMinutes(2);
     static final List<ImportAttemptStatus> PROVIDER_REQUESTS =
-            List.of(ImportAttemptStatus.PENDING, ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.FAILED);
+            List.of(ImportAttemptStatus.PENDING, ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.FAILED,
+                    ImportAttemptStatus.EXTRA_REQUEST);
 
     private final RecipeImportAttemptRepository repository;
     private final int userDailyLimit;
@@ -66,6 +67,18 @@ public class RecipeImportQuota {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_FAILURES);
         }
         return repository.save(new RecipeImportAttempt(userId, ImportAttemptStatus.PENDING, clock.instant()));
+    }
+
+    public synchronized boolean useExtraRequest(UUID userId) {
+        if (!appAvailable(dayStart())) {
+            return false;
+        }
+        repository.save(new RecipeImportAttempt(userId, ImportAttemptStatus.EXTRA_REQUEST, clock.instant()));
+        return true;
+    }
+
+    public void recordProviderLimit(UUID userId) {
+        repository.save(new RecipeImportAttempt(userId, ImportAttemptStatus.PROVIDER_LIMIT, clock.instant()));
     }
 
     public void finish(RecipeImportAttempt attempt, ImportAttemptStatus outcome) {

@@ -48,7 +48,7 @@ final class ExtractedRecipeParser {
         return node.isIntegralNumber() && node.asInt() > 0 ? node.asInt() : 0;
     }
 
-    private static JsonNode readObject(String content) {
+    static JsonNode readObject(String content) {
         int start = content == null ? -1 : content.indexOf('{');
         int end = content == null ? -1 : content.lastIndexOf('}');
         if (start < 0 || end < start) {

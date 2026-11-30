@@ -1058,6 +1058,130 @@ describe('AddRecipe imported recipe', () => {
     });
   });
 
+  const PASTE = withMeasures(
+    { id: undefined as unknown as string, name: 'Pasta gochujang', kcal: 210, protein: 4, fat: 1.5, carbs: 45, unit: '100g', status: 'PENDING' },
+    measure('tbsp', 18),
+  );
+  const withEstimate = {
+    ...imported,
+    ingredients: [
+      imported.ingredients[0],
+      { name: 'Gochujang', amount: 2, unit: 'tbsp', product: PASTE, estimated: true, search: 'gochujang' },
+    ],
+  };
+
+  it('marks estimated products and creates them as own products when saving', async () => {
+    mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9' });
+    renderImported({ importedRecipe: withEstimate });
+
+    const item = within(ingredientRow('Gochujang').closest('li') as HTMLElement);
+    expect(item.getByText(t('recipeForm.estimatedProduct'))).toBeTruthy();
+    expect(ingredientRow('Gochujang').textContent).toContain('76 kcal');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.estimateConfirmFor', { name: 'Gochujang' }) }));
+    expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createProduct).toHaveBeenCalledWith({
+      name: 'Pasta gochujang',
+      kcal: 210,
+      protein: 4,
+      fat: 1.5,
+      carbs: 45,
+      unit: '100g',
+      measures: [{ code: 'tbsp', base_amount: 18, default: false }],
+    });
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toEqual({
+      name: 'Gochujang', amount: 2, unit: 'tbsp', product: { id: 'p9' },
+    });
+  });
+
+  it('creates an estimated product only once when saving the recipe fails', async () => {
+    mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9' });
+    mocks.createRecipe.mockRejectedValueOnce(new Error('offline'));
+    renderImported({ importedRecipe: withEstimate });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    expect(await screen.findByText(t('recipeForm.saveFailed', { message: 'offline' }))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalledTimes(2));
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
+  });
+
+  it('keeps ingredient changes made while a failed save was running', async () => {
+    let finishCreating: (product: unknown) => void = () => {};
+    mocks.createProduct.mockReturnValue(new Promise(resolve => { finishCreating = resolve; }));
+    mocks.createRecipe.mockRejectedValueOnce(new Error('offline'));
+    renderImported({ importedRecipe: withEstimate });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeIngredient', { name: 'Jajka' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeForm.removeIngredientConfirm') }));
+    finishCreating({ ...PASTE, id: 'p9' });
+
+    expect(await screen.findByText(t('recipeForm.saveFailed', { message: 'offline' }))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: new RegExp(t('recipeIngredients.edit', { name: 'Jajka' })) })).toBeNull();
+    expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalledTimes(2));
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+    expect(mocks.createRecipe.mock.calls[1][0].ingredients).toEqual([
+      { name: 'Gochujang', amount: 2, unit: 'tbsp', product: { id: 'p9' } },
+    ]);
+  });
+
+  it('lets the user correct estimated values before using the product', async () => {
+    mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9', kcal: 180 });
+    renderImported({ importedRecipe: withEstimate });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.estimateCorrectFor', { name: 'Gochujang' }) }));
+    const sheet = within(screen.getByText('Nowy produkt').closest('[class*="rounded-t-"]') as HTMLElement);
+    expect((sheet.getByPlaceholderText('np. Jogurt naturalny') as HTMLInputElement).value).toBe('Pasta gochujang');
+    expect(sheet.getByDisplayValue('210')).toBeTruthy();
+    fireEvent.change(sheet.getByDisplayValue('210'), { target: { value: '180' } });
+    fireEvent.click(sheet.getByRole('button', { name: /Utwórz produkt/ }));
+
+    await waitFor(() => expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull());
+    expect(mocks.createProduct.mock.calls[0][0]).toMatchObject({ name: 'Pasta gochujang', kcal: 180, unit: '100g' });
+    expect(ingredientRow('Gochujang').textContent).toContain('65 kcal');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toMatchObject({ amount: 2, unit: 'tbsp', product: { id: 'p9' } });
+  });
+
+  it('uses the default amount when the corrected product lacks the measure and closes without changes', async () => {
+    mocks.createProduct.mockResolvedValue({ ...OATS, id: 'p9', name: 'Pasta gochujang' });
+    renderImported({ importedRecipe: withEstimate });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.estimateCorrectFor', { name: 'Gochujang' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('productForm.close') }));
+    expect(screen.getByText(t('recipeForm.estimatedProduct'))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.estimateCorrectFor', { name: 'Gochujang' }) }));
+    const sheet = within(screen.getByText('Nowy produkt').closest('[class*="rounded-t-"]') as HTMLElement);
+    fireEvent.click(sheet.getByRole('button', { name: /Utwórz produkt/ }));
+
+    await waitFor(() => expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull());
+    expect(ingredientRow('Gochujang').textContent).toContain('100 g');
+  });
+
+  it('searches with the imported search phrase when choosing a missing product', async () => {
+    renderImported({
+      importedRecipe: {
+        ...imported,
+        ingredients: [{ name: 'Płatki owsiane górskie', amount: 50, unit: 'g', product: null, search: 'płatki' }],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.chooseProduct', { name: 'Płatki owsiane górskie' }) }));
+
+    expect(searchField().value).toBe('płatki');
+  });
+
   it('ignores state that is not an imported recipe and offers the import', () => {
     renderImported({ importedRecipe: { name: 'Broken' } });
 
