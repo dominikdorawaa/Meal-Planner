@@ -34,17 +34,10 @@ public class RecipeImportAttempt {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "provider_requests", nullable = false)
-    private int providerRequests = 1;
-
     RecipeImportAttempt(UUID userId, ImportAttemptStatus status, Instant createdAt) {
         this.userId = userId;
         this.status = status;
         this.createdAt = createdAt;
-    }
-
-    void countProviderRequest() {
-        providerRequests++;
     }
 
     void finish(ImportAttemptStatus outcome) {

@@ -3,6 +3,7 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.handler.ApiException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -52,7 +53,7 @@ class RecipeImportQuotaTest {
     void countsSuccessfulAndRecentPendingImportsOfTheCurrentUtcDay() {
         userAttempts(ImportAttemptStatus.SUCCEEDED, DAY_START, 2);
         userAttempts(ImportAttemptStatus.PENDING, PENDING_SINCE, 1);
-        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(10L);
+        when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(10L);
 
         assertThat(quota.status(USER)).isEqualTo(new ImportQuotaStatus(2, 5, NEXT_DAY, true));
     }
@@ -101,30 +102,41 @@ class RecipeImportQuotaTest {
 
     @Test
     void blocksEveryoneAfterAppDailyLimit() {
-        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
+        when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
 
         assertThat(quota.status(USER).available()).isFalse();
         assertThat(rejection(() -> quota.start(USER)).getMessageKey()).isEqualTo(RecipeImportQuota.UNAVAILABLE_TODAY);
     }
 
     @Test
-    void countsExtraProviderRequestsOfAnImport() {
-        RecipeImportAttempt attempt = quota.start(USER);
+    void recordsEachExtraProviderRequestOnTheDayItIsMade() {
+        assertThat(quota.useExtraRequest(USER)).isTrue();
 
-        assertThat(quota.useExtraRequest(attempt)).isTrue();
-
-        assertThat(attempt.getProviderRequests()).isEqualTo(2);
-        verify(repository, times(2)).save(attempt);
+        ArgumentCaptor<RecipeImportAttempt> saved = ArgumentCaptor.forClass(RecipeImportAttempt.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(ImportAttemptStatus.EXTRA_REQUEST);
+        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
+        assertThat(saved.getValue().getUserId()).isEqualTo(USER);
+        assertThat(RecipeImportQuota.PROVIDER_REQUESTS).contains(ImportAttemptStatus.EXTRA_REQUEST);
     }
 
     @Test
     void refusesExtraProviderRequestsAfterAppDailyLimit() {
-        RecipeImportAttempt attempt = quota.start(USER);
-        when(repository.sumProviderRequests(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
+        when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(50L);
 
-        assertThat(quota.useExtraRequest(attempt)).isFalse();
+        assertThat(quota.useExtraRequest(USER)).isFalse();
 
-        assertThat(attempt.getProviderRequests()).isEqualTo(1);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void recordsProviderLimitReachedDuringMatching() {
+        quota.recordProviderLimit(USER);
+
+        ArgumentCaptor<RecipeImportAttempt> saved = ArgumentCaptor.forClass(RecipeImportAttempt.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(ImportAttemptStatus.PROVIDER_LIMIT);
+        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
     }
 
     @Test

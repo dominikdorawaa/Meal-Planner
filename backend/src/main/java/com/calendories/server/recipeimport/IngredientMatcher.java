@@ -28,7 +28,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -83,11 +82,11 @@ public class IngredientMatcher {
     private final OpenRouterChat chat;
 
     public List<ImportedIngredient> match(List<ExtractedIngredient> ingredients, String email, Locale language,
-                                          BooleanSupplier aiRequest) {
+                                          ProviderRequests aiRequests) {
         List<List<Product>> candidates = ingredients.stream().map(ingredient -> candidates(ingredient, email)).toList();
         Map<Integer, IngredientChoice> choices = ask(
                 CHOOSE_PROMPT.formatted(language.getDisplayLanguage(Locale.ENGLISH)),
-                chooseRequest(ingredients, candidates), aiRequest);
+                chooseRequest(ingredients, candidates), aiRequests);
         List<ImportedIngredient> matched = new ArrayList<>();
         List<Integer> unmatched = new ArrayList<>();
         for (int index = 0; index < ingredients.size(); index++) {
@@ -104,7 +103,7 @@ public class IngredientMatcher {
                         : withProduct(ingredient, product, choice.amount(), choice.unit(), false));
             }
         }
-        Map<Integer, Product> fromOff = searchOff(ingredients, unmatched, aiRequest);
+        Map<Integer, Product> fromOff = searchOff(ingredients, unmatched, aiRequests);
         for (int index : unmatched) {
             ExtractedIngredient ingredient = ingredients.get(index);
             Product offProduct = fromOff.get(index);
@@ -125,14 +124,17 @@ public class IngredientMatcher {
                 .toList();
     }
 
-    private Map<Integer, IngredientChoice> ask(String prompt, Object request, BooleanSupplier aiRequest) {
-        if (!chat.configured() || !aiRequest.getAsBoolean()) {
+    private Map<Integer, IngredientChoice> ask(String prompt, Object request, ProviderRequests aiRequests) {
+        if (!chat.configured() || !aiRequests.reserve()) {
             return null;
         }
         try {
             return IngredientChoiceParser.parse(chat.complete(prompt, MAPPER.writeValueAsString(request)));
         } catch (RecipeReaderException exception) {
             log.warn("Ingredient matching answer failed: {}", exception.reason(), exception);
+            if (exception.reason() == RecipeReaderException.Reason.DAILY_LIMIT) {
+                aiRequests.dailyLimitReached();
+            }
             return null;
         }
     }
@@ -163,7 +165,7 @@ public class IngredientMatcher {
     }
 
     private Map<Integer, Product> searchOff(List<ExtractedIngredient> ingredients, List<Integer> unmatched,
-                                            BooleanSupplier aiRequest) {
+                                            ProviderRequests aiRequests) {
         List<Integer> searched = unmatched.stream().limit(MAX_OFF_SEARCHES).toList();
         if (searched.isEmpty()) {
             return Map.of();
@@ -185,7 +187,7 @@ public class IngredientMatcher {
         if (found.isEmpty()) {
             return Map.of();
         }
-        Map<Integer, IngredientChoice> choices = ask(OFF_PROMPT, offRequest(ingredients, found), aiRequest);
+        Map<Integer, IngredientChoice> choices = ask(OFF_PROMPT, offRequest(ingredients, found), aiRequests);
         if (choices == null) {
             return Map.of();
         }

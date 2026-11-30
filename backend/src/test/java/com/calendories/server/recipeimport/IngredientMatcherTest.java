@@ -41,7 +41,7 @@ class IngredientMatcherTest {
 
     private static final String EMAIL = "cook@example.com";
     private static final Locale POLISH = Locale.forLanguageTag("pl");
-    private static final BooleanSupplier ALLOWED = () -> true;
+    private static final ProviderRequests ALLOWED = requests(() -> true);
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final ProductService productService = mock(ProductService.class);
@@ -99,7 +99,20 @@ class IngredientMatcherTest {
         return new OffProduct(code, name, "Brand", 300.0, 5.0, 2.0, 60.0, ExtraNutrients.NONE, "", true, null);
     }
 
-    private List<ImportedIngredient> match(BooleanSupplier aiRequest, ExtractedIngredient... ingredients) {
+    private static ProviderRequests requests(BooleanSupplier reserve) {
+        return new ProviderRequests() {
+            @Override
+            public boolean reserve() {
+                return reserve.getAsBoolean();
+            }
+
+            @Override
+            public void dailyLimitReached() {
+            }
+        };
+    }
+
+    private List<ImportedIngredient> match(ProviderRequests aiRequest, ExtractedIngredient... ingredients) {
         return matcher.match(Arrays.asList(ingredients), EMAIL, POLISH, aiRequest);
     }
 
@@ -191,7 +204,7 @@ class IngredientMatcherTest {
         found("mąka", flour);
         when(chat.configured()).thenReturn(true);
 
-        List<ImportedIngredient> ingredients = match(() -> false, new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+        List<ImportedIngredient> ingredients = match(requests(() -> false), new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
 
         assertThat(ingredients).containsExactly(imported("Mąka", 250, "g", flour, "mąka"));
         verify(chat, never()).complete(anyString(), any());
@@ -262,6 +275,22 @@ class IngredientMatcherTest {
 
         assertThat(ingredient).isEqualTo(imported("Mąka", 250, "g", flour, "mąka"));
         verify(offLookupService, never()).search(anyString());
+    }
+
+    @Test
+    void reportsTheProviderDailyLimitAndStopsAsking() {
+        Product flour = product("Mąka", "100g");
+        found("mąka", flour);
+        when(chat.configured()).thenReturn(true);
+        when(chat.complete(anyString(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
+        ProviderRequests requests = mock(ProviderRequests.class);
+        when(requests.reserve()).thenReturn(true);
+
+        List<ImportedIngredient> ingredients = match(requests, new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
+
+        assertThat(ingredients.getFirst().product()).isSameAs(flour);
+        verify(requests).dailyLimitReached();
     }
 
     @Test
@@ -380,7 +409,7 @@ class IngredientMatcherTest {
                 + " \"protein\": 4, \"fat\": 1.5, \"carbs\": 45, \"amount\": 36, \"unit\": \"g\"}}]}");
         AtomicInteger calls = new AtomicInteger();
 
-        List<ImportedIngredient> ingredients = match(() -> calls.incrementAndGet() == 1,
+        List<ImportedIngredient> ingredients = match(requests(() -> calls.incrementAndGet() == 1),
                 new ExtractedIngredient("Gochujang", "gochujang", 2, "tbsp", 36.0));
 
         assertThat(ingredients.getFirst().estimated()).isTrue();

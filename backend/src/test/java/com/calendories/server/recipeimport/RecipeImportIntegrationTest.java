@@ -159,10 +159,22 @@ class RecipeImportIntegrationTest {
                 .andExpect(jsonPath("$.recipes[1].ingredients[1].product").value(nullValue()));
 
         verify(chat, times(1)).complete(anyString(), any());
-        assertThat(attempts.findAll()).singleElement().satisfies(attempt -> {
-            assertThat(attempt.getStatus()).isEqualTo(ImportAttemptStatus.SUCCEEDED);
-            assertThat(attempt.getProviderRequests()).isEqualTo(2);
-        });
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactlyInAnyOrder(ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.EXTRA_REQUEST);
+    }
+
+    @Test
+    void closesImportsForTheDayWhenMatchingHitsTheProviderLimit() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(chat.configured()).thenReturn(true);
+        when(chat.complete(anyString(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.quota.available").value(false));
     }
 
     @Test

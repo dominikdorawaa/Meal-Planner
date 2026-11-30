@@ -271,12 +271,15 @@ export default function AddRecipe() {
     setIsSaving(true);
     setSaveError(null);
 
+    const created = new Map<Product, Product>();
     const ready = [...ingredients];
     try {
       for (let i = 0; i < ready.length; i++) {
         const product = ready[i].product;
         if (needsCreating(product)) {
-          ready[i] = { ...ready[i], product: await api.products.create(estimatedProductPayload(product)), estimated: false };
+          const saved = created.get(product) ?? await api.products.create(estimatedProductPayload(product));
+          created.set(product, saved);
+          ready[i] = { ...ready[i], product: saved, estimated: false };
         }
       }
 
@@ -310,7 +313,10 @@ export default function AddRecipe() {
       await refreshRecipes();
       navigate(-1);
     } catch (err) {
-      setIngredients(ready);
+      setIngredients(current => current.map(ingredient => {
+        const saved = ingredient.product ? created.get(ingredient.product) : undefined;
+        return saved ? { ...ingredient, product: saved, estimated: false } : ingredient;
+      }));
       setSaveError(t('recipeForm.saveFailed', { message: err instanceof Error ? err.message : '' }));
       setIsSaving(false);
     }

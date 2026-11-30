@@ -1110,6 +1110,29 @@ describe('AddRecipe imported recipe', () => {
     expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
   });
 
+  it('keeps ingredient changes made while a failed save was running', async () => {
+    let finishCreating: (product: unknown) => void = () => {};
+    mocks.createProduct.mockReturnValue(new Promise(resolve => { finishCreating = resolve; }));
+    mocks.createRecipe.mockRejectedValueOnce(new Error('offline'));
+    renderImported({ importedRecipe: withEstimate });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeIngredient', { name: 'Jajka' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeForm.removeIngredientConfirm') }));
+    finishCreating({ ...PASTE, id: 'p9' });
+
+    expect(await screen.findByText(t('recipeForm.saveFailed', { message: 'offline' }))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: new RegExp(t('recipeIngredients.edit', { name: 'Jajka' })) })).toBeNull();
+    expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalledTimes(2));
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+    expect(mocks.createRecipe.mock.calls[1][0].ingredients).toEqual([
+      { name: 'Gochujang', amount: 2, unit: 'tbsp', product: { id: 'p9' } },
+    ]);
+  });
+
   it('lets the user correct estimated values before using the product', async () => {
     mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9', kcal: 180 });
     renderImported({ importedRecipe: withEstimate });
