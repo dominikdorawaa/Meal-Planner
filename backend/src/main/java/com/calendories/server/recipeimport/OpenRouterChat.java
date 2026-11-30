@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -23,16 +24,18 @@ public class OpenRouterChat {
 
     static final String DAILY_LIMIT_MARKER = "free-models-per-day";
     static final int MAX_LOGGED_BODY_LENGTH = 500;
+    static final int MAX_MODELS = 3;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final RestClient restClient;
     private final String apiKey;
-    private final String model;
+    private final List<String> models;
 
     public OpenRouterChat(@Value("${recipe-import.openrouter.base-url:https://openrouter.ai/api/v1}") String baseUrl,
                           @Value("${recipe-import.openrouter.api-key:}") String apiKey,
                           @Value("${recipe-import.openrouter.model:google/gemma-4-31b-it:free}") String model,
+                          @Value("${recipe-import.openrouter.fallback-models:}") List<String> fallbackModels,
                           @Value("${recipe-import.openrouter.timeout:45s}") Duration timeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(10));
@@ -43,7 +46,12 @@ public class OpenRouterChat {
                 .defaultHeader("X-Title", "Calendories")
                 .build();
         this.apiKey = apiKey;
-        this.model = model;
+        this.models = Stream.concat(Stream.of(model), fallbackModels.stream())
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .limit(MAX_MODELS)
+                .toList();
     }
 
     public boolean configured() {
@@ -55,7 +63,7 @@ public class OpenRouterChat {
             throw new RecipeReaderException(RecipeReaderException.Reason.NOT_CONFIGURED, "OpenRouter API key is missing");
         }
         Map<String, Object> request = Map.of(
-                "model", model,
+                "models", models,
                 "temperature", 0,
                 "messages", List.of(
                         Map.of("role", "system", "content", systemPrompt),

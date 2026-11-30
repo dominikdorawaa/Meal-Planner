@@ -342,9 +342,9 @@ export const api = {
     async quota(): Promise<ImportQuota> {
       return request<ImportQuota>('GET', '/api/recipe-imports/quota');
     },
-    async importRecipe({ photo, text }: { photo?: Blob; text?: string }): Promise<RecipeImportResult> {
+    async importRecipe({ photos, text }: { photos?: Blob[]; text?: string }): Promise<RecipeImportResult> {
       const form = new FormData();
-      if (photo) form.append('file', photo, 'recipe-import.jpg');
+      photos?.forEach((photo, index) => form.append('files', photo, `recipe-import-${index + 1}.jpg`));
       if (text) form.append('text', text);
       return request<RecipeImportResult>('POST', '/api/recipe-imports', form, true, false);
     }

@@ -14,7 +14,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
             Answer with one JSON object and nothing else, in this shape:
-            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "dish_photo": false,
+            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "dish_photo": 0,
               "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
@@ -27,7 +27,9 @@ public class OpenRouterRecipeReader implements RecipeReader {
               amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil".
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
-            - "dish_photo" is true only when the image mainly shows the prepared dish, not text, a screen or a person.
+            - Images are numbered from 1 in the order they are sent. Several images can show parts of one recipe.
+            - "dish_photo" is the number of the image that mainly shows the prepared dish, not text, a screen or
+              a person, or 0 when there is no such image.
             - Ignore calories and nutrition values from the source.
             - When the source contains several recipes, return each of them.
             - When there is no recipe or it cannot be read, return {"recipes": []}.
@@ -50,8 +52,12 @@ public class OpenRouterRecipeReader implements RecipeReader {
         if (source.text() != null && !source.text().isBlank()) {
             parts.add(Map.of("type", "text", "text", source.text()));
         }
-        if (source.hasImage()) {
-            String data = "data:" + source.imageType().contentType() + ";base64," + Base64.getEncoder().encodeToString(source.image());
+        for (int index = 0; index < source.images().size(); index++) {
+            ImportSource.Image image = source.images().get(index);
+            String data = "data:" + image.type().contentType() + ";base64," + Base64.getEncoder().encodeToString(image.content());
+            if (source.images().size() > 1) {
+                parts.add(Map.of("type", "text", "text", "Image " + (index + 1)));
+            }
             parts.add(Map.of("type", "image_url", "image_url", Map.of("url", data)));
         }
         return parts;

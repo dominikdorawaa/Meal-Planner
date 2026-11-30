@@ -90,7 +90,46 @@ describe('ImportRecipe', () => {
 
     expect(await screen.findByText('form with Omlet')).toBeTruthy();
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(file, 2000, 0.85);
-    expect(mocks.importRecipe).toHaveBeenCalledWith({ photo: expect.any(Blob) });
+    expect(mocks.importRecipe).toHaveBeenCalledWith({ photos: [expect.any(Blob)] });
+  });
+
+  it('imports several photos from the gallery together', async () => {
+    renderImport();
+    const files = ['page-1.png', 'page-2.png'].map(name => new File(['photo'], name, { type: 'image/png' }));
+
+    const gallery = screen.getByTestId('recipe-import-gallery') as HTMLInputElement;
+    expect(gallery.multiple).toBe(true);
+
+    fireEvent.change(gallery, { target: { files } });
+
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(2);
+    expect(mocks.importRecipe).toHaveBeenCalledWith({ photos: [expect.any(Blob), expect.any(Blob)] });
+  });
+
+  it('resizes the photos one at a time', async () => {
+    let finishFirst: (photo: Blob) => void = () => undefined;
+    mocks.resizeRecipePhoto.mockReturnValueOnce(new Promise<Blob>(resolve => { finishFirst = resolve; }));
+    renderImport();
+    const files = ['page-1.png', 'page-2.png'].map(name => new File(['photo'], name, { type: 'image/png' }));
+
+    fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files } });
+
+    await waitFor(() => expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(1));
+    await act(async () => { finishFirst(new Blob(['small'], { type: 'image/jpeg' })); });
+    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses more photos than one import can read', async () => {
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+    const files = Array.from({ length: 6 }, (_, index) => new File(['photo'], `page-${index}.png`, { type: 'image/png' }));
+
+    fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files } });
+
+    expect(await screen.findByText('Możesz wybrać maksymalnie 5 zdjęć naraz.')).toBeTruthy();
+    expect(mocks.importRecipe).not.toHaveBeenCalled();
   });
 
   it('imports from the camera too', async () => {

@@ -23,10 +23,12 @@ import java.util.UUID;
 public class RecipeImportService {
 
     static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+    static final int MAX_IMAGES = 5;
     static final int MAX_TEXT_LENGTH = 20_000;
     static final String SOURCE_MISSING = "recipe-import.source-missing";
     static final String TEXT_TOO_LONG = "recipe-import.text-too-long";
     static final String IMAGE_TOO_LARGE = "recipe-import.image-too-large";
+    static final String TOO_MANY_IMAGES = "recipe-import.too-many-images";
     static final String IMAGE_UNSUPPORTED = "recipe-import.image-unsupported";
     static final String NO_RECIPE = "recipe-import.no-recipe";
     static final String BUSY = "recipe-import.busy";
@@ -46,9 +48,9 @@ public class RecipeImportService {
         return quota.status(userService.requireUser(email).getId());
     }
 
-    public RecipeImportResult importRecipes(MultipartFile file, String text, String email) {
+    public RecipeImportResult importRecipes(List<MultipartFile> files, String text, String email) {
         UUID userId = userService.requireUser(email).getId();
-        ImportSource source = source(file, text);
+        ImportSource source = source(files, text);
         RecipeImportAttempt attempt = quota.start(userId);
         ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
         List<ImportedRecipe> recipes;
@@ -82,12 +84,13 @@ public class RecipeImportService {
                         recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
                         recipe.steps(), null))
                 .toList();
-        if (recipes.size() != 1 || !extracted.getFirst().dishPhoto()) {
+        int dishPhoto = extracted.getFirst().dishPhoto();
+        if (recipes.size() != 1 || dishPhoto < 1 || dishPhoto > source.images().size()) {
             return recipes;
         }
         ImportedRecipe recipe = recipes.getFirst();
         return List.of(new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(), recipe.ingredients(),
-                recipe.steps(), storePhoto(source, userId)));
+                recipe.steps(), storePhoto(source.images().get(dishPhoto - 1), userId)));
     }
 
     private ProviderRequests providerRequests(UUID userId) {
@@ -115,33 +118,36 @@ public class RecipeImportService {
         };
     }
 
-    private static ImportSource source(MultipartFile file, String text) {
+    private static ImportSource source(List<MultipartFile> files, String text) {
         String trimmed = text == null ? "" : text.trim();
         if (trimmed.length() > MAX_TEXT_LENGTH) {
             throw new ApiException(HttpStatus.BAD_REQUEST, TEXT_TOO_LONG);
         }
-        if (file == null || file.isEmpty()) {
-            if (trimmed.isEmpty()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, SOURCE_MISSING);
-            }
-            return new ImportSource(trimmed, null, null);
+        List<MultipartFile> images = files == null ? List.of()
+                : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+        if (images.isEmpty() && trimmed.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, SOURCE_MISSING);
         }
+        if (images.size() > MAX_IMAGES) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, TOO_MANY_IMAGES);
+        }
+        return new ImportSource(trimmed, images.stream().map(RecipeImportService::image).toList());
+    }
+
+    private static ImportSource.Image image(MultipartFile file) {
         if (file.getSize() > MAX_IMAGE_BYTES) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGE_TOO_LARGE);
         }
         byte[] content = read(file);
         RecipeImageType type = RecipeImageType.detect(content)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, IMAGE_UNSUPPORTED));
-        return new ImportSource(trimmed, content, type);
+        return new ImportSource.Image(content, type);
     }
 
-    private String storePhoto(ImportSource source, UUID userId) {
-        if (!source.hasImage()) {
-            return null;
-        }
-        RecipeImageType type = source.imageType();
+    private String storePhoto(ImportSource.Image image, UUID userId) {
+        RecipeImageType type = image.type();
         try {
-            return storage.store(userId + "/" + UUID.randomUUID() + "." + type.extension(), source.image(),
+            return storage.store(userId + "/" + UUID.randomUUID() + "." + type.extension(), image.content(),
                     type.contentType());
         } catch (RuntimeException exception) {
             log.warn("Could not keep the imported dish photo", exception);

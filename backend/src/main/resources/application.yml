@@ -29,7 +29,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 6MB
-      max-request-size: 6MB
+      max-request-size: 26MB
   messages:
     basename: messages
     fallback-to-system-locale: false
@@ -62,3 +62,4 @@ recipe-import:
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
     model: ${RECIPE_IMPORT_MODEL:google/gemma-4-31b-it:free}
+    fallback-models: ${RECIPE_IMPORT_FALLBACK_MODELS:nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free}

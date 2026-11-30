@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -48,7 +49,8 @@ class OpenRouterRecipeReaderTest {
         });
         server.start();
         return new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:" + server.getAddress().getPort(), apiKey,
-                "test/model", Duration.ofSeconds(5)));
+                "test/model", List.of(" fallback/one ", "", "test/model", "fallback/two", "fallback/three"),
+                Duration.ofSeconds(5)));
     }
 
     @AfterEach
@@ -62,13 +64,15 @@ class OpenRouterRecipeReaderTest {
     void sendsTextAndImageAndReadsRecipes() {
         OpenRouterRecipeReader reader = reader(200, ANSWER, "secret-key");
 
-        var recipes = reader.read(new ImportSource("Omlet z 2 jajek", new byte[]{1, 2, 3}, RecipeImageType.PNG),
+        var recipes = reader.read(new ImportSource("Omlet z 2 jajek",
+                        List.of(new ImportSource.Image(new byte[]{1, 2, 3}, RecipeImageType.PNG))),
                 Locale.forLanguageTag("pl"));
 
         assertThat(recipes).singleElement().satisfies(recipe -> assertThat(recipe.name()).isEqualTo("Omlet"));
         assertThat(authorization.get()).isEqualTo("Bearer secret-key");
         JsonNode request = MAPPER.readTree(requestBody.get());
-        assertThat(request.path("model").asString()).isEqualTo("test/model");
+        assertThat(request.path("models").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("test/model", "fallback/one", "fallback/two");
         assertThat(request.path("messages").path(0).path("content").asString()).contains("Polish");
         JsonNode parts = request.path("messages").path(1).path("content");
         assertThat(parts.path(0).path("text").asString()).isEqualTo("Omlet z 2 jajek");
@@ -79,7 +83,7 @@ class OpenRouterRecipeReaderTest {
     void sendsOnlyImageWhenThereIsNoText() {
         OpenRouterRecipeReader reader = reader(200, ANSWER, "secret-key");
 
-        reader.read(new ImportSource("", new byte[]{1}, RecipeImageType.JPEG), Locale.ENGLISH);
+        reader.read(new ImportSource("", List.of(new ImportSource.Image(new byte[]{1}, RecipeImageType.JPEG))), Locale.ENGLISH);
 
         JsonNode parts = MAPPER.readTree(requestBody.get()).path("messages").path(1).path("content");
         assertThat(parts).hasSize(1);
@@ -87,15 +91,30 @@ class OpenRouterRecipeReaderTest {
     }
 
     @Test
+    void numbersSeveralImages() {
+        OpenRouterRecipeReader reader = reader(200, ANSWER, "secret-key");
+
+        reader.read(new ImportSource(null, List.of(new ImportSource.Image(new byte[]{1}, RecipeImageType.JPEG),
+                new ImportSource.Image(new byte[]{2}, RecipeImageType.PNG))), Locale.ENGLISH);
+
+        JsonNode parts = MAPPER.readTree(requestBody.get()).path("messages").path(1).path("content");
+        assertThat(parts).hasSize(4);
+        assertThat(parts.path(0).path("text").asString()).isEqualTo("Image 1");
+        assertThat(parts.path(1).path("image_url").path("url").asString()).isEqualTo("data:image/jpeg;base64,AQ==");
+        assertThat(parts.path(2).path("text").asString()).isEqualTo("Image 2");
+        assertThat(parts.path(3).path("image_url").path("url").asString()).isEqualTo("data:image/png;base64,Ag==");
+    }
+
+    @Test
     void failsWithoutApiKey() {
         OpenRouterRecipeReader reader = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", " ", "test/model",
-                Duration.ofSeconds(1)));
+                List.of(), Duration.ofSeconds(1)));
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.NOT_CONFIGURED);
         OpenRouterRecipeReader nullKey = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", null, "test/model",
-                Duration.ofSeconds(1)));
-        assertReason(() -> nullKey.read(new ImportSource("text", null, null), Locale.ENGLISH),
+                List.of(), Duration.ofSeconds(1)));
+        assertReason(() -> nullKey.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.NOT_CONFIGURED);
     }
 
@@ -103,7 +122,7 @@ class OpenRouterRecipeReaderTest {
     void recognisesDailyFreeLimit() {
         OpenRouterRecipeReader reader = reader(429, "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day\"}}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.DAILY_LIMIT);
     }
 
@@ -116,7 +135,7 @@ class OpenRouterRecipeReaderTest {
     void treatsLongErrorBodyAsFailureWithoutLoggingItWhole() {
         OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterChat.MAX_LOGGED_BODY_LENGTH * 2), "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 
@@ -124,7 +143,7 @@ class OpenRouterRecipeReaderTest {
     void treatsOtherRateLimitsAsBusy() {
         OpenRouterRecipeReader reader = reader(429, "{\"error\":{\"message\":\"Provider is overloaded\"}}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.BUSY);
     }
 
@@ -132,7 +151,7 @@ class OpenRouterRecipeReaderTest {
     void treatsUnavailableProviderAsBusy() {
         OpenRouterRecipeReader reader = reader(503, "{}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.BUSY);
     }
 
@@ -140,7 +159,7 @@ class OpenRouterRecipeReaderTest {
     void treatsBadGatewayAsBusy() {
         OpenRouterRecipeReader reader = reader(502, "{}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.BUSY);
     }
 
@@ -148,7 +167,7 @@ class OpenRouterRecipeReaderTest {
     void treatsOtherErrorsAsFailure() {
         OpenRouterRecipeReader reader = reader(400, "{}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 
@@ -156,7 +175,7 @@ class OpenRouterRecipeReaderTest {
     void failsWhenAnswerHasNoContent() {
         OpenRouterRecipeReader reader = reader(200, "{\"choices\":[]}", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 
@@ -164,7 +183,7 @@ class OpenRouterRecipeReaderTest {
     void failsWhenAnswerIsNotJson() {
         OpenRouterRecipeReader reader = reader(200, "not json", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 
@@ -172,16 +191,16 @@ class OpenRouterRecipeReaderTest {
     void failsWhenAnswerIsEmpty() {
         OpenRouterRecipeReader reader = reader(200, "", "key");
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 
     @Test
     void failsWhenServerCannotBeReached() {
         OpenRouterRecipeReader reader = new OpenRouterRecipeReader(new OpenRouterChat("http://127.0.0.1:1", "key", "test/model",
-                Duration.ofSeconds(1)));
+                List.of(), Duration.ofSeconds(1)));
 
-        assertReason(() -> reader.read(new ImportSource("text", null, null), Locale.ENGLISH),
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
     }
 

@@ -5,6 +5,7 @@ import { pluralForm, t, type MessageKey } from '../i18n';
 import { resizeRecipePhoto } from '../lib/recipePhoto';
 import {
   countdownTo,
+  IMPORT_MAX_PHOTOS,
   IMPORT_PHOTO_MAX_SIZE,
   IMPORT_PHOTO_QUALITY,
   IMPORT_TEXT_MAX_LENGTH,
@@ -87,7 +88,7 @@ export default function ImportRecipe() {
     navigate('/add-recipe', { replace: true, state: { importedRecipe: recipe } });
   };
 
-  const runImport = async (source: { photo?: Blob; text?: string }) => {
+  const runImport = async (source: { photos?: Blob[]; text?: string }) => {
     setImporting(true);
     setError(null);
     setFound([]);
@@ -110,17 +111,23 @@ export default function ImportRecipe() {
   };
 
   const handlePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (!file) return;
-    let photo: Blob;
+    if (files.length === 0) return;
+    if (files.length > IMPORT_MAX_PHOTOS) {
+      setError(t('recipeImport.tooManyPhotos', { count: IMPORT_MAX_PHOTOS }));
+      return;
+    }
+    const photos: Blob[] = [];
     try {
-      photo = await resizeRecipePhoto(file, IMPORT_PHOTO_MAX_SIZE, IMPORT_PHOTO_QUALITY);
+      for (const file of files) {
+        photos.push(await resizeRecipePhoto(file, IMPORT_PHOTO_MAX_SIZE, IMPORT_PHOTO_QUALITY));
+      }
     } catch {
       setError(t('recipeImport.photoUnreadable'));
       return;
     }
-    await runImport({ photo });
+    await runImport({ photos });
   };
 
   const disabled = importing || blocked;
@@ -199,7 +206,7 @@ export default function ImportRecipe() {
         </div>
 
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" data-testid="recipe-import-camera" onChange={handlePhoto} />
-        <input ref={galleryInput} type="file" accept="image/*" className="hidden" data-testid="recipe-import-gallery" onChange={handlePhoto} />
+        <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" data-testid="recipe-import-gallery" onChange={handlePhoto} />
       </main>
 
       {importing && (

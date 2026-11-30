@@ -35,10 +35,17 @@ final class ExtractedRecipeParser {
             List<ExtractedIngredient> ingredients = ingredients(node.path("ingredients"));
             if (!name.isEmpty() && !ingredients.isEmpty() && recipes.size() < MAX_RECIPES) {
                 recipes.add(new ExtractedRecipe(name, portions(node), prepTime(node), ingredients,
-                        steps(node.path("steps")), node.path("dish_photo").asBoolean(false)));
+                        steps(node.path("steps")), dishPhoto(node.path("dish_photo"))));
             }
         }
         return recipes;
+    }
+
+    private static int dishPhoto(JsonNode node) {
+        if (node.isBoolean()) {
+            return node.asBoolean() ? 1 : 0;
+        }
+        return node.isIntegralNumber() && node.asInt() > 0 ? node.asInt() : 0;
     }
 
     static JsonNode readObject(String content) {
