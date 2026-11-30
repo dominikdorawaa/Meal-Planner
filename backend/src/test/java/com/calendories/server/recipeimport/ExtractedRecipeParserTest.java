@@ -15,7 +15,7 @@ class ExtractedRecipeParserTest {
     void readsRecipeWrappedInMarkdownFence() {
         String content = """
                 ```json
-                {"recipes": [{"name": " Omlet ", "portions": 2, "prep_time": 15, "dish_photo": true,
+                {"recipes": [{"name": " Omlet ", "portions": 2, "prep_time": 15, "dish_photo": 2,
                   "ingredients": [{"name": "Jajka", "search": "jajko", "amount": 3, "unit": "piece", "grams": 150}],
                   "steps": [{"name": "Start", "text": "Roztrzep jajka."}, "Smaż 5 minut."]}]}
                 ```
@@ -27,7 +27,7 @@ class ExtractedRecipeParserTest {
             assertThat(recipe.name()).isEqualTo("Omlet");
             assertThat(recipe.portions()).isEqualTo(2);
             assertThat(recipe.prepTime()).isEqualTo(15);
-            assertThat(recipe.dishPhoto()).isTrue();
+            assertThat(recipe.dishPhoto()).isEqualTo(2);
             assertThat(recipe.ingredients()).containsExactly(new ExtractedIngredient("Jajka", "jajko", 3, "piece", 150.0));
             assertThat(recipe.steps()).containsExactly(new RecipeStep("Start", "Roztrzep jajka."),
                     new RecipeStep(null, "Smaż 5 minut."));
@@ -69,8 +69,24 @@ class ExtractedRecipeParserTest {
 
         assertThat(recipe.portions()).isEqualTo(2.5);
         assertThat(recipe.prepTime()).isZero();
-        assertThat(recipe.dishPhoto()).isFalse();
+        assertThat(recipe.dishPhoto()).isZero();
         assertThat(recipe.steps()).isEmpty();
+    }
+
+    @Test
+    void readsDishPhotoNumberAndOlderFlag() {
+        String content = """
+                {"recipes": [
+                  {"name": "A", "dish_photo": true, "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}]},
+                  {"name": "B", "dish_photo": false, "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}]},
+                  {"name": "C", "dish_photo": -1, "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}]},
+                  {"name": "D", "dish_photo": 1.5, "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}]},
+                  {"name": "E", "dish_photo": "1", "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}]}
+                ]}
+                """;
+
+        assertThat(ExtractedRecipeParser.parse(content)).extracting(ExtractedRecipe::dishPhoto)
+                .containsExactly(1, 0, 0, 0, 0);
     }
 
     @Test

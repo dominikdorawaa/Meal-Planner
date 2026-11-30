@@ -22,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -86,7 +87,7 @@ class RecipeImportIntegrationTest {
         return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
     }
 
-    private static ExtractedRecipe omelette(boolean dishPhoto) {
+    private static ExtractedRecipe omelette(int dishPhoto) {
         return new ExtractedRecipe("Omlet", 2, 15, List.of(
                 new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0),
                 new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0)),
@@ -102,7 +103,7 @@ class RecipeImportIntegrationTest {
     @Test
     void importsRecipeFromTextAndMatchesProducts() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
 
         mockMvc.perform(importText(user, "Omlet z 3 jajek"))
                 .andExpect(status().isOk())
@@ -129,7 +130,7 @@ class RecipeImportIntegrationTest {
     @Test
     void readsRecipeInTheLanguageOfTheRequest() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
 
         mockMvc.perform(importText(user, "Omelette").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
                 .andExpect(status().isOk());
@@ -140,11 +141,11 @@ class RecipeImportIntegrationTest {
     @Test
     void keepsDishPhotoAsRecipeImage() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));
         when(storage.store(anyString(), any(), anyString())).thenReturn("https://cdn.example.com/dish.png");
 
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipes[0].image_url").value("https://cdn.example.com/dish.png"));
@@ -154,18 +155,69 @@ class RecipeImportIntegrationTest {
         assertThat(path.getValue()).matches(user.getId() + "/[0-9a-f-]{36}\\.png");
         ArgumentCaptor<ImportSource> source = ArgumentCaptor.forClass(ImportSource.class);
         verify(reader).read(source.capture(), any());
-        assertThat(source.getValue().image()).isEqualTo(PNG);
-        assertThat(source.getValue().imageType()).isEqualTo(RecipeImageType.PNG);
+        assertThat(source.getValue().images()).singleElement().satisfies(image -> {
+            assertThat(image.content()).isEqualTo(PNG);
+            assertThat(image.type()).isEqualTo(RecipeImageType.PNG);
+        });
+    }
+
+    @Test
+    void readsSeveralPhotosTogetherAndKeepsTheDishPhoto() throws Exception {
+        User user = saveUser();
+        byte[] dish = Arrays.copyOf(PNG, PNG.length + 1);
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(2)));
+        when(storage.store(anyString(), any(), anyString())).thenReturn("https://cdn.example.com/dish.png");
+
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("files", "page.png", "image/png", PNG))
+                        .file(new MockMultipartFile("files", "dish.png", "image/png", dish))
+                        .file(new MockMultipartFile("files", "empty.png", "image/png", new byte[0]))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].image_url").value("https://cdn.example.com/dish.png"));
+
+        verify(storage).store(anyString(), eq(dish), eq("image/png"));
+        ArgumentCaptor<ImportSource> source = ArgumentCaptor.forClass(ImportSource.class);
+        verify(reader).read(source.capture(), any());
+        assertThat(source.getValue().images()).hasSize(2);
+    }
+
+    @Test
+    void ignoresDishPhotoNumberOutsideTheSentPhotos() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(2)));
+
+        mockMvc.perform(multipart("/api/recipe-imports")
+                        .file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
+
+        verify(storage, never()).store(anyString(), any(), anyString());
+    }
+
+    @Test
+    void rejectsTooManyPhotos() throws Exception {
+        User user = saveUser();
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/recipe-imports");
+        for (int index = 0; index <= RecipeImportService.MAX_IMAGES; index++) {
+            request.file(new MockMultipartFile("files", "page.png", "image/png", PNG));
+        }
+
+        mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Możesz dodać maksymalnie 5 zdjęć naraz."));
+        verify(reader, never()).read(any(), any());
     }
 
     @Test
     void skipsPhotoWhenItCannotBeStored() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));
         when(storage.store(anyString(), any(), anyString())).thenThrow(new IllegalStateException("storage down"));
 
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
@@ -174,15 +226,15 @@ class RecipeImportIntegrationTest {
     @Test
     void doesNotStoreTextImportAsPhotoOrPhotoForSeveralRecipes() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(true)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));
 
         mockMvc.perform(importText(user, "Omlet"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()));
 
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(true), omelette(true)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1), omelette(1)));
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "dish.png", "image/png", PNG))
+                        .file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipes.length()").value(2))
@@ -210,7 +262,7 @@ class RecipeImportIntegrationTest {
     @Test
     void blocksImportsAfterDailyLimit() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
         for (int i = 0; i < 5; i++) {
             mockMvc.perform(importText(user, "Omlet")).andExpect(status().isOk());
         }
@@ -262,7 +314,7 @@ class RecipeImportIntegrationTest {
     @Test
     void countsImportAsFailedWhenMatchingBreaks() throws Exception {
         User user = saveUser();
-        when(reader.read(any(), any())).thenReturn(List.of(omelette(false)));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
         doThrow(new IllegalStateException("search down")).when(matcher).match(any(), anyString());
 
         mockMvc.perform(importText(user, "Zupa")).andExpect(status().is5xxServerError());
@@ -320,7 +372,7 @@ class RecipeImportIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Dodaj zdjęcie albo wklej tekst przepisu."));
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "empty.png", "image/png", new byte[0]))
+                        .file(new MockMultipartFile("files", "empty.png", "image/png", new byte[0]))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isBadRequest());
         verify(reader, never()).read(any(), any());
@@ -340,14 +392,14 @@ class RecipeImportIntegrationTest {
         User user = saveUser();
 
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "doc.pdf", "application/pdf", "%PDF-1.4".getBytes()))
+                        .file(new MockMultipartFile("files", "doc.pdf", "application/pdf", "%PDF-1.4".getBytes()))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isUnsupportedMediaType());
 
         byte[] large = new byte[(int) RecipeImportService.MAX_IMAGE_BYTES + 1];
         System.arraycopy(PNG, 0, large, 0, PNG.length);
         mockMvc.perform(multipart("/api/recipe-imports")
-                        .file(new MockMultipartFile("file", "big.png", "image/png", large))
+                        .file(new MockMultipartFile("files", "big.png", "image/png", large))
                         .header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isPayloadTooLarge());
         verify(reader, never()).read(any(), any());

@@ -5,6 +5,7 @@ import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
 
 export const IMPORT_PHOTO_MAX_SIZE = 2000;
 export const IMPORT_PHOTO_QUALITY = 0.85;
+export const IMPORT_MAX_PHOTOS = 5;
 export const IMPORT_TEXT_MAX_LENGTH = 20_000;
 
 export interface ImportQuota {

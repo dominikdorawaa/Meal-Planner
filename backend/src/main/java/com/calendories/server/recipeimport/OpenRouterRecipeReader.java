@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.stream.Stream;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,11 +27,12 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     static final String DAILY_LIMIT_MARKER = "free-models-per-day";
     static final int MAX_LOGGED_BODY_LENGTH = 500;
+    static final int MAX_MODELS = 3;
 
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
             Answer with one JSON object and nothing else, in this shape:
-            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "dish_photo": false,
+            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "dish_photo": 0,
               "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
@@ -43,7 +45,9 @@ public class OpenRouterRecipeReader implements RecipeReader {
               amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil".
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
-            - "dish_photo" is true only when the image mainly shows the prepared dish, not text, a screen or a person.
+            - Images are numbered from 1 in the order they are sent. Several images can show parts of one recipe.
+            - "dish_photo" is the number of the image that mainly shows the prepared dish, not text, a screen or
+              a person, or 0 when there is no such image.
             - Ignore calories and nutrition values from the source.
             - When the source contains several recipes, return each of them.
             - When there is no recipe or it cannot be read, return {"recipes": []}.
@@ -53,11 +57,12 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     private final RestClient restClient;
     private final String apiKey;
-    private final String model;
+    private final List<String> models;
 
     public OpenRouterRecipeReader(@Value("${recipe-import.openrouter.base-url:https://openrouter.ai/api/v1}") String baseUrl,
                                   @Value("${recipe-import.openrouter.api-key:}") String apiKey,
                                   @Value("${recipe-import.openrouter.model:google/gemma-4-31b-it:free}") String model,
+                                  @Value("${recipe-import.openrouter.fallback-models:}") List<String> fallbackModels,
                                   @Value("${recipe-import.openrouter.timeout:45s}") Duration timeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(10));
@@ -68,7 +73,12 @@ public class OpenRouterRecipeReader implements RecipeReader {
                 .defaultHeader("X-Title", "Calendories")
                 .build();
         this.apiKey = apiKey;
-        this.model = model;
+        this.models = Stream.concat(Stream.of(model), fallbackModels.stream())
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .limit(MAX_MODELS)
+                .toList();
     }
 
     @Override
@@ -99,12 +109,16 @@ public class OpenRouterRecipeReader implements RecipeReader {
         if (source.text() != null && !source.text().isBlank()) {
             parts.add(Map.of("type", "text", "text", source.text()));
         }
-        if (source.hasImage()) {
-            String data = "data:" + source.imageType().contentType() + ";base64," + Base64.getEncoder().encodeToString(source.image());
+        for (int index = 0; index < source.images().size(); index++) {
+            ImportSource.Image image = source.images().get(index);
+            String data = "data:" + image.type().contentType() + ";base64," + Base64.getEncoder().encodeToString(image.content());
+            if (source.images().size() > 1) {
+                parts.add(Map.of("type", "text", "text", "Image " + (index + 1)));
+            }
             parts.add(Map.of("type", "image_url", "image_url", Map.of("url", data)));
         }
         return Map.of(
-                "model", model,
+                "models", models,
                 "temperature", 0,
                 "messages", List.of(
                         Map.of("role", "system", "content", PROMPT.formatted(languageName, languageName)),

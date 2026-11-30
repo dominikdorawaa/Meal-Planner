@@ -253,17 +253,18 @@ describe('recipe imports api', () => {
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/recipe-imports\/quota$/);
   });
 
-  it('sends the photo and text as a form', async () => {
+  it('sends the photos and text as a form', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { recipes: [], quota: null }));
+    const photo = new Blob(['x'], { type: 'image/jpeg' });
 
-    await api.recipeImports.importRecipe({ photo: new Blob(['x'], { type: 'image/jpeg' }), text: 'Omlet' });
+    await api.recipeImports.importRecipe({ photos: [photo, photo], text: 'Omlet' });
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/recipe-imports$/);
     expect(init.method).toBe('POST');
     const form = init.body as FormData;
     expect(form.get('text')).toBe('Omlet');
-    expect((form.get('file') as File).name).toBe('recipe-import.jpg');
+    expect((form.getAll('files') as File[]).map(file => file.name)).toEqual(['recipe-import-1.jpg', 'recipe-import-2.jpg']);
     expect(init.headers['Content-Type']).toBeUndefined();
   });
 
