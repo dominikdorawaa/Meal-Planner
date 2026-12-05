@@ -19,12 +19,21 @@ public class OpenRouterRecipeReader implements RecipeReader {
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
             - Write every name, ingredient and step in %s, translating when the source uses another language.
-            - "unit" is one of: g, ml, piece, tbsp, tsp, cup, pinch, clove, slice. Convert ounces, pounds, American
-              cups and other units to g or ml. Use "cup" only for a Polish glass of 250 ml ("szklanka"), and keep
-              spoons, pinches, cloves, slices and pieces as they are.
-            - "grams" is your estimate of the ingredient weight in grams, or millilitres for liquids.
+            - "unit" is exactly one of these codes and never any other word: g, ml, piece, tbsp, tsp, cup, pinch,
+              clove, slice. "amount" is the number of that unit, so "1 kg" is amount 1000 with unit "g" and
+              "1,5 l" is amount 1500 with unit "ml".
+            - Convert kilograms, litres, ounces, pounds, American cups and every other unit to g or ml. Use "cup"
+              only for a Polish glass of 250 ml ("szklanka"), never for cups in an English recipe, and keep
+              spoons, pinches, cloves, slices and pieces as they are. Write a handful, a bunch or a package as
+              g or ml.
+            - When the source gives no amount, estimate a usual amount for this recipe in g or ml. Use amount 1 with
+              unit "pinch" only for salt, pepper and other dry spices "to taste".
+            - A Polish "łyżka" is "tbsp" and "łyżeczka" is "tsp".
+            - A Polish "kostka masła" weighs 200 g and an American stick of butter 113 g.
+            - "grams" is your estimate of the ingredient weight in grams, or millilitres for liquids, always above 0.
             - "search" is a short generic product name in %s to look up in a food database, without brands,
-              amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil".
+              amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil". Write it in
+              %s even when the source uses another language.
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
             - Images are numbered from 1 in the order they are sent. Several images can show parts of one recipe.
@@ -43,11 +52,15 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     @Override
     public List<ExtractedRecipe> read(ImportSource source, Locale language) {
-        String languageName = language.getDisplayLanguage(Locale.ENGLISH);
-        return ExtractedRecipeParser.parse(chat.complete(PROMPT.formatted(languageName, languageName), parts(source)));
+        return ExtractedRecipeParser.parse(chat.complete(prompt(language), parts(source)));
     }
 
-    private static List<Map<String, Object>> parts(ImportSource source) {
+    static String prompt(Locale language) {
+        String languageName = language.getDisplayLanguage(Locale.ENGLISH);
+        return PROMPT.formatted(languageName, languageName, languageName);
+    }
+
+    static List<Map<String, Object>> parts(ImportSource source) {
         List<Map<String, Object>> parts = new ArrayList<>();
         if (source.text() != null && !source.text().isBlank()) {
             parts.add(Map.of("type", "text", "text", source.text()));

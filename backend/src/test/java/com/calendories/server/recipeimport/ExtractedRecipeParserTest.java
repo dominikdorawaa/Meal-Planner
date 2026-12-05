@@ -35,14 +35,17 @@ class ExtractedRecipeParserTest {
     }
 
     @Test
-    void fallsBackToGramsWhenUnitIsUnknownOrAmountMissing() {
+    void fallsBackWhenUnitIsUnknownOrAmountMissing() {
         String content = """
                 {"recipes": [{"name": "Ciasto", "ingredients": [
-                  {"name": "Mąka", "amount": "1,5", "unit": "szklanka", "grams": 240},
+                  {"name": "Mąka", "amount": "1,5", "unit": "garnek", "grams": 240},
                   {"name": "Cukier", "unit": "tbsp", "grams": "abc"},
                   {"name": "Sól", "search": "", "amount": 1, "unit": "PINCH"},
                   {"name": "", "amount": 1, "unit": "g"},
-                  {"name": "Woda", "amount": -1, "unit": "ml", "grams": 99999}
+                  {"name": "Woda", "amount": -1, "unit": "ml", "grams": 99999},
+                  {"name": "Bazylia", "amount": 3, "unit": "garści", "grams": 0},
+                  {"name": "Pieprz", "amount": 0, "unit": "do smaku", "grams": 0},
+                  {"name": "Śmietana", "amount": 0, "unit": "cup"}
                 ]}]}
                 """;
 
@@ -53,9 +56,64 @@ class ExtractedRecipeParserTest {
                         ExtractedIngredient::unit, ExtractedIngredient::grams)
                 .containsExactly(
                         tuple("Mąka", "Mąka", 240.0, "g", 240.0),
-                        tuple("Cukier", "Cukier", 100.0, "g", null),
+                        tuple("Cukier", "Cukier", 1.0, "tbsp", null),
                         tuple("Sól", "Sól", 1.0, "pinch", null),
-                        tuple("Woda", "Woda", 5000.0, "g", 5000.0));
+                        tuple("Woda", "Woda", 5000.0, "g", 5000.0),
+                        tuple("Bazylia", "Bazylia", 3.0, "piece", null),
+                        tuple("Pieprz", "Pieprz", 1.0, "pinch", null),
+                        tuple("Śmietana", "Śmietana", 1.0, "cup", null));
+    }
+
+    @Test
+    void readsPolishAndPluralUnitNames() {
+        String content = """
+                {"recipes": [{"name": "Naleśniki", "ingredients": [
+                  {"name": "Mąka", "amount": 1, "unit": "Szklanka", "grams": 140},
+                  {"name": "Olej", "amount": 2, "unit": "łyżki"},
+                  {"name": "Cynamon", "amount": 1, "unit": "łyżeczka"},
+                  {"name": "Sól", "amount": 1, "unit": "szczypta"},
+                  {"name": "Czosnek", "amount": 2, "unit": "ząbki"},
+                  {"name": "Szynka", "amount": 3, "unit": "plastry"},
+                  {"name": "Jajka", "amount": 2, "unit": "szt."},
+                  {"name": "Mleko", "amount": 2, "unit": "cups"},
+                  {"name": "Masło", "amount": 50, "unit": "grams"}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients)
+                .extracting(ExtractedIngredient::amount, ExtractedIngredient::unit)
+                .containsExactly(tuple(1.0, "cup"), tuple(2.0, "tbsp"), tuple(1.0, "tsp"), tuple(1.0, "pinch"),
+                        tuple(2.0, "clove"), tuple(3.0, "slice"), tuple(2.0, "piece"), tuple(2.0, "cup"),
+                        tuple(50.0, "g"));
+    }
+
+    @Test
+    void convertsKilogramsAndLitresAndTrustsWeightWhenGramsDisagree() {
+        String content = """
+                {"recipes": [{"name": "Zupa", "ingredients": [
+                  {"name": "Ziemniaki", "amount": 1.5, "unit": "kg"},
+                  {"name": "Woda", "amount": 2, "unit": "l", "grams": 2000},
+                  {"name": "Mięso", "amount": 50, "unit": "dag"},
+                  {"name": "Marchew", "amount": 1, "unit": "g", "grams": 1000},
+                  {"name": "Bulion", "amount": 0.5, "unit": "ml", "grams": 500},
+                  {"name": "Sól", "amount": 5, "unit": "g", "grams": 6},
+                  {"name": "Masło", "amount": 0.25, "unit": "kg"},
+                  {"name": "Drożdże", "amount": 0.007, "unit": "kg"},
+                  {"name": "Szczypta", "amount": 0.01, "unit": "g"},
+                  {"name": "Bazylia", "amount": 3, "unit": "g", "grams": 15},
+                  {"name": "Mleko", "amount": 250, "unit": "ml", "grams": 258}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients)
+                .extracting(ExtractedIngredient::amount, ExtractedIngredient::unit)
+                .containsExactly(tuple(1500.0, "g"), tuple(2000.0, "ml"), tuple(500.0, "g"), tuple(1000.0, "g"),
+                        tuple(500.0, "ml"), tuple(5.0, "g"), tuple(250.0, "g"), tuple(7.0, "g"), tuple(0.1, "g"),
+                        tuple(15.0, "g"), tuple(250.0, "ml"));
     }
 
     @Test

@@ -6,19 +6,44 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 final class ExtractedRecipeParser {
 
     static final Set<String> UNITS = Set.of("g", "ml", "piece", "tbsp", "tsp", "cup", "pinch", "clove", "slice");
+    static final Map<String, String> UNIT_ALIASES = aliases(Map.of(
+            "g", List.of("gram", "grams", "gramy", "gramów", "gr", "g."),
+            "ml", List.of("mililitr", "mililitry", "mililitrów", "ml."),
+            "piece", List.of("pieces", "pcs", "pc", "sztuka", "sztuki", "sztuk", "szt", "szt."),
+            "tbsp", List.of("tablespoon", "tablespoons", "tbsp.", "łyżka", "łyżki", "łyżek", "łyż."),
+            "tsp", List.of("teaspoon", "teaspoons", "tsp.", "łyżeczka", "łyżeczki", "łyżeczek", "łyżecz."),
+            "cup", List.of("cups", "szklanka", "szklanki", "szklanek", "szkl."),
+            "pinch", List.of("pinches", "szczypta", "szczypty", "szczypt"),
+            "clove", List.of("cloves", "ząbek", "ząbki", "ząbków"),
+            "slice", List.of("slices", "plaster", "plastry", "plastrów", "plasterek", "plasterki", "plasterków"),
+            "kg", List.of("kilogram", "kilograms", "kilogramy", "kilogramów", "kg.")));
+    static final Map<String, Measure> SCALED_UNITS = Map.of(
+            "kg", new Measure(1000, "g"),
+            "dag", new Measure(10, "g"),
+            "dkg", new Measure(10, "g"),
+            "l", new Measure(1000, "ml"),
+            "litr", new Measure(1000, "ml"),
+            "litry", new Measure(1000, "ml"),
+            "litrów", new Measure(1000, "ml"),
+            "liter", new Measure(1000, "ml"),
+            "liters", new Measure(1000, "ml"));
     static final int MAX_RECIPES = 5;
     static final int MAX_INGREDIENTS = 50;
     static final int MAX_STEPS = 30;
     static final int MAX_NAME_LENGTH = 255;
     static final int MAX_STEP_TEXT_LENGTH = 2000;
     static final double MAX_AMOUNT = 5000;
+    static final double MIN_AMOUNT = 0.1;
+    static final double WEIGHT_MISMATCH = 2;
     static final double MAX_PORTIONS = 50;
     static final int MAX_PREP_MINUTES = 1440;
 
@@ -71,14 +96,49 @@ final class ExtractedRecipeParser {
             String search = text(node, "search", MAX_NAME_LENGTH);
             String unit = node.path("unit").asString("").trim().toLowerCase(Locale.ROOT);
             Double grams = positive(node.path("grams"), MAX_AMOUNT);
-            Double amount = positive(node.path("amount"), MAX_AMOUNT);
-            if (!UNITS.contains(unit) || amount == null) {
-                unit = "g";
-                amount = grams == null ? 100.0 : grams;
-            }
-            ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, amount, unit, grams));
+            Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
+            Measure measure = measure(unit, amount, grams);
+            ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, measure.amount(),
+                    measure.unit(), grams));
         }
         return ingredients;
+    }
+
+    private record Measure(double amount, String unit) {
+    }
+
+    private static Map<String, String> aliases(Map<String, List<String>> namesByUnit) {
+        Map<String, String> aliases = new HashMap<>();
+        namesByUnit.forEach((unit, names) -> names.forEach(name -> aliases.put(name, unit)));
+        return Map.copyOf(aliases);
+    }
+
+    private static Measure measure(String rawUnit, Double rawAmount, Double grams) {
+        String unit = UNIT_ALIASES.getOrDefault(rawUnit, rawUnit);
+        Double amount = rawAmount;
+        if (SCALED_UNITS.containsKey(unit)) {
+            Measure scaled = SCALED_UNITS.get(unit);
+            unit = scaled.unit();
+            amount = amount == null ? null : amount * scaled.amount();
+        }
+        if (amount == null) {
+            if (grams != null) {
+                return new Measure(grams, "g");
+            }
+            return new Measure(1, UNITS.contains(unit) ? unit : "pinch");
+        }
+        if (!UNITS.contains(unit)) {
+            return grams != null ? new Measure(grams, "g") : new Measure(rounded(amount), "piece");
+        }
+        if (("g".equals(unit) || "ml".equals(unit)) && grams != null
+                && Math.max(grams, amount) >= WEIGHT_MISMATCH * Math.min(grams, amount)) {
+            return new Measure(grams, unit);
+        }
+        return new Measure(rounded(amount), unit);
+    }
+
+    private static double rounded(double amount) {
+        return Math.max(MIN_AMOUNT, Math.round(Math.min(amount, MAX_AMOUNT) * 10) / 10.0);
     }
 
     private static List<RecipeStep> steps(JsonNode nodes) {
@@ -105,6 +165,11 @@ final class ExtractedRecipeParser {
     }
 
     private static Double positive(JsonNode node, double max) {
+        Double value = exact(node, max);
+        return value == null ? null : Math.round(value * 10) / 10.0;
+    }
+
+    private static Double exact(JsonNode node, double max) {
         if (!node.isNumber() && !node.isString()) {
             return null;
         }
@@ -117,7 +182,7 @@ final class ExtractedRecipeParser {
         if (!(value > 0)) {
             return null;
         }
-        return Math.round(Math.min(value, max) * 10) / 10.0;
+        return Math.min(value, max);
     }
 
     private static String text(JsonNode node, String field, int maxLength) {

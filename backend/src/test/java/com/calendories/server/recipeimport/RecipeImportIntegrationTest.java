@@ -132,6 +132,11 @@ class RecipeImportIntegrationTest {
         verify(reader).read(source.capture(), eq(Locale.forLanguageTag("pl")));
         assertThat(source.getValue().text()).isEqualTo("Omlet z 3 jajek");
         assertThat(source.getValue().hasImage()).isFalse();
+        ArgumentCaptor<ProviderRequests> requests = ArgumentCaptor.forClass(ProviderRequests.class);
+        verify(matcher).match(any(), anyString(), any(), requests.capture());
+        assertThat(requests.getValue().timeLeft())
+                .isPositive()
+                .isLessThanOrEqualTo(RecipeImportService.TIME_BUDGET);
     }
 
     @Test
@@ -139,7 +144,7 @@ class RecipeImportIntegrationTest {
         User user = saveUser();
         when(reader.read(any(), any())).thenReturn(List.of(omelette(0), omelette(0)));
         when(chat.configured()).thenReturn(true);
-        when(chat.complete(anyString(), any())).thenReturn("{\"ingredients\": [{\"id\": 0, \"product\": 1, "
+        when(chat.complete(anyString(), any(), any())).thenReturn("{\"ingredients\": [{\"id\": 0, \"product\": 1, "
                 + "\"amount\": 3, \"unit\": \"piece\"}, {\"id\": 1, \"estimate\": {\"name\": \"Pasta xqzv\", "
                 + "\"kcal\": 210, \"protein\": 4, \"fat\": 1.5, \"carbs\": 45, \"measures\": {\"tbsp\": 18}, "
                 + "\"amount\": 1, \"unit\": \"tbsp\"}}, {\"id\": 2, \"product\": 1}, {\"id\": 3}]}");
@@ -159,7 +164,7 @@ class RecipeImportIntegrationTest {
                 .andExpect(jsonPath("$.recipes[1].ingredients[0].product.name").value("Jajko"))
                 .andExpect(jsonPath("$.recipes[1].ingredients[1].product").value(nullValue()));
 
-        verify(chat, times(1)).complete(anyString(), any());
+        verify(chat, times(1)).complete(anyString(), any(), any());
         assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
                 .containsExactlyInAnyOrder(ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.EXTRA_REQUEST);
     }
@@ -169,7 +174,7 @@ class RecipeImportIntegrationTest {
         User user = saveUser();
         when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
         when(chat.configured()).thenReturn(true);
-        when(chat.complete(anyString(), any()))
+        when(chat.complete(anyString(), any(), any()))
                 .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
 
         mockMvc.perform(importText(user, "Omlet"))

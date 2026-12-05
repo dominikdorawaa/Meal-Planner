@@ -67,3 +67,33 @@ Preview the filtering result without a database (CSV with the rejection reason o
 ```bash
 ./mvnw -q compile exec:java "-Dexec.args=/path/openfoodfacts-products.jsonl.gz candidates.csv"
 ```
+
+## Recipe import model benchmark
+
+`RecipeImportBenchmark` sends the same recipes to several OpenRouter models with the prompt, photo resizing and parser used by the app, so models can be compared before changing `RECIPE_IMPORT_MODEL`. Every request is paid by OpenRouter, so check the number of requests it prints first.
+
+Put each test recipe in its own folder: `.txt` or `.md` files become the pasted text and `.jpg`, `.png` or `.webp` files the photos, sent in file name order. The `benchmark-cases` and `benchmark-results` folders are ignored by Git. An optional `expected.json` in a case folder describes the correct result, and the benchmark then reports every difference:
+
+```json
+{"recipes": [{"portions": 4, "min_steps": 2, "steps_contain": ["170"], "ingredients": [
+  {"match": "mąk|maka", "grams": [490, 510], "unit": "g", "search": "mąka"},
+  {"match": "jaj", "amount": 2, "unit": "piece"}]}]}
+```
+
+`match` and `search` take alternatives separated by `|`, `grams` is the accepted weight range and `{"recipes": []}` means the case is not a recipe.
+
+```
+benchmark-cases/
+  01-book-photo/page.jpg
+  02-handwritten/note.jpg
+  03-pasted-text/recipe.txt
+```
+
+In `backend`:
+
+```bash
+export OPENROUTER_API_KEY="example-key"
+./mvnw -q compile exec:java "-Dexec.mainClass=com.calendories.server.recipeimport.RecipeImportBenchmark" "-Dexec.args=--cases benchmark-cases --models google/gemini-2.5-flash-lite,anthropic/claude-haiku-5.5 --runs 2"
+```
+
+Other options: `--output` (default `benchmark-results`), `--language` (default `pl`), `--timeout-seconds` (default 120) and `--max-requests` (default 200). The results folder is updated after every request and holds `summary.md` (reads, correct results, times, requests over the 30 s Heroku limit, cost per model), `results.csv` with every request, `review/` with each recipe as read by every model for checking by hand and `answers/` with the raw model answers.

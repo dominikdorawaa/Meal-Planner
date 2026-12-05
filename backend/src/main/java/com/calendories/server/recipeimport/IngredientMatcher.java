@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -43,6 +44,8 @@ public class IngredientMatcher {
     static final Set<String> ESTIMATE_MEASURES = Set.of("piece", "slice", "clove", "tbsp", "tsp", "cup", "pinch");
     static final String PER_GRAMS = "100g";
     static final String PER_MILLILITERS = "100ml";
+    static final Duration MIN_AI_TIME = Duration.ofSeconds(3);
+    static final Duration MIN_OFF_TIME = Duration.ofSeconds(8);
 
     static final String CHOOSE_PROMPT = """
             You match recipe ingredients to products from a food database and answer with JSON only.
@@ -125,11 +128,12 @@ public class IngredientMatcher {
     }
 
     private Map<Integer, IngredientChoice> ask(String prompt, Object request, ProviderRequests aiRequests) {
-        if (!chat.configured() || !aiRequests.reserve()) {
+        Duration timeLeft = aiRequests.timeLeft();
+        if (!chat.configured() || !enoughTime(timeLeft, MIN_AI_TIME) || !aiRequests.reserve()) {
             return null;
         }
         try {
-            return IngredientChoiceParser.parse(chat.complete(prompt, MAPPER.writeValueAsString(request)));
+            return IngredientChoiceParser.parse(chat.complete(prompt, MAPPER.writeValueAsString(request), timeLeft));
         } catch (RecipeReaderException exception) {
             log.warn("Ingredient matching answer failed: {}", exception.reason(), exception);
             if (exception.reason() == RecipeReaderException.Reason.DAILY_LIMIT) {
@@ -167,7 +171,7 @@ public class IngredientMatcher {
     private Map<Integer, Product> searchOff(List<ExtractedIngredient> ingredients, List<Integer> unmatched,
                                             ProviderRequests aiRequests) {
         List<Integer> searched = unmatched.stream().limit(MAX_OFF_SEARCHES).toList();
-        if (searched.isEmpty()) {
+        if (searched.isEmpty() || !enoughTime(aiRequests.timeLeft(), MIN_OFF_TIME)) {
             return Map.of();
         }
         Map<Integer, List<OffProduct>> found = new LinkedHashMap<>();
@@ -200,6 +204,10 @@ public class IngredientMatcher {
             }
         });
         return chosen;
+    }
+
+    private static boolean enoughTime(Duration timeLeft, Duration needed) {
+        return timeLeft == null || timeLeft.compareTo(needed) >= 0;
     }
 
     private static List<OffProduct> result(Future<List<OffProduct>> search) {
