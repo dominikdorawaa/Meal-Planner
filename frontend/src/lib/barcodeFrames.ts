@@ -29,8 +29,8 @@ export function regionRect(videoWidth: number, videoHeight: number, region: Fram
   };
 }
 
-export function outputSize(rect: FrameRect): FrameSize {
-  const scale = Math.min(1, MAX_FRAME_SIDE / Math.max(rect.width, rect.height));
+export function outputSize(rect: FrameRect, region: FrameRegion): FrameSize {
+  const scale = region === 'aim' ? 1 : Math.min(1, MAX_FRAME_SIDE / Math.max(rect.width, rect.height));
   return { width: Math.round(rect.width * scale), height: Math.round(rect.height * scale) };
 }
 
@@ -41,7 +41,7 @@ export function createFrameGrabber(createCanvas = () => document.createElement('
   return (video, region) => {
     if (!video.videoWidth || !video.videoHeight) return null;
     const rect = regionRect(video.videoWidth, video.videoHeight, region);
-    const size = outputSize(rect);
+    const size = outputSize(rect, region);
     const canvas = canvases.get(region) ?? createCanvas();
     canvases.set(region, canvas);
     if (canvas.width !== size.width) canvas.width = size.width;
