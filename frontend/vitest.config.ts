@@ -25,6 +25,7 @@ export default defineConfig({
         'src/lib/productName.ts',
         'src/lib/barcodeCamera.ts',
         'src/lib/barcodeDetection.ts',
+        'src/lib/barcodeFrames.ts',
         'src/lib/recipeImage.ts',
         'src/components/RecipeCoverImage.tsx',
         'src/components/InstallAppCard.tsx',
