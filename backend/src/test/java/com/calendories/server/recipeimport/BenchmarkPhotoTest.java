@@ -54,12 +54,12 @@ class BenchmarkPhotoTest {
 
     @Test
     void shrinksLargePhotoToJpegLikeTheApp() throws IOException {
-        ImportSource.Image image = BenchmarkPhoto.prepare(png(2400, 1200), "large.png");
+        ImportSource.Image image = BenchmarkPhoto.prepare(png(4000, 2000), "large.png");
 
         assertThat(image.type()).isEqualTo(RecipeImageType.JPEG);
         BufferedImage result = read(image);
-        assertThat(result.getWidth()).isEqualTo(1200);
-        assertThat(result.getHeight()).isEqualTo(600);
+        assertThat(result.getWidth()).isEqualTo(2000);
+        assertThat(result.getHeight()).isEqualTo(1000);
     }
 
     @Test

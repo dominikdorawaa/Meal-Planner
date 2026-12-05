@@ -42,6 +42,7 @@ final class ExtractedRecipeParser {
     static final int MAX_NAME_LENGTH = 255;
     static final int MAX_STEP_TEXT_LENGTH = 2000;
     static final double MAX_AMOUNT = 5000;
+    static final double MIN_AMOUNT = 0.1;
     static final double MAX_PORTIONS = 50;
     static final int MAX_PREP_MINUTES = 1440;
 
@@ -94,7 +95,7 @@ final class ExtractedRecipeParser {
             String search = text(node, "search", MAX_NAME_LENGTH);
             String unit = node.path("unit").asString("").trim().toLowerCase(Locale.ROOT);
             Double grams = positive(node.path("grams"), MAX_AMOUNT);
-            Double amount = positive(node.path("amount"), MAX_AMOUNT * 1000);
+            Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
             Measure measure = measure(unit, amount, grams);
             ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, measure.amount(),
                     measure.unit(), grams));
@@ -135,7 +136,7 @@ final class ExtractedRecipeParser {
     }
 
     private static double rounded(double amount) {
-        return Math.round(Math.min(amount, MAX_AMOUNT) * 10) / 10.0;
+        return Math.max(MIN_AMOUNT, Math.round(Math.min(amount, MAX_AMOUNT) * 10) / 10.0);
     }
 
     private static List<RecipeStep> steps(JsonNode nodes) {
@@ -162,6 +163,11 @@ final class ExtractedRecipeParser {
     }
 
     private static Double positive(JsonNode node, double max) {
+        Double value = exact(node, max);
+        return value == null ? null : Math.round(value * 10) / 10.0;
+    }
+
+    private static Double exact(JsonNode node, double max) {
         if (!node.isNumber() && !node.isString()) {
             return null;
         }
@@ -174,7 +180,7 @@ final class ExtractedRecipeParser {
         if (!(value > 0)) {
             return null;
         }
-        return Math.round(Math.min(value, max) * 10) / 10.0;
+        return Math.min(value, max);
     }
 
     private static String text(JsonNode node, String field, int maxLength) {

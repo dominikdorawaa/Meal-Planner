@@ -101,7 +101,7 @@ public final class RecipeImportBenchmark {
         }
 
         boolean correct() {
-            return problems.isEmpty() && (status == Status.OK || status == Status.NO_RECIPE && checked);
+            return checked && problems.isEmpty() && (status == Status.OK || status == Status.NO_RECIPE);
         }
 
         int ingredients() {
@@ -124,6 +124,12 @@ public final class RecipeImportBenchmark {
             throw new IllegalArgumentException("Set OPENROUTER_API_KEY before running the benchmark");
         }
         List<BenchmarkCase> cases = BenchmarkCase.load(options.cases());
+        List<String> clashing = cases.stream()
+                .collect(Collectors.groupingBy(benchmarkCase -> fileName(benchmarkCase.name()), Collectors.counting()))
+                .entrySet().stream().filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).sorted().toList();
+        if (!clashing.isEmpty()) {
+            throw new IllegalArgumentException("Case folders save to the same report file: " + clashing);
+        }
         int requests = cases.size() * options.models().size() * options.runs();
         if (requests > options.maxRequests()) {
             throw new IllegalArgumentException("The benchmark needs " + requests + " requests, more than --max-requests "

@@ -153,7 +153,7 @@ class RecipeImportBenchmarkTest {
                 .contains("good/model;notes 1;1;OK;")
                 .contains(";1;2;2;1500;300;0.000420;Example;;Omlet: missing cukier\n");
         assertThat(Files.readString(out.resolve("summary.md")))
-                .contains("| good/model | 2 | 2 | 1 |")
+                .contains("| good/model | 2 | 2 | 0 |")
                 .contains("| limited/model | 2 | 0 |");
         assertThat(Files.readString(out.resolve("answers").resolve("good_model").resolve("notes_1-run1.txt")))
                 .isEqualTo(RECIPE);
@@ -255,6 +255,21 @@ class RecipeImportBenchmarkTest {
         assertThat(empty.correct()).isFalse();
         assertThat(empty.withProblems(List.of()).correct()).isTrue();
         assertThat(empty.withProblems(List.of("Expected 1 recipes, got 0")).correct()).isFalse();
+        Attempt read = new Attempt("m", "c", 1, Status.OK, 1, List.of(), 0, 0, 0, "", "{}", "", List.of(), false);
+        assertThat(read.correct()).isFalse();
+        assertThat(read.withProblems(List.of()).correct()).isTrue();
+    }
+
+    @Test
+    void refusesCasesThatWouldShareReportFiles() throws IOException {
+        Path cases = cases();
+        for (String name : List.of("cake (1)", "cake [1]")) {
+            Files.writeString(Files.createDirectories(cases.resolve(name)).resolve("recipe.txt"), "Ciasto");
+        }
+        PrintStream log = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> RecipeImportBenchmark.run(options(cases, List.of("a/model"), 1, 5), "http://127.0.0.1:1",
+                "key", log)).hasMessageContaining("cake__1_");
     }
 
     @Test

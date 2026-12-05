@@ -98,7 +98,10 @@ class ExtractedRecipeParserTest {
                   {"name": "Mięso", "amount": 50, "unit": "dag"},
                   {"name": "Marchew", "amount": 1, "unit": "g", "grams": 1000},
                   {"name": "Bulion", "amount": 0.5, "unit": "ml", "grams": 500},
-                  {"name": "Sól", "amount": 5, "unit": "g", "grams": 6}
+                  {"name": "Sól", "amount": 5, "unit": "g", "grams": 6},
+                  {"name": "Masło", "amount": 0.25, "unit": "kg"},
+                  {"name": "Drożdże", "amount": 0.007, "unit": "kg"},
+                  {"name": "Szczypta", "amount": 0.01, "unit": "g"}
                 ]}]}
                 """;
 
@@ -107,7 +110,7 @@ class ExtractedRecipeParserTest {
         assertThat(ingredients)
                 .extracting(ExtractedIngredient::amount, ExtractedIngredient::unit)
                 .containsExactly(tuple(1500.0, "g"), tuple(2000.0, "ml"), tuple(500.0, "g"), tuple(1000.0, "g"),
-                        tuple(500.0, "ml"), tuple(5.0, "g"));
+                        tuple(500.0, "ml"), tuple(5.0, "g"), tuple(250.0, "g"), tuple(7.0, "g"), tuple(0.1, "g"));
     }
 
     @Test

@@ -19,8 +19,8 @@ import java.nio.charset.StandardCharsets;
 
 final class BenchmarkPhoto {
 
-    static final int MAX_SIZE = 1200;
-    static final float QUALITY = 0.8f;
+    static final int MAX_SIZE = 2000;
+    static final float QUALITY = 0.85f;
     static final int ORIENTATION_TAG = 0x0112;
 
     private BenchmarkPhoto() {
