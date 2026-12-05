@@ -38,7 +38,7 @@ public class OpenRouterChat {
 
     public OpenRouterChat(@Value("${recipe-import.openrouter.base-url:https://openrouter.ai/api/v1}") String baseUrl,
                           @Value("${recipe-import.openrouter.api-key:}") String apiKey,
-                          @Value("${recipe-import.openrouter.model:google/gemma-4-31b-it:free}") String model,
+                          @Value("${recipe-import.openrouter.model:anthropic/claude-haiku-5.5}") String model,
                           @Value("${recipe-import.openrouter.fallback-models:}") List<String> fallbackModels,
                           @Value("${recipe-import.openrouter.timeout:20s}") Duration timeout) {
         this.baseUrl = baseUrl;
