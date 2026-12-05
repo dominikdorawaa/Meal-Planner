@@ -382,7 +382,7 @@ describe('AddRecipe ingredients without a product', () => {
     editRecipeWithLegacyIngredients();
 
     expect((await screen.findByPlaceholderText(t('recipeIngredients.searchPlaceholder')) as HTMLInputElement).value).toBe('płatki owsiane');
-    expect(screen.getByRole('status').textContent).toBe(t('recipeIngredients.chooseFor', { name: 'płatki owsiane' }));
+    expect(screen.getByText(t('recipeIngredients.chooseFor', { name: 'płatki owsiane' }), { selector: '[role="status"]' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Płatki owsiane/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: t('recipeIngredients.close') }));
@@ -432,7 +432,7 @@ describe('AddRecipe ingredients without a product', () => {
     expect(missingProductRow('płatki owsiane')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Dodaj składnik/ }));
     expect(searchField().value).toBe('');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(t('recipeIngredients.chooseFor', { name: 'płatki owsiane' }), { selector: '[role="status"]' })).toBeNull();
   });
 });
 
@@ -1189,5 +1189,105 @@ describe('AddRecipe imported recipe', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipeForm.importAction')) }));
 
     expect(screen.getByText('import screen')).toBeTruthy();
+  });
+});
+
+describe('AddRecipe ingredient sections', () => {
+  function sectionField(number: number) {
+    return screen.getByLabelText(t('recipeForm.sectionName', { number })) as HTMLInputElement;
+  }
+
+  async function addOatsTo(sectionName: string) {
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.addIngredientTo', { name: sectionName }) }));
+    fireEvent.change(searchField(), { target: { value: 'pła' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Płatki owsiane/ }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeIngredients.add') }));
+  }
+
+  it('splits the ingredients into named sections and saves the section of each ingredient', async () => {
+    renderAddRecipe();
+    fireEvent.change(screen.getByPlaceholderText('np. Owsianka z malinami'), { target: { value: 'Kurczak z sosem' } });
+    await pickSkyr();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeIngredients.add') }));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.splitIngredients') }));
+    expect(sectionField(1).value).toBe(t('recipeForm.firstSection'));
+    expect(screen.getByText(t('recipeForm.sectionEmpty'))).toBeTruthy();
+    fireEvent.change(sectionField(2), { target: { value: 'Sos' } });
+    await addOatsTo('Sos');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+
+    await screen.findByText('recipes screen');
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients).toEqual([
+      { name: 'Skyr', amount: 100, unit: 'g', section: t('recipeForm.firstSection'), product: { id: 'p1' } },
+      { name: 'Płatki owsiane', amount: 100, unit: 'g', section: 'Sos', product: { id: 'p2' } },
+    ]);
+  });
+
+  it('names an unnamed section by its number when saving', async () => {
+    renderAddRecipe();
+    fireEvent.change(screen.getByPlaceholderText('np. Owsianka z malinami'), { target: { value: 'Kurczak' } });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.splitIngredients') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.addSection') }));
+    expect(sectionField(3).value).toBe('');
+
+    await addOatsTo(t('recipeForm.sectionFallback', { number: 2 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+
+    await screen.findByText('recipes screen');
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients).toEqual([
+      { name: 'Płatki owsiane', amount: 100, unit: 'g', section: t('recipeForm.sectionFallback', { number: 2 }), product: { id: 'p2' } },
+    ]);
+  });
+
+  it('removes an empty section at once and goes back to a plain list', () => {
+    renderAddRecipe();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.splitIngredients') }));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeSection', { name: t('recipeForm.sectionFallback', { number: 2 }) }) }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByLabelText(t('recipeForm.sectionName', { number: 1 }))).toBeNull();
+    expect(screen.getByRole('button', { name: t('recipeForm.splitIngredients') })).toBeTruthy();
+  });
+
+  it('shows the saved sections of an edited recipe and removes one with its ingredients after confirming', async () => {
+    mocks.getRecipe.mockResolvedValue({
+      id: 'r1', name: 'Kurczak', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
+      ingredients: [
+        { id: 'i1', name: 'Skyr', amount: 150, unit: 'g', section: 'Marynata', product: SKYR },
+        { id: 'i2', name: 'Płatki owsiane', amount: 40, unit: 'g', section: 'Sos', product: OATS },
+      ],
+    });
+    renderAddRecipe('/edit-recipe/r1');
+
+    await waitFor(() => expect(sectionField(1).value).toBe('Marynata'));
+    expect(sectionField(2).value).toBe('Sos');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeSection', { name: 'Sos' }) }));
+    expect(screen.getByText(t('recipeForm.removeSectionText', { count: 1 }))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeSectionConfirm') }));
+
+    expect(screen.queryByLabelText(t('recipeForm.sectionName', { number: 1 }))).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(t('recipeIngredients.edit', { name: 'Płatki owsiane' })) })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+
+    await screen.findByText('recipes screen');
+    expect(mocks.updateRecipe.mock.calls[0][1].ingredients).toEqual([
+      { name: 'Skyr', amount: 150, unit: 'g', product: { id: 'p1' } },
+    ]);
+  });
+
+  it('keeps a section when its removal is cancelled', async () => {
+    renderAddRecipe();
+    await pickSkyr();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeIngredients.add') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.splitIngredients') }));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeSection', { name: t('recipeForm.firstSection') }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('common.cancel') }));
+
+    expect(sectionField(1).value).toBe(t('recipeForm.firstSection'));
+    expect(ingredientRow('Skyr')).toBeTruthy();
   });
 });

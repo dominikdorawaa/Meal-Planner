@@ -31,9 +31,12 @@ export interface IngredientAmount<P extends ScalableProduct = ScalableProduct> {
 
 export interface IngredientDraft extends IngredientAmount<Product> {
   id?: string;
+  key?: string;
   name: string;
   estimated?: boolean;
   search?: string;
+  section?: string | null;
+  sectionId?: string | null;
 }
 
 export interface Macros {

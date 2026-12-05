@@ -199,6 +199,36 @@ describe('RecipeDetails loading', () => {
     expect(within(screen.getAllByTestId('recipe-ingredient')[0]).getByTestId('ingredient-kcal').textContent).toBe('401 kcal');
   });
 
+  it('shows ingredients under their section names and scales each of them', async () => {
+    mocks.getRecipe.mockResolvedValue({
+      ...OWN_RECIPE,
+      ingredients: [
+        { id: 'i1', name: 'Banan', amount: 300, unit: 'g', section: 'Marynata', product: BANANA },
+        { id: 'i2', name: 'Banan', amount: 100, unit: 'g', section: 'Sos', product: BANANA },
+      ],
+    });
+    renderDetails();
+
+    expect(await screen.findByRole('heading', { name: 'Marynata' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sos' })).toBeTruthy();
+    const [marinade, sauce] = screen.getAllByTestId('recipe-ingredient');
+    expect(within(marinade).getByText(/^300 g/)).toBeTruthy();
+    expect(within(sauce).getByText(/^100 g/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeDetails.morePortions') }));
+    expect(within(screen.getAllByTestId('recipe-ingredient')[0]).getByText(/^337.5 g/)).toBeTruthy();
+    expect(within(screen.getAllByTestId('recipe-ingredient')[1]).getByText(/^112.5 g/)).toBeTruthy();
+  });
+
+  it('shows a plain list without section headings when the recipe has one section', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, ingredients: [{ ...OWN_RECIPE.ingredients[0], section: 'Sos' }] });
+    renderDetails();
+    await screen.findByRole('heading', { name: 'Owsianka bananowa' });
+
+    expect(screen.queryByRole('heading', { name: 'Sos' })).toBeNull();
+    expect(screen.getAllByTestId('recipe-ingredient')).toHaveLength(1);
+  });
+
   it('opens one table per portion next to the rings, whatever amount is chosen', async () => {
     const banana = { ...BANANA, saturated_fat: 0.1, sugars: 12, fiber: 2.6, salt: 0 };
     mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, ingredients: [{ ...OWN_RECIPE.ingredients[0], product: banana }] });

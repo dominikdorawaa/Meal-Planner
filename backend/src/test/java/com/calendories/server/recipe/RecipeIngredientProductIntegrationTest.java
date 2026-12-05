@@ -135,6 +135,48 @@ class RecipeIngredientProductIntegrationTest {
     }
 
     @Test
+    void keepsIngredientSectionsAndOrderAfterSavingAndEditing() throws Exception {
+        String token = bearer();
+        String oilId = saveProduct("Oil").getId().toString();
+        String chickenId = saveProduct("Chicken").getId().toString();
+        String yogurtId = saveProduct("Yogurt").getId().toString();
+        String sectioned = "{\"name\":\"Chicken\",\"portions\":2,\"ingredients\":["
+                + "{\"name\":\"Oil\",\"amount\":20,\"unit\":\"g\",\"section\":\"Marynata\",\"product\":{\"id\":\"" + oilId + "\"}},"
+                + "{\"name\":\"Chicken\",\"amount\":500,\"unit\":\"g\",\"section\":\"Marynata\",\"product\":{\"id\":\"" + chickenId + "\"}},"
+                + "{\"name\":\"Yogurt\",\"amount\":150,\"unit\":\"g\",\"section\":\"Sos\",\"product\":{\"id\":\"" + yogurtId + "\"}},"
+                + "{\"name\":\"Oil\",\"amount\":10,\"unit\":\"g\",\"section\":\"Sos\",\"product\":{\"id\":\"" + oilId + "\"}}]}";
+
+        String body = mockMvc.perform(post("/api/recipes")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sectioned))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String recipeId = objectMapper.readTree(body).get("id").asString();
+
+        mockMvc.perform(get("/api/recipes/" + recipeId).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(jsonPath("$.ingredients[0].name").value("Oil"))
+                .andExpect(jsonPath("$.ingredients[0].section").value("Marynata"))
+                .andExpect(jsonPath("$.ingredients[1].name").value("Chicken"))
+                .andExpect(jsonPath("$.ingredients[2].name").value("Yogurt"))
+                .andExpect(jsonPath("$.ingredients[3].amount").value(10.0))
+                .andExpect(jsonPath("$.ingredients[3].section").value("Sos"))
+                .andExpect(jsonPath("$.ingredients[0].position").doesNotExist());
+
+        String oneSection = sectioned.replace("\"Marynata\"", "\"Sos\"");
+        mockMvc.perform(put("/api/recipes/" + recipeId)
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oneSection))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/recipes/" + recipeId).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(jsonPath("$.ingredients.length()").value(4))
+                .andExpect(jsonPath("$.ingredients[0].section").value(nullValue()))
+                .andExpect(jsonPath("$.ingredients[3].section").value(nullValue()));
+    }
+
+    @Test
     void keepsTheProductOfEachIngredientWithItsNutrients() throws Exception {
         String token = bearer();
         Product product = saveProduct();

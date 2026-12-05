@@ -65,7 +65,7 @@ class DatabaseMigrationTest {
         List<Map<String, Object>> history = jdbcTemplate.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25");
+        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 
@@ -186,6 +186,23 @@ class DatabaseMigrationTest {
 
         assertThat(jdbcTemplate.queryForList("select name from " + schema + ".recipe_ingredients order by name", String.class))
                 .containsExactlyInAnyOrder("Żółtko", "Mleko 2%", "Sól", "2 jajka");
+        jdbcTemplate.execute("drop schema " + schema + " cascade");
+    }
+
+    @Test
+    void keepsExistingIngredientsWithoutASectionWhenAddingSections() {
+        String schema = "ingredient_sections_" + UUID.randomUUID().toString().replace("-", "");
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("25").load().migrate();
+        UUID recipeId = UUID.randomUUID();
+        jdbcTemplate.update("insert into " + schema + ".recipes (id, name) values (?, ?)", recipeId, "Zupa");
+        jdbcTemplate.update("insert into " + schema + ".recipe_ingredients (id, recipe_id, name, amount, unit) values (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), recipeId, "Sól", 1.0, "g");
+
+        Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+
+        assertThat(jdbcTemplate.queryForMap("select section, position from " + schema + ".recipe_ingredients"))
+                .containsEntry("section", null)
+                .containsEntry("position", 0);
         jdbcTemplate.execute("drop schema " + schema + " cascade");
     }
 
