@@ -104,7 +104,11 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
         }
         List<ExtractedIngredient> left = new ArrayList<>(recipe.ingredients());
         for (IngredientExpectation ingredient : expected.ingredients()) {
-            ExtractedIngredient found = left.stream().filter(candidate -> matches(ingredient, candidate)).findFirst()
+            ExtractedIngredient found = left.stream()
+                    .filter(candidate -> matches(ingredient, candidate) && ingredient.section() != null
+                            && sectionMatches(ingredient.section(), candidate.section()))
+                    .findFirst()
+                    .or(() -> left.stream().filter(candidate -> matches(ingredient, candidate)).findFirst())
                     .orElse(null);
             if (found == null) {
                 problems.add(prefix + "missing " + ingredient.label());

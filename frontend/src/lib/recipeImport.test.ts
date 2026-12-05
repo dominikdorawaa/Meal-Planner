@@ -108,6 +108,15 @@ describe('importedRecipeDraft sections', () => {
     expect(draft.ingredients.map(({ section }) => section)).toEqual(['Sos', 'Part 2', 'Part 2']);
   });
 
+  it('picks a fallback name that no source heading already uses', () => {
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [ingredient('Kurczak', null), ingredient('Jogurt', 'part 1'), ingredient('Ryż', 'Part 2')],
+    }, sectionFallback);
+
+    expect(draft.ingredients.map(({ section }) => section)).toEqual(['Part 3', 'part 1', 'Part 2']);
+  });
+
   it('leaves recipes without sections unsplit', () => {
     const draft = importedRecipeDraft({ ...RECIPE, ingredients: [ingredient('Jajka'), ingredient('Mąka', '')] }, sectionFallback);
 

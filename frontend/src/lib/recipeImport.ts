@@ -60,9 +60,12 @@ export interface ImportedRecipeDraft {
 
 function importedSections(ingredients: ImportedIngredient[], fallback: (number: number) => string): string[] {
   const names = ingredients.map(ingredient => ingredient.section?.trim() || '');
-  if (names.every(name => !name)) return names;
-  const order = [...new Set(names)];
-  return names.map(name => name || fallback(order.indexOf(name) + 1));
+  if (names.every(name => !name) || names.every(name => name)) return names;
+  const taken = new Set(names.map(name => name.toLocaleLowerCase('pl')));
+  let number = [...new Set(names)].indexOf('') + 1;
+  while (taken.has(fallback(number).toLocaleLowerCase('pl'))) number += 1;
+  const unnamed = fallback(number);
+  return names.map(name => name || unnamed);
 }
 
 export function importedRecipeDraft(recipe: ImportedRecipe, sectionFallback: (number: number) => string): ImportedRecipeDraft {

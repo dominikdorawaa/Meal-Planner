@@ -152,4 +152,19 @@ class BenchmarkExpectationTest {
         assertThat(expectation.problems(List.of(invented)))
                 .containsExactly("Ciasto: has sections Ciasto, Przyprawy, expected none");
     }
+
+    @Test
+    void matchesRepeatedIngredientsByTheirExpectedSection() {
+        BenchmarkExpectation expectation = BenchmarkExpectation.parse("""
+                {"recipes": [{"ingredients": [
+                  {"match": "cukier", "grams": [20, 40], "section": "krem"},
+                  {"match": "cukier", "grams": [100, 200], "section": "ciasto"}
+                ]}]}
+                """);
+        ExtractedRecipe recipe = recipe(1, List.of("a"),
+                new ExtractedIngredient("Cukier", "cukier", 150, "g", 150.0, "Ciasto"),
+                new ExtractedIngredient("Cukier", "cukier", 30, "g", 30.0, "Krem"));
+
+        assertThat(expectation.problems(List.of(recipe))).isEmpty();
+    }
 }
