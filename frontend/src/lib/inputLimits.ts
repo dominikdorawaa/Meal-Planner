@@ -27,6 +27,7 @@ export const NUTRITION_DECIMALS = 2;
 
 export const RECIPE_LIMITS = {
   prepMinutes: 1440,
+  ovenTemperature: 300,
 } as const;
 
 export const MEAL_LIMITS = {

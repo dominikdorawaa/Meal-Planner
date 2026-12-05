@@ -1,3 +1,5 @@
+import { OvenCard } from '../components/OvenCard';
+import { ovenOfRecipe } from '../lib/oven';
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/apiClient';
@@ -301,6 +303,7 @@ export function RecipeDetails() {
   );
   const images = recipeImages(recipe);
   const prepTime = Number(recipe.prep_time) || 0;
+  const oven = ovenOfRecipe(recipe);
   const consumedGrams = consumedPortions * gramsPerPortion;
   const fieldPortions = inputType === 'quick-pick' ? (quickPickPortions ?? '') : portionInput;
   const amountLabel = inputType === 'grams'
@@ -534,9 +537,12 @@ export function RecipeDetails() {
           </div>
         )}
 
+        {steps.length === 0 && oven && <OvenCard oven={oven} className="mx-4 mt-8" />}
+
         {steps.length > 0 && (
           <section className="px-4 mt-8 flex flex-col">
             <h2 className="font-headline font-extrabold text-lg tracking-tight text-on-surface mb-4">{t('recipeDetails.steps')}</h2>
+            {oven && <OvenCard oven={oven} className="mb-4" />}
             <div className="flex flex-col gap-5">
               {steps.map((step, idx) => (
                 <div key={idx} className="flex gap-3.5 min-w-0">

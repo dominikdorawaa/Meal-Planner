@@ -5,6 +5,9 @@ const RECIPE: ImportedRecipe = {
   name: 'Omlet',
   portions: 2.5,
   prep_time: 15,
+  oven_temperature: 180,
+  oven_mode: 'FAN',
+  appliance: 'OVEN',
   image_url: 'https://cdn.example.com/dish.jpg',
   steps: [{ name: 'Start', text: 'Roztrzep jajka.' }, { name: null, text: 'Smaż.' }],
   ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: null }],
@@ -16,6 +19,9 @@ describe('importedRecipeDraft', () => {
 
     expect(draft.name).toBe('Omlet');
     expect(draft.prepTime).toBe('15');
+    expect(draft.ovenTemperature).toBe('180');
+    expect(draft.ovenMode).toBe('FAN');
+    expect(draft.appliance).toBe('OVEN');
     expect(draft.portions).toBe('2.5');
     expect(draft.images).toEqual([{ url: 'https://cdn.example.com/dish.jpg', focus_x: 50, focus_y: 50 }]);
     expect(draft.ingredients).toEqual([{ name: 'Jajka', amount: 3, unit: 'piece', product: null, estimated: false }]);
@@ -26,12 +32,18 @@ describe('importedRecipeDraft', () => {
     const draft = importedRecipeDraft({
       ...RECIPE,
       prep_time: 0,
+      oven_temperature: null,
+      oven_mode: 'unknown',
+      appliance: 'MICROWAVE',
       portions: 0,
       image_url: null,
       ingredients: [{ name: 'Sól', amount: Number.NaN, unit: 'pinch', product: undefined as never }],
     });
 
     expect(draft.prepTime).toBe('');
+    expect(draft.ovenTemperature).toBe('');
+    expect(draft.ovenMode).toBeNull();
+    expect(draft.appliance).toBeNull();
     expect(draft.portions).toBe('1');
     expect(draft.images).toEqual([]);
     expect(draft.ingredients).toEqual([{ name: 'Sól', amount: 0, unit: 'pinch', product: null, estimated: false }]);

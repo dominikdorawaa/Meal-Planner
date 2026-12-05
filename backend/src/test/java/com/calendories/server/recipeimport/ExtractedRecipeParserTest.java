@@ -1,5 +1,7 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.recipe.CookingAppliance;
+import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeStep;
 import org.junit.jupiter.api.Test;
 
@@ -16,6 +18,7 @@ class ExtractedRecipeParserTest {
         String content = """
                 ```json
                 {"recipes": [{"name": " Omlet ", "portions": 2, "prep_time": 15, "dish_photo": 2,
+                  "oven_temperature": "180", "oven_mode": " fan ", "appliance": "oven",
                   "ingredients": [{"name": "Jajka", "search": "jajko", "amount": 3, "unit": "piece", "grams": 150}],
                   "steps": [{"name": "Start", "text": "Roztrzep jajka."}, "Smaż 5 minut."]}]}
                 ```
@@ -28,6 +31,9 @@ class ExtractedRecipeParserTest {
             assertThat(recipe.portions()).isEqualTo(2);
             assertThat(recipe.prepTime()).isEqualTo(15);
             assertThat(recipe.dishPhoto()).isEqualTo(2);
+            assertThat(recipe.ovenTemperature()).isEqualTo(180);
+            assertThat(recipe.ovenMode()).isEqualTo(OvenMode.FAN);
+            assertThat(recipe.appliance()).isEqualTo(CookingAppliance.OVEN);
             assertThat(recipe.ingredients()).containsExactly(new ExtractedIngredient("Jajka", "jajko", 3, "piece", 150.0));
             assertThat(recipe.steps()).containsExactly(new RecipeStep("Start", "Roztrzep jajka."),
                     new RecipeStep(null, "Smaż 5 minut."));
@@ -118,9 +124,24 @@ class ExtractedRecipeParserTest {
     }
 
     @Test
+    void dropsOvenModeForAirFryerRecipes() {
+        String content = """
+                {"recipes": [{"name": "Frytki", "oven_temperature": 200, "oven_mode": "FAN", "appliance": "AIR_FRYER",
+                  "ingredients": [{"name": "Ziemniaki", "amount": 500, "unit": "g"}]}]}
+                """;
+
+        ExtractedRecipe recipe = ExtractedRecipeParser.parse(content).getFirst();
+
+        assertThat(recipe.appliance()).isEqualTo(CookingAppliance.AIR_FRYER);
+        assertThat(recipe.ovenTemperature()).isEqualTo(200);
+        assertThat(recipe.ovenMode()).isNull();
+    }
+
+    @Test
     void usesDefaultsAndRoundsPortionsToHalves() {
         String content = """
-                {"recipes": [{"name": "Zupa", "portions": 2.3, "prep_time": "abc",
+                {"recipes": [{"name": "Zupa", "portions": 2.3, "prep_time": "abc", "oven_temperature": 0,
+                  "oven_mode": "microwave",
                   "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}], "steps": [{"text": " "}, 5]}]}
                 """;
 
@@ -128,6 +149,9 @@ class ExtractedRecipeParserTest {
 
         assertThat(recipe.portions()).isEqualTo(2.5);
         assertThat(recipe.prepTime()).isZero();
+        assertThat(recipe.ovenTemperature()).isNull();
+        assertThat(recipe.ovenMode()).isNull();
+        assertThat(recipe.appliance()).isNull();
         assertThat(recipe.dishPhoto()).isZero();
         assertThat(recipe.steps()).isEmpty();
     }

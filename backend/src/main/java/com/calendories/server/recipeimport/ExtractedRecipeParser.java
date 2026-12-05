@@ -1,6 +1,8 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.recipe.CookingAppliance;
 import com.calendories.server.recipe.IngredientNames;
+import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeStep;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -47,6 +49,7 @@ final class ExtractedRecipeParser {
     static final double WEIGHT_MISMATCH = 2;
     static final double MAX_PORTIONS = 50;
     static final int MAX_PREP_MINUTES = 1440;
+    static final int MAX_OVEN_TEMPERATURE = 300;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -60,7 +63,8 @@ final class ExtractedRecipeParser {
             String name = text(node, "name", MAX_NAME_LENGTH);
             List<ExtractedIngredient> ingredients = ingredients(node.path("ingredients"));
             if (!name.isEmpty() && !ingredients.isEmpty() && recipes.size() < MAX_RECIPES) {
-                recipes.add(new ExtractedRecipe(name, portions(node), prepTime(node), ingredients,
+                recipes.add(new ExtractedRecipe(name, portions(node), prepTime(node),
+                        ovenTemperature(node), ovenMode(node), appliance(node), ingredients,
                         steps(node.path("steps")), dishPhoto(node.path("dish_photo"))));
             }
         }
@@ -163,6 +167,29 @@ final class ExtractedRecipeParser {
     private static int prepTime(JsonNode node) {
         Double minutes = positive(node.path("prep_time"), MAX_PREP_MINUTES);
         return minutes == null ? 0 : (int) Math.round(minutes);
+    }
+
+    private static Integer ovenTemperature(JsonNode node) {
+        Double degrees = positive(node.path("oven_temperature"), MAX_OVEN_TEMPERATURE);
+        return degrees == null ? null : (int) Math.round(degrees);
+    }
+
+    private static OvenMode ovenMode(JsonNode node) {
+        return appliance(node) == CookingAppliance.AIR_FRYER ? null : constant(node.path("oven_mode"), OvenMode.class);
+    }
+
+    private static CookingAppliance appliance(JsonNode node) {
+        return constant(node.path("appliance"), CookingAppliance.class);
+    }
+
+    private static <T extends Enum<T>> T constant(JsonNode node, Class<T> type) {
+        String name = node.asString("").trim().toUpperCase(Locale.ROOT);
+        for (T value : type.getEnumConstants()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private static Double positive(JsonNode node, double max) {

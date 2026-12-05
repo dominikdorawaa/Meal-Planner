@@ -1,6 +1,7 @@
 import type { Product } from './apiClient';
 import type { ProductPrefill } from './barcodeLookup';
 import { isBaseMeasure } from './measures';
+import { appliance, ovenMode, ovenTemperature, type Appliance, type OvenMode } from './oven';
 import type { IngredientDraft, IngredientVariant } from './recipeIngredient';
 import { newRecipeImage, type RecipeImage } from './recipeImage';
 import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
@@ -31,6 +32,9 @@ export interface ImportedRecipe {
   name: string;
   portions: number;
   prep_time: number;
+  oven_temperature?: number | null;
+  oven_mode?: string | null;
+  appliance?: string | null;
   ingredients: ImportedIngredient[];
   steps: { name: string | null; text: string }[];
   image_url: string | null;
@@ -44,6 +48,9 @@ export interface RecipeImportResult {
 export interface ImportedRecipeDraft {
   name: string;
   prepTime: string;
+  ovenTemperature: string;
+  ovenMode: OvenMode | null;
+  appliance: Appliance | null;
   portions: string;
   images: RecipeImage[];
   ingredients: IngredientDraft[];
@@ -54,6 +61,9 @@ export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft
   return {
     name: recipe.name,
     prepTime: recipe.prep_time > 0 ? String(recipe.prep_time) : '',
+    ovenTemperature: ovenTemperature(recipe.oven_temperature)?.toString() ?? '',
+    ovenMode: ovenMode(recipe.oven_mode),
+    appliance: appliance(recipe.appliance),
     portions: recipe.portions > 0 ? String(recipe.portions) : '1',
     images: recipe.image_url ? [newRecipeImage(recipe.image_url)] : [],
     ingredients: recipe.ingredients.map(ingredient => ({
