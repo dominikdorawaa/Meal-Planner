@@ -170,6 +170,11 @@ class OpenRouterRecipeReaderTest {
     }
 
     @Test
+    void asksForIngredientSectionsOnlyWhenTheSourceHasThem() {
+        assertThat(OpenRouterRecipeReader.PROMPT).contains("\"section\"").contains("group ingredients yourself");
+    }
+
+    @Test
     void treatsLongErrorBodyAsFailureWithoutLoggingItWhole() {
         OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterChat.MAX_LOGGED_BODY_LENGTH * 2), "key");
 

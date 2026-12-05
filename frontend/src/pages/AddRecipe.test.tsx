@@ -1328,6 +1328,23 @@ describe('AddRecipe imported recipe', () => {
 
     expect(screen.getByText('import screen')).toBeTruthy();
   });
+
+  it('splits imported ingredients into the sections found in the source', () => {
+    renderImported({
+      importedRecipe: {
+        ...imported,
+        ingredients: [
+          { name: 'Jajka', amount: 3, unit: 'piece', product: EGG, section: null },
+          { name: 'Pasta gochujang', amount: 1, unit: 'tbsp', product: null, section: 'Sos' },
+        ],
+      },
+    });
+    const field = (number: number) => screen.getByLabelText(t('recipeForm.sectionName', { number })) as HTMLInputElement;
+
+    expect(field(1).value).toBe(t('recipeForm.sectionFallback', { number: 1 }));
+    expect(field(2).value).toBe('Sos');
+    expect(screen.getByRole('button', { name: t('recipeForm.addIngredientTo', { name: 'Sos' }) })).toBeTruthy();
+  });
 });
 
 describe('AddRecipe ingredient sections', () => {

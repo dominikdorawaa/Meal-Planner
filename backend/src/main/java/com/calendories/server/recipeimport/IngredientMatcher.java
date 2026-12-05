@@ -314,7 +314,7 @@ public class IngredientMatcher {
 
     private static ImportedIngredient withoutProduct(ExtractedIngredient ingredient) {
         return new ImportedIngredient(ingredient.name(), ingredient.amount(), ingredient.unit(), null, false,
-                ingredient.search(), List.of());
+                ingredient.search(), List.of(), ingredient.section());
     }
 
     private static ImportedIngredient withProduct(ExtractedIngredient ingredient, Product product, Double amount,
@@ -333,7 +333,8 @@ public class IngredientMatcher {
 
     private static ImportedIngredient imported(ExtractedIngredient ingredient, double amount, String unit,
                                                Product product, boolean estimated) {
-        return new ImportedIngredient(ingredient.name(), amount, unit, product, estimated, ingredient.search(), List.of());
+        return new ImportedIngredient(ingredient.name(), amount, unit, product, estimated, ingredient.search(), List.of(),
+                ingredient.section());
     }
 
     private static double baseAmount(ExtractedIngredient ingredient) {

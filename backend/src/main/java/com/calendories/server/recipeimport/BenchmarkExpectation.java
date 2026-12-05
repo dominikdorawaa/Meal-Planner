@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 record BenchmarkExpectation(List<RecipeExpectation> recipes) {
@@ -20,7 +21,7 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
     }
 
     record IngredientExpectation(List<String> match, Double minGrams, Double maxGrams, Double amount, String unit,
-                                 List<String> search) {
+                                 List<String> search, List<String> section) {
 
         String label() {
             return match.getFirst();
@@ -44,7 +45,8 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
                         grams.isArray() ? grams.path(1).asDouble() : null,
                         ingredient.path("amount").isNumber() ? ingredient.path("amount").asDouble() : null,
                         ingredient.path("unit").asString(null),
-                        ingredient.has("search") ? alternatives(ingredient.path("search")) : List.of()));
+                        ingredient.has("search") ? alternatives(ingredient.path("search")) : List.of(),
+                        ingredient.has("section") ? options(ingredient.path("section")) : null));
             }
             List<String> stepsContain = new ArrayList<>();
             recipe.path("steps_contain").forEach(text -> stepsContain.add(text.asString().toLowerCase(Locale.ROOT)));
@@ -58,14 +60,18 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
     }
 
     private static List<String> alternatives(JsonNode node) {
-        List<String> values = Arrays.stream(node.asString("").toLowerCase(Locale.ROOT).split("\\|"))
-                .map(String::trim)
-                .filter(value -> !value.isEmpty())
-                .toList();
+        List<String> values = options(node);
         if (values.isEmpty()) {
             throw new IllegalArgumentException("Every expected ingredient needs a match");
         }
         return values;
+    }
+
+    private static List<String> options(JsonNode node) {
+        return Arrays.stream(node.asString("").toLowerCase(Locale.ROOT).split("\\|"))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .toList();
     }
 
     List<String> problems(List<ExtractedRecipe> actual) {
@@ -98,7 +104,11 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
         }
         List<ExtractedIngredient> left = new ArrayList<>(recipe.ingredients());
         for (IngredientExpectation ingredient : expected.ingredients()) {
-            ExtractedIngredient found = left.stream().filter(candidate -> matches(ingredient, candidate)).findFirst()
+            ExtractedIngredient found = left.stream()
+                    .filter(candidate -> matches(ingredient, candidate) && ingredient.section() != null
+                            && sectionMatches(ingredient.section(), candidate.section()))
+                    .findFirst()
+                    .or(() -> left.stream().filter(candidate -> matches(ingredient, candidate)).findFirst())
                     .orElse(null);
             if (found == null) {
                 problems.add(prefix + "missing " + ingredient.label());
@@ -106,6 +116,13 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
             }
             left.remove(found);
             problems.addAll(problems(prefix, ingredient, found));
+        }
+        if (expected.ingredients().stream().allMatch(ingredient -> ingredient.section() == null)) {
+            List<String> invented = recipe.ingredients().stream().map(ExtractedIngredient::section)
+                    .filter(Objects::nonNull).distinct().toList();
+            if (!invented.isEmpty()) {
+                problems.add(prefix + "has sections " + String.join(", ", invented) + ", expected none");
+            }
         }
         return problems;
     }
@@ -134,11 +151,23 @@ record BenchmarkExpectation(List<RecipeExpectation> recipes) {
                     + ", expected " + (expected.amount() == null ? "" : RecipeImportBenchmark.number(expected.amount()) + " ")
                     + expected.unit());
         }
+        if (expected.section() != null && !sectionMatches(expected.section(), found.section())) {
+            problems.add(label + " is in section " + (found.section() == null ? "none" : "\"" + found.section() + "\"")
+                    + ", expected " + (expected.section().isEmpty() ? "none" : expected.section().getFirst()));
+        }
         String search = found.search().toLowerCase(Locale.ROOT);
         if (!expected.search().isEmpty() && expected.search().stream().noneMatch(search::contains)) {
             problems.add(label + " searches for \"" + found.search() + "\", expected " + expected.search().getFirst());
         }
         return problems;
+    }
+
+    private static boolean sectionMatches(List<String> expected, String section) {
+        if (expected.isEmpty() || section == null) {
+            return expected.isEmpty() && section == null;
+        }
+        String name = section.toLowerCase(Locale.ROOT);
+        return expected.stream().anyMatch(name::contains);
     }
 
     static Double weight(ExtractedIngredient ingredient) {

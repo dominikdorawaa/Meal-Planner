@@ -32,8 +32,8 @@ class RecipeImportBenchmarkTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String RECIPE = "{\"recipes\":[{\"name\":\"Omlet\",\"portions\":2,\"prep_time\":10,"
-            + "\"ingredients\":[{\"name\":\"Jajko\",\"search\":\"jajko\",\"amount\":2,\"unit\":\"piece\",\"grams\":110},"
-            + "{\"name\":\"Mleko\",\"search\":\"mleko\",\"amount\":0.5,\"unit\":\"cup\"}],"
+            + "\"ingredients\":[{\"name\":\"Jajko\",\"search\":\"jajko\",\"amount\":2,\"unit\":\"piece\",\"grams\":110,\"section\":\"Ciasto\"},"
+            + "{\"name\":\"Mleko\",\"search\":\"mleko\",\"amount\":0.5,\"unit\":\"cup\",\"section\":\"Polewa\"}],"
             + "\"steps\":[{\"name\":\"Masa\",\"text\":\"Roztrzep jajka.\"},\"Usmaż.\"]}]}";
 
     private final Map<String, JsonNode> requests = new ConcurrentHashMap<>();
@@ -103,7 +103,7 @@ class RecipeImportBenchmarkTest {
         Path notes = Files.createDirectories(directory.resolve("cases").resolve("notes 1"));
         Files.writeString(notes.resolve("recipe.txt"), "Omlet z 2 jajek");
         Files.writeString(notes.resolve("expected.json"), """
-                {"recipes": [{"ingredients": [{"match": "jajko", "amount": 2, "unit": "piece"}, {"match": "cukier"}]}]}
+                {"recipes": [{"ingredients": [{"match": "jajko", "amount": 2, "unit": "piece", "section": "ciasto"}, {"match": "cukier"}]}]}
                 """);
         Path photo = Files.createDirectories(directory.resolve("cases").resolve("photo"));
         Files.write(photo.resolve("page.png"), BenchmarkPhotoTest.png(40, 30));
@@ -164,8 +164,8 @@ class RecipeImportBenchmarkTest {
                 .contains("## good/model, run 1: OK")
                 .contains("- Problem: Omlet: missing cukier")
                 .contains("### Omlet (portions 2, 10 min)")
-                .contains("- Jajko: 2 piece (110 g), search: jajko")
-                .contains("- Mleko: 0.5 cup, search: mleko")
+                .contains("- Jajko: 2 piece (110 g), search: jajko, section: Ciasto")
+                .contains("- Mleko: 0.5 cup, search: mleko, section: Polewa")
                 .contains("1. **Masa** Roztrzep jajka.")
                 .contains("2. Usmaż.")
                 .contains("## limited/model, run 1: HTTP_ERROR");

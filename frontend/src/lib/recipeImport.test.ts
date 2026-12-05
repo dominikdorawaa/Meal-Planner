@@ -13,9 +13,11 @@ const RECIPE: ImportedRecipe = {
   ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: null }],
 };
 
+const sectionFallback = (number: number) => `Part ${number}`;
+
 describe('importedRecipeDraft', () => {
   it('turns an imported recipe into form values', () => {
-    const draft = importedRecipeDraft(RECIPE);
+    const draft = importedRecipeDraft(RECIPE, sectionFallback);
 
     expect(draft.name).toBe('Omlet');
     expect(draft.prepTime).toBe('15');
@@ -38,7 +40,7 @@ describe('importedRecipeDraft', () => {
       portions: 0,
       image_url: null,
       ingredients: [{ name: 'Sól', amount: Number.NaN, unit: 'pinch', product: undefined as never }],
-    });
+    }, sectionFallback);
 
     expect(draft.prepTime).toBe('');
     expect(draft.ovenTemperature).toBe('');
@@ -57,7 +59,7 @@ describe('importedRecipeDraft', () => {
         { name: 'Gochujang', amount: 2, unit: 'tbsp', product: paste, estimated: true, search: 'gochujang' },
         { name: 'Yuzu', amount: 1, unit: 'piece', product: null, estimated: true, search: null },
       ],
-    });
+    }, sectionFallback);
 
     expect(draft.ingredients.map(({ estimated, search }) => [estimated, search])).toEqual([[true, 'gochujang'], [false, undefined]]);
   });
@@ -77,9 +79,48 @@ describe('importedRecipeDraft', () => {
         { name: 'Mleko', amount: 500, unit: 'ml', product: null, variants },
         { name: 'Mleko', amount: 500, unit: 'ml', product: semi, variants: null },
       ],
-    });
+    }, sectionFallback);
 
     expect(draft.ingredients.map(ingredient => ingredient.variants)).toEqual([variants, undefined, undefined, undefined]);
+  });
+});
+
+describe('importedRecipeDraft sections', () => {
+  const ingredient = (name: string, section?: string | null) => ({ name, amount: 1, unit: 'g', product: null, section });
+
+  it('keeps section names from the import', () => {
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [ingredient('Jajka', 'Biszkopt'), ingredient('Mąka', 'Biszkopt'), ingredient('Śmietanka', ' Krem ')],
+    }, sectionFallback);
+
+    expect(draft.ingredients.map(({ name, section }) => [name, section])).toEqual([
+      ['Jajka', 'Biszkopt'], ['Mąka', 'Biszkopt'], ['Śmietanka', 'Krem'],
+    ]);
+  });
+
+  it('names the group without a heading like the recipe editor does', () => {
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [ingredient('Jogurt', 'Sos'), ingredient('Kurczak', null), ingredient('Sól', '  ')],
+    }, sectionFallback);
+
+    expect(draft.ingredients.map(({ section }) => section)).toEqual(['Sos', 'Part 2', 'Part 2']);
+  });
+
+  it('picks a fallback name that no source heading already uses', () => {
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [ingredient('Kurczak', null), ingredient('Jogurt', 'part 1'), ingredient('Ryż', 'Part 2')],
+    }, sectionFallback);
+
+    expect(draft.ingredients.map(({ section }) => section)).toEqual(['Part 3', 'part 1', 'Part 2']);
+  });
+
+  it('leaves recipes without sections unsplit', () => {
+    const draft = importedRecipeDraft({ ...RECIPE, ingredients: [ingredient('Jajka'), ingredient('Mąka', '')] }, sectionFallback);
+
+    expect(draft.ingredients.map(ingredient => 'section' in ingredient)).toEqual([false, false]);
   });
 });
 

@@ -110,4 +110,61 @@ class BenchmarkExpectationTest {
         assertThatThrownBy(() -> BenchmarkExpectation.parse("{\"recipes\": [{\"ingredients\": [{\"match\": \" | \"}]}]}"))
                 .hasMessageContaining("needs a match");
     }
+
+    @Test
+    void checksSectionsWhenTheCaseExpectsThem() {
+        BenchmarkExpectation expectation = BenchmarkExpectation.parse("""
+                {"recipes": [{"ingredients": [
+                  {"match": "jaj", "section": "biszkopt|ciasto"},
+                  {"match": "śmietan", "section": "krem"},
+                  {"match": "kurczak", "section": ""},
+                  {"match": "sól"}
+                ]}]}
+                """);
+        ExtractedRecipe correct = recipe(1, List.of("a"),
+                new ExtractedIngredient("Jajka", "jajko", 4, "piece", 200.0, "Biszkopt"),
+                new ExtractedIngredient("Śmietanka", "śmietanka", 500, "ml", 500.0, "Krem"),
+                new ExtractedIngredient("Kurczak", "kurczak", 500, "g", 500.0, null),
+                new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0, "Krem"));
+        ExtractedRecipe wrong = recipe(1, List.of("a"),
+                new ExtractedIngredient("Jajka", "jajko", 4, "piece", 200.0, null),
+                new ExtractedIngredient("Śmietanka", "śmietanka", 500, "ml", 500.0, "Poncz"),
+                new ExtractedIngredient("Kurczak", "kurczak", 500, "g", 500.0, "Mięso"),
+                new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0));
+
+        assertThat(expectation.problems(List.of(correct))).isEmpty();
+        assertThat(expectation.problems(List.of(wrong))).containsExactly(
+                "Ciasto: jaj is in section none, expected biszkopt",
+                "Ciasto: śmietan is in section \"Poncz\", expected krem",
+                "Ciasto: kurczak is in section \"Mięso\", expected none");
+    }
+
+    @Test
+    void reportsInventedSectionsWhenTheCaseExpectsNone() {
+        BenchmarkExpectation expectation = BenchmarkExpectation.parse("""
+                {"recipes": [{"ingredients": [{"match": "jaj"}]}]}
+                """);
+        ExtractedRecipe invented = recipe(1, List.of("a"),
+                new ExtractedIngredient("Jajka", "jajko", 4, "piece", 200.0, "Ciasto"),
+                new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0, "Przyprawy"),
+                new ExtractedIngredient("Pieprz", "pieprz", 1, "pinch", 1.0, "Przyprawy"));
+
+        assertThat(expectation.problems(List.of(invented)))
+                .containsExactly("Ciasto: has sections Ciasto, Przyprawy, expected none");
+    }
+
+    @Test
+    void matchesRepeatedIngredientsByTheirExpectedSection() {
+        BenchmarkExpectation expectation = BenchmarkExpectation.parse("""
+                {"recipes": [{"ingredients": [
+                  {"match": "cukier", "grams": [20, 40], "section": "krem"},
+                  {"match": "cukier", "grams": [100, 200], "section": "ciasto"}
+                ]}]}
+                """);
+        ExtractedRecipe recipe = recipe(1, List.of("a"),
+                new ExtractedIngredient("Cukier", "cukier", 150, "g", 150.0, "Ciasto"),
+                new ExtractedIngredient("Cukier", "cukier", 30, "g", 30.0, "Krem"));
+
+        assertThat(expectation.problems(List.of(recipe))).isEmpty();
+    }
 }
