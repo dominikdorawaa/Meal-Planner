@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -124,6 +125,43 @@ class OpenRouterRecipeReaderTest {
 
         assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.DAILY_LIMIT);
+    }
+
+    @Test
+    void treatsMissingCreditsAsDailyLimit() {
+        OpenRouterRecipeReader reader = reader(402, "{\"error\":{\"message\":\"Insufficient credits\"}}", "key");
+
+        assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
+                RecipeReaderException.Reason.DAILY_LIMIT);
+    }
+
+    @Test
+    void stopsWaitingWhenTheGivenTimeRunsOut() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/chat/completions", exchange -> {
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            byte[] bytes = ANSWER.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            } catch (IOException exception) {
+                exchange.close();
+            }
+        });
+        server.setExecutor(Executors.newCachedThreadPool());
+        server.start();
+        OpenRouterChat chat = new OpenRouterChat("http://127.0.0.1:" + server.getAddress().getPort(), "key",
+                "test/model", List.of(), Duration.ofSeconds(5));
+
+        long start = System.nanoTime();
+        assertReason(() -> chat.complete("prompt", "text", Duration.ofMillis(300)), RecipeReaderException.Reason.FAILED);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1400));
+        assertThat(chat.complete("prompt", "text", Duration.ofSeconds(30))).contains("Omlet");
+        assertReason(() -> chat.complete("prompt", "text", Duration.ZERO), RecipeReaderException.Reason.FAILED);
     }
 
     @Test

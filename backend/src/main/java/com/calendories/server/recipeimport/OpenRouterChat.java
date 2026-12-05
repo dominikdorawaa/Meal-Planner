@@ -25,10 +25,14 @@ public class OpenRouterChat {
     static final String DAILY_LIMIT_MARKER = "free-models-per-day";
     static final int MAX_LOGGED_BODY_LENGTH = 500;
     static final int MAX_MODELS = 3;
+    static final int NO_CREDITS_STATUS = 402;
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final RestClient restClient;
+    private final String baseUrl;
+    private final Duration timeout;
     private final String apiKey;
     private final List<String> models;
 
@@ -36,15 +40,10 @@ public class OpenRouterChat {
                           @Value("${recipe-import.openrouter.api-key:}") String apiKey,
                           @Value("${recipe-import.openrouter.model:google/gemma-4-31b-it:free}") String model,
                           @Value("${recipe-import.openrouter.fallback-models:}") List<String> fallbackModels,
-                          @Value("${recipe-import.openrouter.timeout:45s}") Duration timeout) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
-        requestFactory.setReadTimeout(timeout);
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(requestFactory)
-                .defaultHeader("X-Title", "Calendories")
-                .build();
+                          @Value("${recipe-import.openrouter.timeout:20s}") Duration timeout) {
+        this.baseUrl = baseUrl;
+        this.timeout = timeout;
+        this.restClient = client(baseUrl, timeout);
         this.apiKey = apiKey;
         this.models = Stream.concat(Stream.of(model), fallbackModels.stream())
                 .map(String::trim)
@@ -54,17 +53,36 @@ public class OpenRouterChat {
                 .toList();
     }
 
+    private static RestClient client(String baseUrl, Duration timeout) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
+        requestFactory.setReadTimeout(timeout);
+        return RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(requestFactory)
+                .defaultHeader("X-Title", "Calendories")
+                .build();
+    }
+
     public boolean configured() {
         return apiKey != null && !apiKey.isBlank();
     }
 
     public String complete(String systemPrompt, Object userContent) {
+        return complete(systemPrompt, userContent, null);
+    }
+
+    public String complete(String systemPrompt, Object userContent, Duration timeLeft) {
         if (!configured()) {
             throw new RecipeReaderException(RecipeReaderException.Reason.NOT_CONFIGURED, "OpenRouter API key is missing");
         }
+        if (timeLeft != null && !timeLeft.isPositive()) {
+            throw new RecipeReaderException(RecipeReaderException.Reason.FAILED, "No time left for OpenRouter");
+        }
+        RestClient client = timeLeft == null || timeLeft.compareTo(timeout) >= 0 ? restClient : client(baseUrl, timeLeft);
         String response;
         try {
-            response = restClient.post()
+            response = client.post()
                     .uri("/chat/completions")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -106,7 +124,7 @@ public class OpenRouterChat {
         String body = exception.getResponseBodyAsString();
         log.warn("OpenRouter request failed with status {}: {}", status,
                 body.length() > MAX_LOGGED_BODY_LENGTH ? body.substring(0, MAX_LOGGED_BODY_LENGTH) : body);
-        if (status == 429 && body.contains(DAILY_LIMIT_MARKER)) {
+        if (status == NO_CREDITS_STATUS || status == 429 && body.contains(DAILY_LIMIT_MARKER)) {
             return new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, exception);
         }
         if (status == 429 || status == 502 || status == 503) {

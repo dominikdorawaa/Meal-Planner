@@ -18,10 +18,12 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
@@ -67,7 +69,7 @@ class IngredientMatcherTest {
 
     private void answers(String... contents) {
         when(chat.configured()).thenReturn(true);
-        var stub = when(chat.complete(anyString(), any()));
+        var stub = when(chat.complete(anyString(), any(), any()));
         for (String content : contents) {
             stub = stub.thenReturn(content);
         }
@@ -100,6 +102,10 @@ class IngredientMatcherTest {
     }
 
     private static ProviderRequests requests(BooleanSupplier reserve) {
+        return requests(reserve, Duration.ofSeconds(20));
+    }
+
+    private static ProviderRequests requests(BooleanSupplier reserve, Duration timeLeft) {
         return new ProviderRequests() {
             @Override
             public boolean reserve() {
@@ -108,6 +114,11 @@ class IngredientMatcherTest {
 
             @Override
             public void dailyLimitReached() {
+            }
+
+            @Override
+            public Duration timeLeft() {
+                return timeLeft;
             }
         };
     }
@@ -126,8 +137,47 @@ class IngredientMatcherTest {
 
     private JsonNode sentRequest(int call) {
         ArgumentCaptor<Object> request = ArgumentCaptor.forClass(Object.class);
-        verify(chat, times(call + 1)).complete(anyString(), request.capture());
+        verify(chat, times(call + 1)).complete(anyString(), request.capture(), any());
         return MAPPER.readTree((String) request.getAllValues().get(call));
+    }
+
+    @Test
+    void passesTimeLeftToTheModel() {
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null}]}");
+
+        match(requests(() -> true, Duration.ofSeconds(12)), new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0));
+
+        verify(chat).complete(anyString(), any(), eq(Duration.ofSeconds(12)));
+    }
+
+    @Test
+    void skipsTheModelWhenTooLittleTimeIsLeft() {
+        Product salt = basic("Sól", "100g");
+        found("sól", salt);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null}]}");
+        AtomicBoolean reserved = new AtomicBoolean();
+
+        List<ImportedIngredient> matched = match(requests(() -> {
+            reserved.set(true);
+            return true;
+        }, Duration.ofSeconds(2)),
+                new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0));
+
+        assertThat(matched.getFirst().product()).isSameAs(salt);
+        assertThat(reserved).isFalse();
+        verify(chat, never()).complete(anyString(), any(), any());
+    }
+
+    @Test
+    void skipsOpenFoodFactsWhenTooLittleTimeIsLeft() {
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null}]}");
+
+        List<ImportedIngredient> matched = match(requests(() -> true, Duration.ofSeconds(5)),
+                new ExtractedIngredient("Pasta gochujang", "gochujang", 2, "tbsp", 36.0));
+
+        assertThat(matched.getFirst().product()).isNull();
+        verify(offLookupService, never()).search(anyString());
+        verify(chat, times(1)).complete(anyString(), any(), any());
     }
 
     @Test
@@ -145,7 +195,7 @@ class IngredientMatcherTest {
         ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
 
         assertThat(ingredient).isEqualTo(imported("Mąka", 250, "g", flour, "mąka"));
-        verify(chat, never()).complete(anyString(), any());
+        verify(chat, never()).complete(anyString(), any(), any());
     }
 
     @Test
@@ -207,7 +257,7 @@ class IngredientMatcherTest {
         List<ImportedIngredient> ingredients = match(requests(() -> false), new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
 
         assertThat(ingredients).containsExactly(imported("Mąka", 250, "g", flour, "mąka"));
-        verify(chat, never()).complete(anyString(), any());
+        verify(chat, never()).complete(anyString(), any(), any());
     }
 
     @Test
@@ -268,7 +318,7 @@ class IngredientMatcherTest {
         Product flour = product("Mąka", "100g");
         found("mąka", flour);
         when(chat.configured()).thenReturn(true);
-        when(chat.complete(anyString(), any()))
+        when(chat.complete(anyString(), any(), any()))
                 .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"));
 
         ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
@@ -282,10 +332,11 @@ class IngredientMatcherTest {
         Product flour = product("Mąka", "100g");
         found("mąka", flour);
         when(chat.configured()).thenReturn(true);
-        when(chat.complete(anyString(), any()))
+        when(chat.complete(anyString(), any(), any()))
                 .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.DAILY_LIMIT, "limit"));
         ProviderRequests requests = mock(ProviderRequests.class);
         when(requests.reserve()).thenReturn(true);
+        when(requests.timeLeft()).thenReturn(Duration.ofSeconds(20));
 
         List<ImportedIngredient> ingredients = match(requests, new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0));
 
@@ -331,7 +382,7 @@ class IngredientMatcherTest {
 
         verify(offLookupService, times(IngredientMatcher.MAX_OFF_SEARCHES)).search(anyString());
         verify(offLookupService, never()).search("d");
-        verify(chat, times(1)).complete(anyString(), any());
+        verify(chat, times(1)).complete(anyString(), any(), any());
     }
 
     @Test
@@ -440,7 +491,7 @@ class IngredientMatcherTest {
         assertThat(matched).hasSize(2);
         assertThat(sentRequest(0).path("ingredients")).hasSize(2);
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(chat).complete(prompt.capture(), any());
+        verify(chat).complete(prompt.capture(), any(), any());
         assertThat(prompt.getValue()).contains("Polish");
     }
 }

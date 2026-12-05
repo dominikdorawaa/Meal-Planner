@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ public class RecipeImportService {
     static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     static final int MAX_IMAGES = 5;
     static final int MAX_TEXT_LENGTH = 20_000;
+    static final Duration TIME_BUDGET = Duration.ofSeconds(25);
     static final String SOURCE_MISSING = "recipe-import.source-missing";
     static final String TEXT_TOO_LONG = "recipe-import.text-too-long";
     static final String IMAGE_TOO_LARGE = "recipe-import.image-too-large";
@@ -51,11 +53,12 @@ public class RecipeImportService {
     public RecipeImportResult importRecipes(List<MultipartFile> files, String text, String email) {
         UUID userId = userService.requireUser(email).getId();
         ImportSource source = source(files, text);
+        long deadline = System.nanoTime() + TIME_BUDGET.toNanos();
         RecipeImportAttempt attempt = quota.start(userId);
         ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
         List<ImportedRecipe> recipes;
         try {
-            recipes = importWith(source, userId, email);
+            recipes = importWith(source, userId, email, deadline);
             outcome = ImportAttemptStatus.SUCCEEDED;
         } catch (RecipeReaderException exception) {
             log.warn("Recipe import failed: {}", exception.reason(), exception);
@@ -68,7 +71,7 @@ public class RecipeImportService {
         return new RecipeImportResult(recipes, quota.status(userId));
     }
 
-    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email) {
+    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email, long deadline) {
         Locale language = LocaleContextHolder.getLocale();
         List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
@@ -78,7 +81,7 @@ public class RecipeImportService {
                 .flatMap(recipe -> recipe.ingredients().stream())
                 .toList();
         Iterator<ImportedIngredient> matched = matcher.match(allIngredients, email, language,
-                providerRequests(userId)).iterator();
+                providerRequests(userId, deadline)).iterator();
         List<ImportedRecipe> recipes = extracted.stream()
                 .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
                         recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
@@ -93,7 +96,7 @@ public class RecipeImportService {
                 recipe.steps(), storePhoto(source.images().get(dishPhoto - 1), userId)));
     }
 
-    private ProviderRequests providerRequests(UUID userId) {
+    private ProviderRequests providerRequests(UUID userId, long deadline) {
         return new ProviderRequests() {
             @Override
             public boolean reserve() {
@@ -103,6 +106,11 @@ public class RecipeImportService {
             @Override
             public void dailyLimitReached() {
                 quota.recordProviderLimit(userId);
+            }
+
+            @Override
+            public Duration timeLeft() {
+                return Duration.ofNanos(deadline - System.nanoTime());
             }
         };
     }
