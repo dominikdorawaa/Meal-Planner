@@ -461,7 +461,7 @@ class IngredientMatcherTest {
     @Test
     void estimatesProductWhenOpenFoodFactsHasNoneEither() {
         when(offLookupService.search("gochujang")).thenReturn(List.of(offProduct("5900000000015", "Ketchup")));
-        answers("{\"ingredients\": [{\"id\": 0, \"product\": null, \"estimate\": {\"name\": \"Pasta gochujang\","
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null, \"estimate\": {\"name\": \"pasta gochujang\","
                         + " \"per\": \"100g\", \"kcal\": 210, \"protein\": 4, \"fat\": 1.5, \"carbs\": 45,"
                         + " \"measures\": {\"tbsp\": 18, \"piece\": 0, \"package\": 500, \"spoon\": 10},"
                         + " \"amount\": 2, \"unit\": \"tbsp\"}}]}",

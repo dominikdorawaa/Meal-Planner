@@ -12,6 +12,7 @@ import com.calendories.server.product.ProductMeasures;
 import com.calendories.server.product.ProductService;
 import com.calendories.server.product.ProductSource;
 import com.calendories.server.product.ProductStatus;
+import com.calendories.server.recipe.IngredientNames;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -276,7 +277,7 @@ public class IngredientMatcher {
     }
 
     private Product estimatedProduct(IngredientChoice.Estimate estimate, ExtractedIngredient ingredient) {
-        String name = estimate.name().isEmpty() ? ingredient.name() : estimate.name();
+        String name = IngredientNames.capitalize(estimate.name().isEmpty() ? ingredient.name() : estimate.name());
         String unit = PER_MILLILITERS.equals(estimate.per()) ? PER_MILLILITERS : PER_GRAMS;
         if (!NutritionValidator.check(name, estimate.kcal(), estimate.protein(), estimate.fat(), estimate.carbs(),
                 unit, null).isValid()) {
