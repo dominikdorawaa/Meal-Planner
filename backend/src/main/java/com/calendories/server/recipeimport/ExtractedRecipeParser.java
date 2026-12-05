@@ -43,6 +43,7 @@ final class ExtractedRecipeParser {
     static final int MAX_STEP_TEXT_LENGTH = 2000;
     static final double MAX_AMOUNT = 5000;
     static final double MIN_AMOUNT = 0.1;
+    static final double WEIGHT_MISMATCH = 2;
     static final double MAX_PORTIONS = 50;
     static final int MAX_PREP_MINUTES = 1440;
 
@@ -129,7 +130,8 @@ final class ExtractedRecipeParser {
         if (!UNITS.contains(unit)) {
             return grams != null ? new Measure(grams, "g") : new Measure(rounded(amount), "piece");
         }
-        if (("g".equals(unit) || "ml".equals(unit)) && grams != null && Math.abs(grams - amount * 1000) < 0.5) {
+        if (("g".equals(unit) || "ml".equals(unit)) && grams != null
+                && Math.max(grams, amount) >= WEIGHT_MISMATCH * Math.min(grams, amount)) {
             return new Measure(grams, unit);
         }
         return new Measure(rounded(amount), unit);

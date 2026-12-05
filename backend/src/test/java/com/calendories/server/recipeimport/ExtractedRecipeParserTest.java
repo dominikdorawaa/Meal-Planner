@@ -90,7 +90,7 @@ class ExtractedRecipeParserTest {
     }
 
     @Test
-    void convertsKilogramsAndLitresAndFixesKilogramsWrittenAsGrams() {
+    void convertsKilogramsAndLitresAndTrustsWeightWhenGramsDisagree() {
         String content = """
                 {"recipes": [{"name": "Zupa", "ingredients": [
                   {"name": "Ziemniaki", "amount": 1.5, "unit": "kg"},
@@ -101,7 +101,9 @@ class ExtractedRecipeParserTest {
                   {"name": "Sól", "amount": 5, "unit": "g", "grams": 6},
                   {"name": "Masło", "amount": 0.25, "unit": "kg"},
                   {"name": "Drożdże", "amount": 0.007, "unit": "kg"},
-                  {"name": "Szczypta", "amount": 0.01, "unit": "g"}
+                  {"name": "Szczypta", "amount": 0.01, "unit": "g"},
+                  {"name": "Bazylia", "amount": 3, "unit": "g", "grams": 15},
+                  {"name": "Mleko", "amount": 250, "unit": "ml", "grams": 258}
                 ]}]}
                 """;
 
@@ -110,7 +112,8 @@ class ExtractedRecipeParserTest {
         assertThat(ingredients)
                 .extracting(ExtractedIngredient::amount, ExtractedIngredient::unit)
                 .containsExactly(tuple(1500.0, "g"), tuple(2000.0, "ml"), tuple(500.0, "g"), tuple(1000.0, "g"),
-                        tuple(500.0, "ml"), tuple(5.0, "g"), tuple(250.0, "g"), tuple(7.0, "g"), tuple(0.1, "g"));
+                        tuple(500.0, "ml"), tuple(5.0, "g"), tuple(250.0, "g"), tuple(7.0, "g"), tuple(0.1, "g"),
+                        tuple(15.0, "g"), tuple(250.0, "ml"));
     }
 
     @Test
