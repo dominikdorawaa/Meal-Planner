@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   findProductByBarCode: vi.fn(),
   refreshRecipes: vi.fn(),
   uploadImage: vi.fn(),
+  saveImportedRecipe: vi.fn(),
+  dismissImportedRecipe: vi.fn(),
   resizeRecipePhoto: vi.fn(),
   appData: { userMeals: [] as unknown[], recipes: [] as unknown[], loading: false },
 }));
@@ -26,6 +28,7 @@ vi.mock('../lib/apiClient', async importOriginal => ({
     recipes: { getById: mocks.getRecipe, create: mocks.createRecipe, update: mocks.updateRecipe, uploadImage: mocks.uploadImage },
     products: { search: mocks.searchProducts, create: mocks.createProduct },
     measureKinds: { list: () => Promise.resolve(MEASURE_KINDS) },
+    recipeImports: { saveRecipe: mocks.saveImportedRecipe, dismissRecipe: mocks.dismissImportedRecipe },
   },
 }));
 
@@ -1152,6 +1155,48 @@ describe('AddRecipe imported recipe', () => {
       images: [{ url: 'https://cdn.example.com/dish.jpg' }],
       ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: { id: 'p3' } }],
     });
+  });
+
+  it('saves a recipe from a background import through the import', async () => {
+    mocks.saveImportedRecipe.mockResolvedValue({ id: 'r9' });
+    renderImported({ importedRecipe: imported, importJob: { id: 'job-1', index: 2 } });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeIngredient', { name: 'Pasta gochujang' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeForm.removeIngredientConfirm') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.saveImportedRecipe).toHaveBeenCalled());
+    expect(mocks.saveImportedRecipe.mock.calls[0].slice(0, 2)).toEqual(['job-1', 2]);
+    expect(mocks.saveImportedRecipe.mock.calls[0][2]).toMatchObject({ name: 'Omlet', portions: 2 });
+    expect(mocks.createRecipe).not.toHaveBeenCalled();
+  });
+
+  it('dismisses a recipe from a background import and goes back to the list', async () => {
+    mocks.dismissImportedRecipe.mockResolvedValue(undefined);
+    renderImported({ importedRecipe: imported, importJob: { id: 'job-1', index: 0 } });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.dismissImport') }));
+
+    expect(await screen.findByText('recipes screen')).toBeTruthy();
+    expect(mocks.dismissImportedRecipe).toHaveBeenCalledWith('job-1', 0);
+  });
+
+  it('keeps the form open when dismissing fails', async () => {
+    mocks.dismissImportedRecipe.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce('offline');
+    renderImported({ importedRecipe: imported, importJob: { id: 'job-1', index: 0 } });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.dismissImport') }));
+    expect(await screen.findByText(t('recipeForm.dismissImportFailed', { message: 'offline' }))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.dismissImport') }));
+
+    expect(await screen.findByText(t('recipeForm.dismissImportFailed', { message: '' }).trim())).toBeTruthy();
+    expect(screen.queryByText('recipes screen')).toBeNull();
+  });
+
+  it('hides dismissing for a recipe that is not from a background import', () => {
+    renderImported({ importedRecipe: imported, importJob: { id: 7 } });
+
+    expect(screen.queryByRole('button', { name: t('recipeForm.dismissImport') })).toBeNull();
   });
 
   const PASTE = withMeasures(

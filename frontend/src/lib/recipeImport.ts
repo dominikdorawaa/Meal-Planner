@@ -41,9 +41,36 @@ export interface ImportedRecipe {
   image_url: string | null;
 }
 
-export interface RecipeImportResult {
-  recipes: ImportedRecipe[];
+export type RecipeImportStatus = 'QUEUED' | 'READING' | 'MATCHING' | 'READY' | 'FAILED';
+
+export interface RecipeImportJob {
+  id: string;
+  status: RecipeImportStatus;
+  recipes: { index: number; recipe: ImportedRecipe }[];
+  error: string | null;
+  created_at: string;
+}
+
+export interface RecipeImportJobs {
+  imports: RecipeImportJob[];
   quota: ImportQuota;
+}
+
+export interface ImportJobRecipe {
+  id: string;
+  index: number;
+}
+
+export const IMPORT_POLL_INTERVAL_MS = 2000;
+
+export function isImportRunning(job: RecipeImportJob): boolean {
+  return job.status === 'QUEUED' || job.status === 'READING' || job.status === 'MATCHING';
+}
+
+export function isImportJobRecipe(value: unknown): value is ImportJobRecipe {
+  if (!value || typeof value !== 'object') return false;
+  const job = value as Partial<ImportJobRecipe>;
+  return typeof job.id === 'string' && typeof job.index === 'number';
 }
 
 export interface ImportedRecipeDraft {

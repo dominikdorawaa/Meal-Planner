@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { BottomNav } from '../components/BottomNav';
 import { RecipeCoverImage } from '../components/RecipeCoverImage';
 import { RecipeFiltersSheet } from '../components/RecipeFiltersSheet';
 import { UndoSnackbar } from '../components/UndoSnackbar';
+import { ImportReviewBar } from '../components/ImportReviewBar';
+import { useRecipeImportJobs } from '../lib/recipeImportJobs';
+import { isImportJobRecipe, type RecipeImportJob } from '../lib/recipeImport';
 import { OutsidePressLayer } from '../components/OutsidePressLayer';
 import { useAppData } from '../lib/AppDataContext';
 import { api, type RecipeSummary } from '../lib/apiClient';
@@ -288,6 +291,46 @@ export function Recipes() {
 
   const closeSnackbar = useCallback(() => setSnackbar(null), []);
 
+  const location = useLocation();
+  const { jobs, setJobs, refresh: refreshImports } = useRecipeImportJobs();
+  const [dismissedImport, setDismissedImport] = useState(() => {
+    const dismissed = (location.state as { dismissedImport?: unknown } | null)?.dismissedImport;
+    return isImportJobRecipe(dismissed) ? dismissed : null;
+  });
+
+  const closeDismissedImport = useCallback(() => {
+    setDismissedImport(null);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [navigate, location.pathname]);
+
+  const restoreDismissedImport = () => {
+    if (!dismissedImport) return;
+    closeDismissedImport();
+    api.recipeImports.restoreRecipe(dismissedImport.id, dismissedImport.index)
+      .then(refreshImports)
+      .catch(() => setSnackbar({ message: t('recipeImports.restoreFailed') }));
+  };
+
+  const openImportedRecipe = (job: RecipeImportJob, index: number) => {
+    const item = job.recipes.find(recipe => recipe.index === index);
+    if (item) navigate('/add-recipe', { state: { importedRecipe: item.recipe, importJob: { id: job.id, index } } });
+  };
+
+  const dismissFailedImport = (job: RecipeImportJob) => {
+    setJobs(current => current.filter(other => other.id !== job.id));
+    api.recipeImports.dismiss(job.id)
+      .then(() => setSnackbar({
+        message: t('recipeImports.dismissed'),
+        onUndo: () => {
+          setSnackbar(null);
+          api.recipeImports.restore(job.id)
+            .then(refreshImports)
+            .catch(() => setSnackbar({ message: t('recipeImports.restoreFailed') }));
+        },
+      }))
+      .catch(refreshImports);
+  };
+
   const chipBase = 'flex-none h-10 px-3.5 rounded-full border text-[12.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-95';
   const chipIdle = 'border-outline-variant/20 text-on-surface-variant';
   const chipOn = 'border-primary bg-primary/10 text-primary';
@@ -345,6 +388,12 @@ export function Recipes() {
       </div>
 
       <main className="px-4 max-w-2xl mx-auto">
+        <ImportReviewBar
+          jobs={jobs}
+          onOpenRecipe={openImportedRecipe}
+          onOpenRunning={job => navigate('/import-recipe', { state: { importId: job.id } })}
+          onDismissFailed={dismissFailedImport}
+        />
         <div role="radiogroup" aria-label={t('recipes.scope.label')} className="flex bg-surface-container-low rounded-full p-[3px] mt-2.5">
           {(['mine', 'all'] as RecipeScope[]).map(option => (
             <button
@@ -542,6 +591,9 @@ export function Recipes() {
       />
 
       {snackbar && <UndoSnackbar message={snackbar.message} onUndo={snackbar.onUndo} onClose={closeSnackbar} />}
+      {dismissedImport && !snackbar && (
+        <UndoSnackbar message={t('recipeForm.importDismissed')} onUndo={restoreDismissedImport} onClose={closeDismissedImport} />
+      )}
     </div>
   );
 }

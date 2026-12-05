@@ -1,0 +1,338 @@
+package com.calendories.server.recipeimport;
+
+import com.calendories.server.handler.ApiException;
+import com.calendories.server.recipe.Recipe;
+import com.calendories.server.recipe.RecipeImageStorage;
+import com.calendories.server.recipe.RecipeService;
+import com.calendories.server.user.UserService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.MessageSource;
+import org.springframework.context.event.EventListener;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.IntStream;
+
+@Slf4j
+@Service
+public class RecipeImportJobs {
+
+    static final Duration EXPIRY = Duration.ofDays(7);
+    static final Duration UNDO_WINDOW = Duration.ofHours(1);
+    static final int MAX_PENDING = 3;
+    static final List<RecipeImportStatus> PENDING = List.of(RecipeImportStatus.QUEUED, RecipeImportStatus.READING,
+            RecipeImportStatus.MATCHING, RecipeImportStatus.READY);
+    static final String TOO_MANY_PENDING = "recipe-import.too-many-pending";
+    static final String TIMED_OUT = "recipe-import.timed-out";
+    static final String INTERRUPTED = "recipe-import.interrupted";
+    static final String ALREADY_RESOLVED = "recipe-import.already-resolved";
+    static final String NOT_FOUND = "error.not-found";
+
+    private static final TypeReference<List<ImportItem>> ITEMS = new TypeReference<>() {
+    };
+
+    private final UserService userService;
+    private final RecipeImportQuota quota;
+    private final RecipeImportService importer;
+    private final RecipeImportRepository repository;
+    private final RecipeImportAttemptRepository attempts;
+    private final RecipeService recipeService;
+    private final RecipeImageStorage storage;
+    private final RecipeImportWorker worker;
+    private final MessageSource messages;
+    private final JsonMapper mapper;
+    private final TransactionTemplate transactions;
+    private final Duration timeBudget;
+    private final Clock clock;
+    private final Instant bootedAt;
+
+    public RecipeImportJobs(UserService userService, RecipeImportQuota quota, RecipeImportService importer,
+                            RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
+                            RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
+                            MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
+                            @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
+        this.userService = userService;
+        this.quota = quota;
+        this.importer = importer;
+        this.repository = repository;
+        this.attempts = attempts;
+        this.recipeService = recipeService;
+        this.storage = storage;
+        this.worker = worker;
+        this.messages = messages;
+        this.mapper = mapper;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.timeBudget = timeBudget;
+        this.clock = Clock.systemUTC();
+        this.bootedAt = clock.instant();
+    }
+
+    public RecipeImportView submit(List<MultipartFile> files, String text, String email) {
+        UUID userId = userService.requireUser(email).getId();
+        ImportSource source = RecipeImportService.source(files, text);
+        Locale language = LocaleContextHolder.getLocale();
+        RecipeImport created = reserve(userId, language);
+        try {
+            worker.execute(() -> run(created.getId(), source, userId, email, language));
+        } catch (RejectedExecutionException exception) {
+            fail(created.getId(), INTERRUPTED);
+            return view(repository.findById(created.getId()).orElse(created));
+        }
+        return view(created);
+    }
+
+    private synchronized RecipeImport reserve(UUID userId, Locale language) {
+        Instant now = clock.instant();
+        if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
+                now.minus(EXPIRY)) >= MAX_PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
+        }
+        RecipeImportAttempt attempt = quota.start(userId);
+        return repository.save(new RecipeImport(userId, attempt.getId(), language.toLanguageTag(), now));
+    }
+
+    void run(UUID id, ImportSource source, UUID userId, String email, Locale language) {
+        if (!advance(id, RecipeImportStatus.QUEUED, RecipeImportStatus.READING)) {
+            return;
+        }
+        long deadline = System.nanoTime() + timeBudget.toNanos();
+        ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
+        String errorKey = RecipeImportService.FAILED;
+        List<ImportedRecipe> recipes = null;
+        try {
+            recipes = importer.importWith(source, userId, email, deadline, language,
+                    () -> advance(id, RecipeImportStatus.READING, RecipeImportStatus.MATCHING));
+            outcome = ImportAttemptStatus.SUCCEEDED;
+        } catch (ApiException exception) {
+            errorKey = exception.getMessageKey();
+        } catch (RecipeReaderException exception) {
+            log.warn("Recipe import failed: {}", exception.reason(), exception);
+            RecipeImportService.Failure failure = RecipeImportService.failure(exception.reason());
+            outcome = failure.outcome();
+            errorKey = failure.messageKey();
+        } catch (RuntimeException exception) {
+            log.error("Recipe import crashed", exception);
+        }
+        if (recipes != null && System.nanoTime() > deadline) {
+            deletePhotos(recipes, userId);
+            recipes = null;
+            outcome = ImportAttemptStatus.FAILED;
+            errorKey = TIMED_OUT;
+        }
+        if (!finish(id, recipes, errorKey) && recipes != null) {
+            deletePhotos(recipes, userId);
+            outcome = ImportAttemptStatus.FAILED;
+        }
+        finishAttempt(id, outcome);
+    }
+
+    private boolean advance(UUID id, RecipeImportStatus from, RecipeImportStatus to) {
+        return Boolean.TRUE.equals(transactions.execute(status -> repository.findLockedById(id)
+                .filter(recipeImport -> recipeImport.getStatus() == from)
+                .map(recipeImport -> {
+                    recipeImport.setStatus(to);
+                    if (to == RecipeImportStatus.READING) {
+                        recipeImport.setStartedAt(clock.instant());
+                    }
+                    return true;
+                })
+                .orElse(false)));
+    }
+
+    private boolean finish(UUID id, List<ImportedRecipe> recipes, String errorKey) {
+        return Boolean.TRUE.equals(transactions.execute(status -> repository.findLockedById(id)
+                .filter(recipeImport -> recipeImport.getStatus().inProgress())
+                .map(recipeImport -> {
+                    recipeImport.setFinishedAt(clock.instant());
+                    if (recipes == null) {
+                        recipeImport.setStatus(RecipeImportStatus.FAILED);
+                        recipeImport.setErrorKey(errorKey);
+                    } else {
+                        recipeImport.setStatus(RecipeImportStatus.READY);
+                        recipeImport.setItems(write(recipes.stream()
+                                .map(recipe -> new ImportItem(recipe, ImportItemState.PENDING)).toList()));
+                    }
+                    return true;
+                })
+                .orElse(false)));
+    }
+
+    private void fail(UUID id, String errorKey) {
+        if (finish(id, null, errorKey)) {
+            finishAttempt(id, ImportAttemptStatus.FAILED);
+        }
+    }
+
+    private void finishAttempt(UUID id, ImportAttemptStatus outcome) {
+        repository.findById(id).map(RecipeImport::getAttemptId).flatMap(attempts::findById)
+                .filter(attempt -> attempt.getStatus() == ImportAttemptStatus.PENDING)
+                .ifPresent(attempt -> quota.finish(attempt, outcome));
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverInterrupted() {
+        repository.findByStatusInAndCreatedAtLessThan(RecipeImportStatus.IN_PROGRESS, bootedAt)
+                .forEach(recipeImport -> fail(recipeImport.getId(), INTERRUPTED));
+    }
+
+    void expireStale() {
+        repository.findByStatusInAndStartedAtLessThan(RecipeImportStatus.IN_PROGRESS, clock.instant().minus(timeBudget))
+                .forEach(recipeImport -> fail(recipeImport.getId(), TIMED_OUT));
+    }
+
+    public RecipeImportsView list(String email) {
+        UUID userId = userService.requireUser(email).getId();
+        expireStale();
+        List<RecipeImportView> imports = repository
+                .findByUserIdAndResolvedAtIsNullAndCreatedAtGreaterThanOrderByCreatedAt(userId, clock.instant().minus(EXPIRY))
+                .stream().map(this::view).toList();
+        return new RecipeImportsView(imports, quota.status(userId));
+    }
+
+    public RecipeImportView get(UUID id, String email) {
+        UUID userId = userService.requireUser(email).getId();
+        expireStale();
+        return view(repository.findByIdAndUserId(id, userId).orElseThrow(RecipeImportJobs::notFound));
+    }
+
+    @Transactional
+    public Recipe save(UUID id, int index, Recipe recipe, String email) {
+        RecipeImport recipeImport = locked(id, email);
+        List<ImportItem> items = pendingItem(recipeImport, index);
+        Recipe saved = recipeService.create(recipe, email);
+        items.set(index, items.get(index).withState(ImportItemState.SAVED));
+        update(recipeImport, items);
+        return saved;
+    }
+
+    @Transactional
+    public void dismiss(UUID id, int index, String email) {
+        RecipeImport recipeImport = locked(id, email);
+        List<ImportItem> items = pendingItem(recipeImport, index);
+        items.set(index, items.get(index).withState(ImportItemState.DISMISSED));
+        update(recipeImport, items);
+    }
+
+    @Transactional
+    public void restore(UUID id, int index, String email) {
+        RecipeImport recipeImport = locked(id, email);
+        List<ImportItem> items = items(recipeImport);
+        if (recipeImport.getStatus() != RecipeImportStatus.READY || index < 0 || index >= items.size()) {
+            throw notFound();
+        }
+        if (items.get(index).state() != ImportItemState.DISMISSED) {
+            throw new ApiException(HttpStatus.CONFLICT, ALREADY_RESOLVED);
+        }
+        items.set(index, items.get(index).withState(ImportItemState.PENDING));
+        update(recipeImport, items);
+    }
+
+    @Transactional
+    public void dismiss(UUID id, String email) {
+        RecipeImport recipeImport = locked(id, email);
+        if (recipeImport.getStatus() != RecipeImportStatus.FAILED) {
+            throw new ApiException(HttpStatus.CONFLICT, ALREADY_RESOLVED);
+        }
+        recipeImport.setResolvedAt(clock.instant());
+    }
+
+    @Transactional
+    public void restore(UUID id, String email) {
+        RecipeImport recipeImport = locked(id, email);
+        if (recipeImport.getStatus() != RecipeImportStatus.FAILED) {
+            throw new ApiException(HttpStatus.CONFLICT, ALREADY_RESOLVED);
+        }
+        recipeImport.setResolvedAt(null);
+    }
+
+    @Scheduled(cron = "${recipe-import.cleanup-cron:0 15 3 * * *}", zone = "UTC")
+    public void cleanUp() {
+        Instant now = clock.instant();
+        for (RecipeImport recipeImport : repository.findFinishedWith(now.minus(EXPIRY), now.minus(UNDO_WINDOW))) {
+            deletePhotos(items(recipeImport).stream()
+                    .filter(item -> item.state() != ImportItemState.SAVED)
+                    .map(ImportItem::recipe)
+                    .toList(), recipeImport.getUserId());
+            repository.delete(recipeImport);
+        }
+    }
+
+    private RecipeImport locked(UUID id, String email) {
+        UUID userId = userService.requireUser(email).getId();
+        return repository.findLockedById(id)
+                .filter(recipeImport -> recipeImport.getUserId().equals(userId))
+                .orElseThrow(RecipeImportJobs::notFound);
+    }
+
+    private List<ImportItem> pendingItem(RecipeImport recipeImport, int index) {
+        List<ImportItem> items = items(recipeImport);
+        if (recipeImport.getStatus() != RecipeImportStatus.READY || index < 0 || index >= items.size()) {
+            throw notFound();
+        }
+        if (items.get(index).state() != ImportItemState.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, ALREADY_RESOLVED);
+        }
+        return items;
+    }
+
+    private void update(RecipeImport recipeImport, List<ImportItem> items) {
+        recipeImport.setItems(write(items));
+        boolean resolved = items.stream().noneMatch(item -> item.state() == ImportItemState.PENDING);
+        recipeImport.setResolvedAt(resolved ? clock.instant() : null);
+    }
+
+    private void deletePhotos(List<ImportedRecipe> recipes, UUID userId) {
+        recipes.stream().map(ImportedRecipe::imageUrl).filter(Objects::nonNull).forEach(url -> {
+            try {
+                storage.delete(url, userId);
+            } catch (RuntimeException exception) {
+                log.warn("Could not delete an imported dish photo", exception);
+            }
+        });
+    }
+
+    private RecipeImportView view(RecipeImport recipeImport) {
+        List<ImportItem> items = items(recipeImport);
+        List<RecipeImportView.Item> pending = IntStream.range(0, items.size())
+                .filter(index -> items.get(index).state() == ImportItemState.PENDING)
+                .mapToObj(index -> new RecipeImportView.Item(index, items.get(index).recipe()))
+                .toList();
+        String error = recipeImport.getErrorKey() == null ? null
+                : messages.getMessage(recipeImport.getErrorKey(), null, recipeImport.getErrorKey(),
+                LocaleContextHolder.getLocale());
+        return new RecipeImportView(recipeImport.getId(), recipeImport.getStatus(), pending, error,
+                recipeImport.getCreatedAt());
+    }
+
+    private List<ImportItem> items(RecipeImport recipeImport) {
+        return recipeImport.getItems() == null ? new ArrayList<>()
+                : new ArrayList<>(mapper.readValue(recipeImport.getItems(), ITEMS));
+    }
+
+    private String write(List<ImportItem> items) {
+        return mapper.writeValueAsString(items);
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND);
+    }
+}

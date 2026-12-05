@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../lib/apiClient';
 import { pluralForm, t, type MessageKey } from '../i18n';
 import { resizeRecipePhoto } from '../lib/recipePhoto';
@@ -9,9 +9,11 @@ import {
   IMPORT_PHOTO_MAX_SIZE,
   IMPORT_PHOTO_QUALITY,
   IMPORT_TEXT_MAX_LENGTH,
-  type ImportedRecipe,
+  isImportRunning,
   type ImportQuota,
+  type RecipeImportJob,
 } from '../lib/recipeImport';
+import { useRecipeImportJob } from '../lib/recipeImportJobs';
 import { FIELD_CLASS, LABEL_CLASS } from '../lib/formStyles';
 
 const COUNTDOWN_TICK_MS = 30_000;
@@ -56,16 +58,21 @@ function QuotaLine({ quota, now }: { quota: ImportQuota; now: number }) {
   );
 }
 
+function resumedImportId(state: unknown): string | null {
+  const id = (state as { importId?: unknown } | null)?.importId;
+  return typeof id === 'string' ? id : null;
+}
+
 export default function ImportRecipe() {
   const navigate = useNavigate();
+  const location = useLocation();
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const [quota, setQuota] = useState<ImportQuota | null>(null);
   const [text, setText] = useState('');
-  const [importing, setImporting] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [found, setFound] = useState<ImportedRecipe[]>([]);
-
+  const [jobId, setJobId] = useState<string | null>(() => resumedImportId(location.state));
   const mounted = useRef(true);
   const blocked = quota !== null && (!quota.available || quota.remaining === 0);
   const now = useNow(quota !== null);
@@ -84,29 +91,40 @@ export default function ImportRecipe() {
     return () => { active = false; };
   }, [renewed]);
 
-  const openRecipe = (recipe: ImportedRecipe) => {
-    navigate('/add-recipe', { replace: true, state: { importedRecipe: recipe } });
+  const openRecipe = (finished: RecipeImportJob, index: number) => {
+    const item = finished.recipes.find(recipe => recipe.index === index);
+    if (!item) return;
+    navigate('/add-recipe', { replace: true, state: { importedRecipe: item.recipe, importJob: { id: finished.id, index } } });
   };
 
+  const { job, setJob } = useRecipeImportJob(jobId, finished => {
+    if (finished.status === 'FAILED') {
+      setError(finished.error ?? t('recipeImport.failed'));
+      setJobId(null);
+      api.recipeImports.dismiss(finished.id).catch(() => undefined);
+    } else if (finished.recipes.length === 1) {
+      openRecipe(finished, finished.recipes[0].index);
+    }
+    api.recipeImports.quota().then(setQuota).catch(() => undefined);
+  });
+  const running = job !== null && isImportRunning(job);
+  const found = job?.status === 'READY' ? job.recipes : [];
+
   const runImport = async (source: { photos?: Blob[]; text?: string }) => {
-    setImporting(true);
+    setStarting(true);
     setError(null);
-    setFound([]);
+    setJobId(null);
     try {
-      const result = await api.recipeImports.importRecipe(source);
+      const started = await api.recipeImports.start(source);
       if (!mounted.current) return;
-      setQuota(result.quota);
-      if (result.recipes.length === 1) {
-        openRecipe(result.recipes[0]);
-        return;
-      }
-      setFound(result.recipes);
+      setJob(started);
+      setJobId(started.id);
     } catch (err) {
       if (!mounted.current) return;
       setError(err instanceof ApiError ? err.message : t('recipeImport.failed'));
       api.recipeImports.quota().then(setQuota).catch(() => undefined);
     } finally {
-      setImporting(false);
+      if (mounted.current) setStarting(false);
     }
   };
 
@@ -130,7 +148,7 @@ export default function ImportRecipe() {
     await runImport({ photos });
   };
 
-  const disabled = importing || blocked;
+  const disabled = starting || running || blocked;
   const tileClass = 'flex-1 min-h-[104px] rounded-[22px] bg-surface-container-low flex flex-col items-center justify-center gap-1.5 px-3 text-on-surface active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100';
 
   return (
@@ -153,16 +171,28 @@ export default function ImportRecipe() {
           <p role="alert" className="text-sm font-semibold text-error bg-error/10 rounded-2xl px-4 py-3">{error}</p>
         )}
 
-        {found.length > 1 && (
+        {(starting || running) && (
+          <section role="status" aria-live="polite" className="rounded-[22px] bg-surface-container-low px-4 py-4 flex items-start gap-3">
+            <span aria-hidden="true" className="mt-0.5 w-6 h-6 shrink-0 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin" />
+            <span className="flex-1 min-w-0 flex flex-col gap-1">
+              <span className="font-headline font-bold text-[15px] text-on-surface">
+                {t(job && running ? `recipeImport.stage.${job.status}` as MessageKey : 'recipeImport.sending')}
+              </span>
+              <span className="text-[13px] leading-snug text-on-surface-variant">{t('recipeImport.backgroundHint')}</span>
+            </span>
+          </section>
+        )}
+
+        {job && found.length > 1 && (
           <section className="flex flex-col gap-2" aria-labelledby="import-found-title">
             <h2 id="import-found-title" className="text-sm font-bold text-on-surface px-1">
               {t(`recipeImport.found.${pluralForm(found.length)}` as MessageKey, { count: found.length })}
             </h2>
-            {found.map((recipe, index) => (
+            {found.map(({ index, recipe }) => (
               <button
-                key={`${recipe.name}-${index}`}
+                key={index}
                 type="button"
-                onClick={() => openRecipe(recipe)}
+                onClick={() => openRecipe(job, index)}
                 className="w-full min-h-[56px] rounded-2xl bg-surface-container-low px-4 flex items-center gap-3 text-left active:scale-[0.98] transition-transform"
               >
                 <span className="flex-1 min-w-0 text-[15px] font-semibold text-on-surface truncate">{recipe.name}</span>
@@ -209,13 +239,6 @@ export default function ImportRecipe() {
         <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" data-testid="recipe-import-gallery" onChange={handlePhoto} />
       </main>
 
-      {importing && (
-        <div role="status" aria-live="polite" className="fixed inset-0 z-[170] bg-surface/90 backdrop-blur-xs flex flex-col items-center justify-center gap-3 px-8 text-center">
-          <span className="w-10 h-10 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin" />
-          <span className="font-headline font-bold text-lg text-on-surface">{t('recipeImport.reading')}</span>
-          <span className="text-sm text-on-surface-variant">{t('recipeImport.readingHint')}</span>
-        </div>
-      )}
     </div>
   );
 }

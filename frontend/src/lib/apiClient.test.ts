@@ -253,14 +253,14 @@ describe('recipe imports api', () => {
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/recipe-imports\/quota$/);
   });
 
-  it('sends the photos and text as a form', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { recipes: [], quota: null }));
+  it('starts a background import with the photos and text as a form', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(202, { id: 'job-1', status: 'QUEUED', recipes: [] }));
     const photo = new Blob(['x'], { type: 'image/jpeg' });
 
-    await api.recipeImports.importRecipe({ photos: [photo, photo], text: 'Omlet' });
+    expect((await api.recipeImports.start({ photos: [photo, photo], text: 'Omlet' })).id).toBe('job-1');
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toMatch(/\/api\/recipe-imports$/);
+    expect(url).toMatch(/\/api\/recipe-imports\/jobs$/);
     expect(init.method).toBe('POST');
     const form = init.body as FormData;
     expect(form.get('text')).toBe('Omlet');
@@ -269,24 +269,47 @@ describe('recipe imports api', () => {
   });
 
   it('sends only the parts that are given', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { recipes: [], quota: null }));
+    fetchMock.mockResolvedValue(jsonResponse(202, { id: 'job-1' }));
 
-    await api.recipeImports.importRecipe({ text: 'Omlet' });
+    await api.recipeImports.start({ text: 'Omlet' });
 
     const form = fetchMock.mock.calls[0][1].body as FormData;
-    expect(form.has('file')).toBe(false);
+    expect(form.has('files')).toBe(false);
   });
 
-  it('does not show the server wake up notice while a long import runs', async () => {
+  it('reads imports and saves, dismisses and restores their recipes', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { imports: [], quota: null })));
+
+    await api.recipeImports.list();
+    await api.recipeImports.get('job-1');
+    await api.recipeImports.saveRecipe('job-1', 1, { name: 'Omlet' });
+    await api.recipeImports.dismissRecipe('job-1', 1);
+    await api.recipeImports.restoreRecipe('job-1', 1);
+    await api.recipeImports.dismiss('job-1');
+    await api.recipeImports.restore('job-1');
+
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/api/, '/api')}`)).toEqual([
+      'GET /api/recipe-imports/jobs',
+      'GET /api/recipe-imports/jobs/job-1',
+      'POST /api/recipe-imports/jobs/job-1/recipes/1',
+      'DELETE /api/recipe-imports/jobs/job-1/recipes/1',
+      'POST /api/recipe-imports/jobs/job-1/recipes/1/restore',
+      'DELETE /api/recipe-imports/jobs/job-1',
+      'POST /api/recipe-imports/jobs/job-1/restore',
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ name: 'Omlet' });
+  });
+
+  it('does not show the server wake up notice while checking a running import', async () => {
     vi.useFakeTimers();
     const events = vi.fn();
     window.addEventListener('backend-loading', events);
     let respond: (response: Response) => void = () => {};
     fetchMock.mockReturnValue(new Promise<Response>(resolve => { respond = resolve; }));
 
-    const pending = api.recipeImports.importRecipe({ text: 'Omlet' });
+    const pending = api.recipeImports.get('job-1');
     await vi.advanceTimersByTimeAsync(15_000);
-    respond(jsonResponse(200, { recipes: [], quota: null }));
+    respond(jsonResponse(200, { id: 'job-1' }));
     await pending;
 
     expect(events).not.toHaveBeenCalled();
