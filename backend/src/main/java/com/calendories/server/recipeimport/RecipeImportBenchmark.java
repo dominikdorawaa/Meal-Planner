@@ -328,7 +328,11 @@ public final class RecipeImportBenchmark {
                     if (ingredient.grams() != null) {
                         review.append(" (").append(number(ingredient.grams())).append(" g)");
                     }
-                    review.append(", search: ").append(ingredient.search()).append("\n");
+                    review.append(", search: ").append(ingredient.search());
+                    if (ingredient.section() != null) {
+                        review.append(", section: ").append(ingredient.section());
+                    }
+                    review.append("\n");
                 }
                 int index = 1;
                 for (RecipeStep step : recipe.steps()) {

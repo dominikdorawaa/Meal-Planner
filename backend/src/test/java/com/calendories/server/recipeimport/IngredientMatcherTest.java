@@ -182,9 +182,10 @@ class IngredientMatcherTest {
 
     @Test
     void keepsAmountWithoutProductWhenNothingIsFound() {
-        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Pasta gochujang", "gochujang", 2, "tbsp", 36.0));
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Pasta gochujang", "gochujang", 2, "tbsp", 36.0, "Sos"));
 
-        assertThat(ingredient).isEqualTo(imported("Pasta gochujang", 2, "tbsp", null, "gochujang"));
+        assertThat(ingredient).isEqualTo(new ImportedIngredient("Pasta gochujang", 2, "tbsp", null, false, "gochujang",
+                List.of(), "Sos"));
     }
 
     @Test
@@ -287,9 +288,10 @@ class IngredientMatcherTest {
         answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"label\": \"2%\", \"amount\": 500, \"unit\": \"ml\","
                 + " \"alternatives\": [{\"product\": 2, \"label\": \"3,2%\"}, {\"product\": 3, \"label\": \" \"}]}]}");
 
-        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 500, "ml", 500.0));
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 500, "ml", 500.0, "Krem"));
 
         assertThat(ingredient.product()).isSameAs(semi);
+        assertThat(ingredient.section()).isEqualTo("Krem");
         assertThat(ingredient.variants()).containsExactly(
                 new ImportedVariant("2%", 500, "ml", semi),
                 new ImportedVariant("3,2%", 500, "ml", full),

@@ -16,7 +16,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
             Answer with one JSON object and nothing else, in this shape:
             {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_mode": "", "appliance": "",
               "dish_photo": 0,
-              "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}],
+              "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0, "section": ""}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
             - Write every name, ingredient and step in %s, translating when the source uses another language.
@@ -35,6 +35,10 @@ public class OpenRouterRecipeReader implements RecipeReader {
             - "search" is a short generic product name in %s to look up in a food database, without brands,
               amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil". Write it in
               %s even when the source uses another language.
+            - "section" is the heading the source puts above or before the ingredient, such as "Dough", "Sauce" or
+              "To serve", written in %s without a colon. Use "" when the ingredient has no such heading, when the
+              heading only says "Ingredients" and when the source does not split its ingredients into groups. Never
+              group ingredients yourself when the source does not.
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - "appliance" is "AIR_FRYER" when the recipe cooks in an air fryer, "OVEN" when it uses an oven, or ""
               when it uses neither.
@@ -65,7 +69,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     static String prompt(Locale language) {
         String languageName = language.getDisplayLanguage(Locale.ENGLISH);
-        return PROMPT.formatted(languageName, languageName, languageName);
+        return PROMPT.formatted(languageName, languageName, languageName, languageName);
     }
 
     static List<Map<String, Object>> parts(ImportSource source) {

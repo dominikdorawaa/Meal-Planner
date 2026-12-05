@@ -77,10 +77,10 @@ Put each test recipe in its own folder: `.txt` or `.md` files become the pasted 
 ```json
 {"recipes": [{"portions": 4, "min_steps": 2, "steps_contain": ["170"], "ingredients": [
   {"match": "mąk|maka", "grams": [490, 510], "unit": "g", "search": "mąka"},
-  {"match": "jaj", "amount": 2, "unit": "piece"}]}]}
+  {"match": "jaj", "amount": 2, "unit": "piece", "section": "ciasto|biszkopt"}]}]}
 ```
 
-`match` and `search` take alternatives separated by `|`, `grams` is the accepted weight range and `{"recipes": []}` means the case is not a recipe.
+`match`, `search` and `section` take alternatives separated by `|`, `grams` is the accepted weight range and `{"recipes": []}` means the case is not a recipe. `"section": ""` expects an ingredient without a section. When no ingredient of a recipe has `section`, the benchmark reports any section the model returns.
 
 ```
 benchmark-cases/

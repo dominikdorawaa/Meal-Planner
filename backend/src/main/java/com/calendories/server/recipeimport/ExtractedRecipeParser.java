@@ -2,6 +2,7 @@ package com.calendories.server.recipeimport;
 
 import com.calendories.server.recipe.CookingAppliance;
 import com.calendories.server.recipe.IngredientNames;
+import com.calendories.server.recipe.IngredientSections;
 import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeStep;
 import tools.jackson.core.JacksonException;
@@ -10,9 +11,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 final class ExtractedRecipeParser {
@@ -104,9 +107,37 @@ final class ExtractedRecipeParser {
             Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
             Measure measure = measure(unit, amount, grams);
             ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, measure.amount(),
-                    measure.unit(), grams));
+                    measure.unit(), grams, section(node.path("section"))));
         }
-        return ingredients;
+        return grouped(ingredients);
+    }
+
+    private static List<ExtractedIngredient> grouped(List<ExtractedIngredient> ingredients) {
+        Map<Optional<String>, String> names = new LinkedHashMap<>();
+        Map<Optional<String>, List<ExtractedIngredient>> groups = new LinkedHashMap<>();
+        for (ExtractedIngredient ingredient : ingredients) {
+            Optional<String> key = Optional.ofNullable(ingredient.section()).map(name -> name.toLowerCase(Locale.ROOT));
+            names.putIfAbsent(key, ingredient.section());
+            groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(ingredient);
+        }
+        if (groups.size() < 2) {
+            return ingredients.stream().map(ingredient -> ingredient.withSection(null)).toList();
+        }
+        return groups.entrySet().stream()
+                .flatMap(group -> group.getValue().stream()
+                        .map(ingredient -> ingredient.withSection(names.get(group.getKey()))))
+                .toList();
+    }
+
+    private static String section(JsonNode node) {
+        String name = node.isString() ? node.asString().replaceAll("^[\\s\\p{Punct}]+|[\\s\\p{Punct}]+$", "") : "";
+        if (name.isEmpty()) {
+            return null;
+        }
+        if (name.equals(name.toUpperCase(Locale.ROOT))) {
+            name = name.toLowerCase(Locale.ROOT);
+        }
+        return IngredientNames.capitalize(limited(name, IngredientSections.MAX_LENGTH));
     }
 
     private record Measure(double amount, String unit) {

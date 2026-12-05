@@ -100,8 +100,8 @@ class RecipeImportIntegrationTest {
 
     private static ExtractedRecipe omelette(int dishPhoto) {
         return new ExtractedRecipe("Omlet", 2, 15, 180, OvenMode.FAN, CookingAppliance.OVEN, List.of(
-                new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0),
-                new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0)),
+                new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0, "Omlet"),
+                new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0, "Do podania")),
                 List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
     }
 
@@ -149,7 +149,9 @@ class RecipeImportIntegrationTest {
                 .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()))
                 .andExpect(jsonPath("$.recipes[0].ingredients[0].name").value("Jajka"))
                 .andExpect(jsonPath("$.recipes[0].ingredients[0].product.name").value("Jajko"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].section").value("Omlet"))
                 .andExpect(jsonPath("$.recipes[0].ingredients[1].name").value("Pasta xqzv"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].section").value("Do podania"))
                 .andExpect(jsonPath("$.recipes[0].ingredients[1].amount").value(1.0))
                 .andExpect(jsonPath("$.recipes[0].ingredients[1].unit").value("tbsp"))
                 .andExpect(jsonPath("$.recipes[0].ingredients[1].product").value(nullValue()))

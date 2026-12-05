@@ -1,6 +1,7 @@
 package com.calendories.server.recipeimport;
 
 import com.calendories.server.recipe.CookingAppliance;
+import com.calendories.server.recipe.IngredientSections;
 import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeStep;
 import org.junit.jupiter.api.Test;
@@ -241,5 +242,81 @@ class ExtractedRecipeParserTest {
         assertThatThrownBy(() -> ExtractedRecipeParser.parse("{\"recipes\": [}"))
                 .isInstanceOfSatisfying(RecipeReaderException.class,
                         exception -> assertThat(exception.reason()).isEqualTo(RecipeReaderException.Reason.FAILED));
+    }
+
+    @Test
+    void groupsIngredientsBySourceSectionsInOrderOfFirstAppearance() {
+        String content = """
+                {"recipes": [{"name": "Tort", "ingredients": [
+                  {"name": "Jajka", "amount": 4, "unit": "piece", "section": "BISZKOPT:"},
+                  {"name": "Śmietanka", "amount": 500, "unit": "ml", "section": " krem "},
+                  {"name": "Mąka", "amount": 120, "unit": "g", "section": "Biszkopt"},
+                  {"name": "Mascarpone", "amount": 250, "unit": "g", "section": "Krem"},
+                  {"name": "Sos BBQ", "amount": 50, "unit": "ml", "section": "- Sos BBQ -"}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients).extracting(ExtractedIngredient::name, ExtractedIngredient::section).containsExactly(
+                tuple("Jajka", "Biszkopt"),
+                tuple("Mąka", "Biszkopt"),
+                tuple("Śmietanka", "Krem"),
+                tuple("Mascarpone", "Krem"),
+                tuple("Sos BBQ", "Sos BBQ"));
+    }
+
+    @Test
+    void keepsIngredientsWithoutHeadingAsUnnamedGroupNextToSections() {
+        String content = """
+                {"recipes": [{"name": "Kurczak", "ingredients": [
+                  {"name": "Kurczak", "amount": 500, "unit": "g", "section": ""},
+                  {"name": "Jogurt", "amount": 150, "unit": "g", "section": "Sos"},
+                  {"name": "Sól", "amount": 1, "unit": "pinch"},
+                  {"name": "Czosnek", "amount": 2, "unit": "clove", "section": "Sos"}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients).extracting(ExtractedIngredient::name, ExtractedIngredient::section).containsExactly(
+                tuple("Kurczak", null),
+                tuple("Sól", null),
+                tuple("Jogurt", "Sos"),
+                tuple("Czosnek", "Sos"));
+    }
+
+    @Test
+    void dropsSectionsWhenSourceHasFewerThanTwoGroups() {
+        String single = """
+                {"recipes": [{"name": "Sos", "ingredients": [
+                  {"name": "Jogurt", "amount": 150, "unit": "g", "section": "Sos"},
+                  {"name": "Czosnek", "amount": 2, "unit": "clove", "section": "sos:"}
+                ]}]}
+                """;
+        String none = """
+                {"recipes": [{"name": "Sos", "ingredients": [
+                  {"name": "Jogurt", "amount": 150, "unit": "g", "section": 5},
+                  {"name": "Czosnek", "amount": 2, "unit": "clove", "section": " : "}
+                ]}]}
+                """;
+
+        assertThat(ExtractedRecipeParser.parse(single).getFirst().ingredients())
+                .extracting(ExtractedIngredient::section).containsOnlyNulls();
+        assertThat(ExtractedRecipeParser.parse(none).getFirst().ingredients())
+                .extracting(ExtractedIngredient::section).containsOnlyNulls();
+    }
+
+    @Test
+    void shortensLongSectionNames() {
+        String content = """
+                {"recipes": [{"name": "Tort", "ingredients": [
+                  {"name": "Jajka", "amount": 4, "unit": "piece", "section": "%s"},
+                  {"name": "Mąka", "amount": 120, "unit": "g", "section": "Krem"}
+                ]}]}
+                """.formatted("a".repeat(100));
+
+        assertThat(ExtractedRecipeParser.parse(content).getFirst().ingredients().getFirst().section())
+                .hasSize(IngredientSections.MAX_LENGTH).startsWith("Aaa");
     }
 }

@@ -113,7 +113,7 @@ export default function AddRecipe() {
   const { user, refreshRecipes } = useAppData();
   const [imported] = useState<RecipeDraft | null>(() => {
     const importedRecipe = (location.state as { importedRecipe?: unknown } | null)?.importedRecipe;
-    return !isEditMode && isImportedRecipe(importedRecipe) ? importedRecipeDraft(importedRecipe) : null;
+    return !isEditMode && isImportedRecipe(importedRecipe) ? importedRecipeDraft(importedRecipe, number => t('recipeForm.sectionFallback', { number })) : null;
   });
   const initial = imported ?? EMPTY_DRAFT;
 

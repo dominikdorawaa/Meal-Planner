@@ -26,6 +26,7 @@ export interface ImportedIngredient {
   estimated?: boolean;
   search?: string | null;
   variants?: IngredientVariant[] | null;
+  section?: string | null;
 }
 
 export interface ImportedRecipe {
@@ -57,7 +58,15 @@ export interface ImportedRecipeDraft {
   instructions: RecipeStepDraft[];
 }
 
-export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft {
+function importedSections(ingredients: ImportedIngredient[], fallback: (number: number) => string): string[] {
+  const names = ingredients.map(ingredient => ingredient.section?.trim() || '');
+  if (names.every(name => !name)) return names;
+  const order = [...new Set(names)];
+  return names.map(name => name || fallback(order.indexOf(name) + 1));
+}
+
+export function importedRecipeDraft(recipe: ImportedRecipe, sectionFallback: (number: number) => string): ImportedRecipeDraft {
+  const sections = importedSections(recipe.ingredients, sectionFallback);
   return {
     name: recipe.name,
     prepTime: recipe.prep_time > 0 ? String(recipe.prep_time) : '',
@@ -66,8 +75,9 @@ export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft
     appliance: appliance(recipe.appliance),
     portions: recipe.portions > 0 ? String(recipe.portions) : '1',
     images: recipe.image_url ? [newRecipeImage(recipe.image_url)] : [],
-    ingredients: recipe.ingredients.map(ingredient => ({
+    ingredients: recipe.ingredients.map((ingredient, index) => ({
       name: ingredient.name,
+      ...(sections[index] ? { section: sections[index] } : {}),
       amount: Number(ingredient.amount) || 0,
       unit: ingredient.unit,
       product: ingredient.product ?? null,
