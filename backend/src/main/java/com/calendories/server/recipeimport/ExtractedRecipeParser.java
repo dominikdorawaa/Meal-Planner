@@ -1,5 +1,6 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.recipe.IngredientNames;
 import com.calendories.server.recipe.RecipeStep;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -89,7 +90,7 @@ final class ExtractedRecipeParser {
     private static List<ExtractedIngredient> ingredients(JsonNode nodes) {
         List<ExtractedIngredient> ingredients = new ArrayList<>();
         for (JsonNode node : nodes) {
-            String name = text(node, "name", MAX_NAME_LENGTH);
+            String name = IngredientNames.capitalize(text(node, "name", MAX_NAME_LENGTH));
             if (name.isEmpty() || ingredients.size() >= MAX_INGREDIENTS) {
                 continue;
             }

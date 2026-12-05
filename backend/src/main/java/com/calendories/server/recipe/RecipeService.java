@@ -213,6 +213,7 @@ public class RecipeService {
     private void linkIngredient(Recipe recipe, RecipeIngredient ingredient) {
         ingredient.setId(null);
         ingredient.setRecipe(recipe);
+        ingredient.setName(IngredientNames.capitalize(ingredient.getName()));
         UUID productId = ingredient.getProduct() == null ? null : ingredient.getProduct().getId();
         ingredient.setProduct(Optional.ofNullable(productId)
                 .flatMap(productRepository::findById)

@@ -103,7 +103,7 @@ class ExtractedRecipeParserTest {
                   {"name": "Drożdże", "amount": 0.007, "unit": "kg"},
                   {"name": "Szczypta", "amount": 0.01, "unit": "g"},
                   {"name": "Bazylia", "amount": 3, "unit": "g", "grams": 15},
-                  {"name": "Mleko", "amount": 250, "unit": "ml", "grams": 258}
+                  {"name": "mleko", "amount": 250, "unit": "ml", "grams": 258}
                 ]}]}
                 """;
 
@@ -114,6 +114,7 @@ class ExtractedRecipeParserTest {
                 .containsExactly(tuple(1500.0, "g"), tuple(2000.0, "ml"), tuple(500.0, "g"), tuple(1000.0, "g"),
                         tuple(500.0, "ml"), tuple(5.0, "g"), tuple(250.0, "g"), tuple(7.0, "g"), tuple(0.1, "g"),
                         tuple(15.0, "g"), tuple(250.0, "ml"));
+        assertThat(ingredients.getLast().name()).isEqualTo("Mleko");
     }
 
     @Test
