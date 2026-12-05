@@ -1,0 +1,397 @@
+package com.calendories.server.recipeimport;
+
+import com.calendories.server.TestcontainersConfiguration;
+import com.calendories.server.auth.JwtService;
+import com.calendories.server.off.OffLookupService;
+import com.calendories.server.recipe.CookingAppliance;
+import com.calendories.server.recipe.OvenMode;
+import com.calendories.server.recipe.RecipeImageStorage;
+import com.calendories.server.recipe.RecipeRepository;
+import com.calendories.server.recipe.RecipeStep;
+import com.calendories.server.user.User;
+import com.calendories.server.user.UserRepository;
+import com.calendories.server.user.UserRole;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "recipe-import.app-daily-limit=100000")
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class RecipeImportJobsIntegrationTest {
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0};
+    private static final String JOBS = "/api/recipe-imports/jobs";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private RecipeImportRepository imports;
+
+    @Autowired
+    private RecipeImportAttemptRepository attempts;
+
+    @Autowired
+    private RecipeRepository recipes;
+
+    @Autowired
+    private RecipeImportJobs jobs;
+
+    @MockitoBean
+    private RecipeReader reader;
+
+    @MockitoBean
+    private RecipeImageStorage storage;
+
+    @MockitoSpyBean
+    private IngredientMatcher matcher;
+
+    @MockitoBean
+    private OpenRouterChat chat;
+
+    @MockitoBean
+    private OffLookupService offLookupService;
+
+    @AfterEach
+    void clear() {
+        imports.deleteAll();
+        attempts.deleteAll();
+    }
+
+    @Test
+    void importsInTheBackgroundAndKeepsTheResultForReview() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0), pancakes()));
+
+        mockMvc.perform(submit(user, "Omlet i naleśniki"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andExpect(jsonPath("$.recipes").isEmpty());
+        UUID id = imports.findAll().getFirst().getId();
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS), user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imports", hasSize(1)))
+                .andExpect(jsonPath("$.imports[0].status").value("READY"))
+                .andExpect(jsonPath("$.imports[0].created_at").isNotEmpty())
+                .andExpect(jsonPath("$.imports[0].recipes[0].index").value(0))
+                .andExpect(jsonPath("$.imports[0].recipes[0].recipe.name").value("Omlet"))
+                .andExpect(jsonPath("$.imports[0].recipes[0].recipe.oven_mode").value("FAN"))
+                .andExpect(jsonPath("$.imports[0].recipes[0].recipe.ingredients[0].section").value("Omlet"))
+                .andExpect(jsonPath("$.imports[0].recipes[1].recipe.name").value("Naleśniki"))
+                .andExpect(jsonPath("$.quota.remaining").value(4));
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.SUCCEEDED);
+    }
+
+    @Test
+    void showsTheMatchingStageWhileIngredientsAreMatched() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        AtomicReference<RecipeImportStatus> stage = new AtomicReference<>();
+        doAnswer(invocation -> {
+            stage.set(imports.findAll().getFirst().getStatus());
+            return invocation.callRealMethod();
+        }).when(matcher).match(any(), anyString(), any(), any());
+
+        UUID id = start(user, "Omlet");
+        awaitFinished(user, id);
+
+        assertThat(stage.get()).isEqualTo(RecipeImportStatus.MATCHING);
+        assertThat(imports.findById(id).orElseThrow().getStartedAt()).isNotNull();
+    }
+
+    @Test
+    void keepsFailuresWithAReasonUntilDismissedAndLetsUndoTheDismissal() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of());
+
+        UUID id = start(user, "Lista zakupów");
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.error").value("Nie znaleźliśmy tu przepisu. Spróbuj z innym zdjęciem albo tekstem."));
+        mockMvc.perform(authorized(delete(JOBS + "/" + id), user)).andExpect(status().isNoContent());
+        mockMvc.perform(authorized(get(JOBS), user)).andExpect(jsonPath("$.imports").isEmpty());
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/restore"), user)).andExpect(status().isNoContent());
+        mockMvc.perform(authorized(get(JOBS), user)).andExpect(jsonPath("$.imports", hasSize(1)));
+    }
+
+    @Test
+    void reportsProviderProblemsAndCrashesAsFailures() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any()))
+                .thenThrow(new RecipeReaderException(RecipeReaderException.Reason.BUSY, "busy"))
+                .thenThrow(new IllegalStateException("broken"));
+
+        UUID busy = start(user, "Omlet");
+        awaitFinished(user, busy);
+        UUID crashed = start(user, "Omlet");
+        awaitFinished(user, crashed);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + busy), user))
+                .andExpect(jsonPath("$.error").value("Import jest chwilowo przeciążony. Spróbuj za chwilę."));
+        mockMvc.perform(authorized(get(JOBS + "/" + crashed), user))
+                .andExpect(jsonPath("$.error").value("Nie udało się odczytać przepisu. Spróbuj ponownie."));
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactlyInAnyOrder(ImportAttemptStatus.PROVIDER_REJECTED, ImportAttemptStatus.FAILED);
+    }
+
+    @Test
+    void allowsAtMostThreeImportsInProgressOrWaitingForReview() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        UUID first = start(user, "1");
+        start(user, "2");
+        start(user, "3");
+
+        mockMvc.perform(submit(user, "4"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(
+                        "Masz już 3 importy w toku lub do sprawdzenia. Najpierw sprawdź albo odrzuć poprzednie."));
+
+        awaitFinished(user, first);
+        mockMvc.perform(authorized(delete(JOBS + "/" + first + "/recipes/0"), user)).andExpect(status().isNoContent());
+        mockMvc.perform(submit(user, "4")).andExpect(status().isAccepted());
+    }
+
+    @Test
+    void savesAnImportedRecipeOnceAndResolvesTheImport() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        UUID id = start(user, "Omlet");
+        awaitFinished(user, id);
+        String body = "{\"name\": \"Omlet\", \"portions\": 2, \"ingredients\": []}";
+
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/recipes/0"), user)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Omlet"));
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/recipes/0"), user)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(authorized(get(JOBS), user)).andExpect(jsonPath("$.imports").isEmpty());
+        assertThat(recipes.findAll()).filteredOn(recipe -> user.getId().equals(recipe.getCreatedBy())).hasSize(1);
+        assertThat(imports.findById(id).orElseThrow().getResolvedAt()).isNotNull();
+    }
+
+    @Test
+    void dismissesOneRecipeOfSeveralAndLetsUndoIt() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0), pancakes()));
+        UUID id = start(user, "Dwa przepisy");
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(delete(JOBS + "/" + id + "/recipes/0"), user)).andExpect(status().isNoContent());
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.recipes", hasSize(1)))
+                .andExpect(jsonPath("$.recipes[0].index").value(1));
+        assertThat(imports.findById(id).orElseThrow().getResolvedAt()).isNull();
+
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/recipes/0/restore"), user)).andExpect(status().isNoContent());
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/recipes/0/restore"), user)).andExpect(status().isConflict());
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user)).andExpect(jsonPath("$.recipes", hasSize(2)));
+    }
+
+    @Test
+    void hidesImportsOfOtherUsersAndRejectsWrongActions() throws Exception {
+        User owner = saveUser();
+        User stranger = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        UUID id = start(owner, "Omlet");
+        awaitFinished(owner, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), stranger)).andExpect(status().isNotFound());
+        mockMvc.perform(authorized(delete(JOBS + "/" + id + "/recipes/0"), stranger)).andExpect(status().isNotFound());
+        mockMvc.perform(authorized(delete(JOBS + "/" + id + "/recipes/5"), owner)).andExpect(status().isNotFound());
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/recipes/5/restore"), owner)).andExpect(status().isNotFound());
+        mockMvc.perform(authorized(delete(JOBS + "/" + id), owner)).andExpect(status().isConflict());
+        mockMvc.perform(authorized(post(JOBS + "/" + id + "/restore"), owner)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void failsImportsInterruptedByARestart() {
+        User user = saveUser();
+        RecipeImportAttempt attempt = attempts.save(new RecipeImportAttempt(user.getId(), ImportAttemptStatus.PENDING,
+                Instant.now().minus(Duration.ofMinutes(5))));
+        RecipeImport queued = imports.save(new RecipeImport(user.getId(), attempt.getId(), "pl",
+                Instant.now().minus(Duration.ofMinutes(5))));
+
+        jobs.recoverInterrupted();
+
+        RecipeImport recovered = imports.findById(queued.getId()).orElseThrow();
+        assertThat(recovered.getStatus()).isEqualTo(RecipeImportStatus.FAILED);
+        assertThat(recovered.getErrorKey()).isEqualTo(RecipeImportJobs.INTERRUPTED);
+        assertThat(attempts.findById(attempt.getId()).orElseThrow().getStatus()).isEqualTo(ImportAttemptStatus.FAILED);
+    }
+
+    @Test
+    void failsImportsRunningLongerThanTheTimeBudget() throws Exception {
+        User user = saveUser();
+        RecipeImport stuck = new RecipeImport(user.getId(), null, "pl", Instant.now().minus(Duration.ofMinutes(2)));
+        stuck.setStatus(RecipeImportStatus.MATCHING);
+        stuck.setStartedAt(Instant.now().minus(Duration.ofMinutes(1)));
+        imports.save(stuck);
+
+        mockMvc.perform(authorized(get(JOBS), user))
+                .andExpect(jsonPath("$.imports[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.imports[0].error").value("Import trwał za długo. Spróbuj ponownie."));
+    }
+
+    @Test
+    void cleansUpOldAndResolvedImportsWithTheirUnsavedPhotos() throws Exception {
+        User user = saveUser();
+        ready(user, Instant.now().minus(Duration.ofDays(8)), ImportItemState.PENDING,
+                "https://cdn.example.com/old.png");
+        RecipeImport saved = ready(user, Instant.now().minus(Duration.ofDays(1)), ImportItemState.SAVED,
+                "https://cdn.example.com/saved.png");
+        saved.setResolvedAt(Instant.now().minus(Duration.ofHours(2)));
+        imports.save(saved);
+        RecipeImport dismissedRecently = ready(user, Instant.now().minus(Duration.ofDays(1)),
+                ImportItemState.DISMISSED, "https://cdn.example.com/recent.png");
+        dismissedRecently.setResolvedAt(Instant.now());
+        imports.save(dismissedRecently);
+        doThrow(new IllegalStateException("storage down")).when(storage).delete(eq("https://cdn.example.com/old.png"), any());
+
+        jobs.cleanUp();
+
+        assertThat(imports.findAll()).extracting(RecipeImport::getId).containsExactly(dismissedRecently.getId());
+        verify(storage).delete("https://cdn.example.com/old.png", user.getId());
+        verify(storage, never()).delete(eq("https://cdn.example.com/saved.png"), any());
+    }
+
+    @Test
+    void keepsTheDishPhotoForASingleImportedRecipe() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));
+        when(storage.store(anyString(), any(), anyString())).thenReturn("https://cdn.example.com/dish.png");
+
+        mockMvc.perform(multipart(JOBS).file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isAccepted());
+        UUID id = imports.findAll().getFirst().getId();
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.recipes[0].recipe.image_url").value("https://cdn.example.com/dish.png"));
+    }
+
+    @Test
+    void rejectsImportsWithoutSource() throws Exception {
+        User user = saveUser();
+
+        mockMvc.perform(submit(user, " ")).andExpect(status().isBadRequest());
+
+        assertThat(imports.findAll()).isEmpty();
+    }
+
+    private RecipeImport ready(User user, Instant createdAt, ImportItemState state, String photo) {
+        RecipeImport recipeImport = new RecipeImport(user.getId(), null, "pl", createdAt);
+        recipeImport.setStatus(RecipeImportStatus.READY);
+        ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, List.of(), List.of(), photo);
+        recipeImport.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, state))));
+        return imports.save(recipeImport);
+    }
+
+    private UUID start(User user, String text) throws Exception {
+        MvcResult result = mockMvc.perform(submit(user, text)).andExpect(status().isAccepted()).andReturn();
+        return UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+    }
+
+    private void awaitFinished(User user, UUID id) throws Exception {
+        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < until) {
+            MvcResult result = mockMvc.perform(authorized(get(JOBS + "/" + id), user)).andReturn();
+            JsonNode body = JSON.readTree(result.getResponse().getContentAsString());
+            String status = body.path("status").asString();
+            if ("READY".equals(status) || "FAILED".equals(status)) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Import " + id + " did not finish");
+    }
+
+    private MockMultipartHttpServletRequestBuilder submit(User user, String text) {
+        MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
+        request.param("text", text).header(HttpHeaders.AUTHORIZATION, bearer(user));
+        return request;
+    }
+
+    private MockHttpServletRequestBuilder authorized(MockHttpServletRequestBuilder request, User user) {
+        return request.header(HttpHeaders.AUTHORIZATION, bearer(user));
+    }
+
+    private User saveUser() {
+        User user = new User();
+        user.setEmail("background-" + UUID.randomUUID() + "@example.com");
+        user.setPasswordHash("hash");
+        user.setRole(UserRole.USER);
+        return userRepository.save(user);
+    }
+
+    private String bearer(User user) {
+        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+    }
+
+    private static ExtractedRecipe omelette(int dishPhoto) {
+        return new ExtractedRecipe("Omlet", 2, 15, 180, OvenMode.FAN, CookingAppliance.OVEN, List.of(
+                new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0, "Omlet"),
+                new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0, "Do podania")),
+                List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
+    }
+
+    private static ExtractedRecipe pancakes() {
+        return new ExtractedRecipe("Naleśniki", 4, 30, null, null, null, List.of(
+                new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0)),
+                List.of(new RecipeStep(null, "Wymieszaj.")), 0);
+    }
+}

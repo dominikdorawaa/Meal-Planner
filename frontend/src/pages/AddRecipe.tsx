@@ -61,6 +61,7 @@ import {
   estimatedProductPrefill,
   importedRecipeDraft,
   isImportedRecipe,
+  isImportJobRecipe,
   needsCreating,
 } from '../lib/recipeImport';
 
@@ -115,6 +116,11 @@ export default function AddRecipe() {
     const importedRecipe = (location.state as { importedRecipe?: unknown } | null)?.importedRecipe;
     return !isEditMode && isImportedRecipe(importedRecipe) ? importedRecipeDraft(importedRecipe, number => t('recipeForm.sectionFallback', { number })) : null;
   });
+  const [importJob] = useState(() => {
+    const job = (location.state as { importJob?: unknown } | null)?.importJob;
+    return imported && isImportJobRecipe(job) ? job : null;
+  });
+  const [isDismissing, setIsDismissing] = useState(false);
   const initial = imported ?? EMPTY_DRAFT;
 
   const [name, setName] = useState(initial.name);
@@ -369,6 +375,8 @@ export default function AddRecipe() {
 
       if (isEditMode && id) {
         await api.recipes.update(id, recipePayload);
+      } else if (importJob) {
+        await api.recipeImports.saveRecipe(importJob.id, importJob.index, recipePayload);
       } else {
         await api.recipes.create(recipePayload);
       }
@@ -382,6 +390,19 @@ export default function AddRecipe() {
       }));
       setSaveError(t('recipeForm.saveFailed', { message: err instanceof Error ? err.message : '' }));
       setIsSaving(false);
+    }
+  };
+
+  const handleDismissImport = async () => {
+    if (!importJob) return;
+    setIsDismissing(true);
+    setSaveError(null);
+    try {
+      await api.recipeImports.dismissRecipe(importJob.id, importJob.index);
+      navigate('/recipes', { replace: true, state: { dismissedImport: importJob } });
+    } catch (err) {
+      setSaveError(t('recipeForm.dismissImportFailed', { message: err instanceof Error ? err.message : '' }).trim());
+      setIsDismissing(false);
     }
   };
 
@@ -439,7 +460,19 @@ export default function AddRecipe() {
 
       <main className="flex-1 w-full max-w-xl mx-auto px-4 pt-1 flex flex-col gap-4">
         {imported && (
-          <p role="status" className="text-sm font-semibold text-on-surface bg-surface-container-low rounded-2xl px-4 py-3">{t('recipeForm.importedHint')}</p>
+          <div className="flex items-center gap-2 bg-surface-container-low rounded-2xl pl-4 pr-1.5 py-1.5">
+            <p role="status" className="flex-1 min-w-0 py-1.5 text-sm font-semibold text-on-surface">{t('recipeForm.importedHint')}</p>
+            {importJob && (
+              <button
+                type="button"
+                onClick={handleDismissImport}
+                disabled={isDismissing || isSaving}
+                className="h-10 px-4 shrink-0 rounded-full text-sm font-bold text-error hover:bg-error/10 active:scale-95 transition-transform disabled:opacity-50"
+              >
+                {t('recipeForm.dismissImport')}
+              </button>
+            )}
+          </div>
         )}
 
         {!isEditMode && !imported && (

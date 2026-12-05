@@ -4,17 +4,19 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ImportRecipe from './ImportRecipe';
 import { t } from '../i18n';
 import { ApiError } from '../lib/apiClient';
-import type { ImportedRecipe, ImportQuota } from '../lib/recipeImport';
+import type { ImportedRecipe, ImportQuota, RecipeImportJob } from '../lib/recipeImport';
 
 const mocks = vi.hoisted(() => ({
   quota: vi.fn(),
-  importRecipe: vi.fn(),
+  start: vi.fn(),
+  get: vi.fn(),
+  dismiss: vi.fn(),
   resizeRecipePhoto: vi.fn(),
 }));
 
 vi.mock('../lib/apiClient', async importOriginal => ({
   ...(await importOriginal<typeof import('../lib/apiClient')>()),
-  api: { recipeImports: { quota: mocks.quota, importRecipe: mocks.importRecipe } },
+  api: { recipeImports: { quota: mocks.quota, start: mocks.start, get: mocks.get, dismiss: mocks.dismiss } },
 }));
 
 vi.mock('../lib/recipePhoto', () => ({
@@ -32,16 +34,18 @@ const OMELETTE: ImportedRecipe = {
   ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: null }],
 };
 const PANCAKES: ImportedRecipe = { ...OMELETTE, name: 'Naleśniki' };
+const QUEUED: RecipeImportJob = { id: 'job-1', status: 'QUEUED', recipes: [], error: null, created_at: '2026-11-29T21:30:00Z' };
+const READY: RecipeImportJob = { ...QUEUED, status: 'READY', recipes: [{ index: 0, recipe: OMELETTE }] };
 
 function FormScreen() {
   const location = useLocation();
-  const recipe = (location.state as { importedRecipe?: ImportedRecipe } | null)?.importedRecipe;
-  return <p>form with {recipe?.name}</p>;
+  const state = location.state as { importedRecipe?: ImportedRecipe; importJob?: { id: string; index: number } } | null;
+  return <p>form with {state?.importedRecipe?.name} from {state?.importJob?.id} #{state?.importJob?.index}</p>;
 }
 
-function renderImport() {
+function renderImport(state?: unknown) {
   return render(
-    <MemoryRouter initialEntries={['/recipes', '/import-recipe']} initialIndex={1}>
+    <MemoryRouter initialEntries={['/recipes', { pathname: '/import-recipe', state }]} initialIndex={1}>
       <Routes>
         <Route path="/recipes" element={<p>recipes screen</p>} />
         <Route path="/import-recipe" element={<ImportRecipe />} />
@@ -62,7 +66,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-29T21:30:00Z'));
   mocks.quota.mockResolvedValue(QUOTA);
   mocks.resizeRecipePhoto.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
-  mocks.importRecipe.mockResolvedValue({ recipes: [OMELETTE], quota: { ...QUOTA, remaining: 2 } });
+  mocks.start.mockResolvedValue(QUEUED);
+  mocks.get.mockResolvedValue(READY);
+  mocks.dismiss.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -88,9 +94,9 @@ describe('ImportRecipe', () => {
 
     const file = pickPhoto();
 
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(file, 2000, 0.85);
-    expect(mocks.importRecipe).toHaveBeenCalledWith({ photos: [expect.any(Blob)] });
+    expect(mocks.start).toHaveBeenCalledWith({ photos: [expect.any(Blob)] });
   });
 
   it('imports several photos from the gallery together', async () => {
@@ -102,9 +108,9 @@ describe('ImportRecipe', () => {
 
     fireEvent.change(gallery, { target: { files } });
 
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(2);
-    expect(mocks.importRecipe).toHaveBeenCalledWith({ photos: [expect.any(Blob), expect.any(Blob)] });
+    expect(mocks.start).toHaveBeenCalledWith({ photos: [expect.any(Blob), expect.any(Blob)] });
   });
 
   it('resizes the photos one at a time', async () => {
@@ -117,7 +123,7 @@ describe('ImportRecipe', () => {
 
     await waitFor(() => expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(1));
     await act(async () => { finishFirst(new Blob(['small'], { type: 'image/jpeg' })); });
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
     expect(mocks.resizeRecipePhoto).toHaveBeenCalledTimes(2);
   });
 
@@ -129,7 +135,7 @@ describe('ImportRecipe', () => {
     fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files } });
 
     expect(await screen.findByText('Możesz wybrać maksymalnie 5 zdjęć naraz.')).toBeTruthy();
-    expect(mocks.importRecipe).not.toHaveBeenCalled();
+    expect(mocks.start).not.toHaveBeenCalled();
   });
 
   it('imports from the camera too', async () => {
@@ -137,7 +143,7 @@ describe('ImportRecipe', () => {
 
     pickPhoto('recipe-import-camera');
 
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
   });
 
   it('ignores an empty file choice', async () => {
@@ -146,7 +152,7 @@ describe('ImportRecipe', () => {
 
     fireEvent.change(screen.getByTestId('recipe-import-gallery'), { target: { files: [] } });
 
-    expect(mocks.importRecipe).not.toHaveBeenCalled();
+    expect(mocks.start).not.toHaveBeenCalled();
   });
 
   it('imports pasted text', async () => {
@@ -157,24 +163,54 @@ describe('ImportRecipe', () => {
     fireEvent.change(screen.getByLabelText(t('recipeImport.textLabel')), { target: { value: '  Omlet z 3 jajek  ' } });
     fireEvent.click(importButton);
 
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
-    expect(mocks.importRecipe).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
   });
 
-  it('shows a reading screen while waiting', async () => {
-    let finish: (value: unknown) => void = () => {};
-    mocks.importRecipe.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  it('shows each stage while the import runs in the background', async () => {
+    mocks.get
+      .mockResolvedValueOnce({ ...QUEUED, status: 'READING' })
+      .mockResolvedValueOnce({ ...QUEUED, status: 'MATCHING' })
+      .mockResolvedValue(READY);
     renderImport();
 
     pickPhoto();
 
-    expect(await screen.findByText(t('recipeImport.reading'))).toBeTruthy();
-    await act(async () => finish({ recipes: [OMELETTE], quota: QUOTA }));
-    expect(await screen.findByText('form with Omlet')).toBeTruthy();
+    expect(await screen.findByText(t('recipeImport.stage.READING'))).toBeTruthy();
+    expect(screen.getByText(t('recipeImport.backgroundHint'))).toBeTruthy();
+    expect((screen.getByRole('button', { name: new RegExp(t('recipeImport.camera')) }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(await screen.findByText(t('recipeImport.stage.MATCHING'))).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+  });
+
+  it('tells the user the recipe is being sent before the import starts', async () => {
+    let started: (job: RecipeImportJob) => void = () => {};
+    mocks.start.mockReturnValue(new Promise(resolve => { started = resolve; }));
+    mocks.get.mockResolvedValue({ ...QUEUED });
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText(t('recipeImport.sending'))).toBeTruthy();
+    await act(async () => started(QUEUED));
+    expect(await screen.findByText(t('recipeImport.stage.QUEUED'))).toBeTruthy();
+  });
+
+  it('continues showing an import opened from the recipe list', async () => {
+    mocks.get.mockResolvedValueOnce({ ...QUEUED, status: 'MATCHING' }).mockResolvedValue(READY);
+    renderImport({ importId: 'job-1' });
+
+    expect(await screen.findByText(t('recipeImport.stage.MATCHING'))).toBeTruthy();
+    expect(mocks.get).toHaveBeenCalledWith('job-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).not.toHaveBeenCalled();
   });
 
   it('lets the user choose when several recipes were found', async () => {
-    mocks.importRecipe.mockResolvedValue({ recipes: [OMELETTE, PANCAKES], quota: QUOTA });
+    mocks.get.mockResolvedValue({ ...READY, recipes: [{ index: 0, recipe: OMELETTE }, { index: 1, recipe: PANCAKES }] });
     renderImport();
 
     pickPhoto();
@@ -182,11 +218,34 @@ describe('ImportRecipe', () => {
     expect(await screen.findByText('Znaleźliśmy 2 przepisy. Wybierz jeden.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Naleśniki/ }));
 
-    expect(await screen.findByText('form with Naleśniki')).toBeTruthy();
+    expect(await screen.findByText('form with Naleśniki from job-1 #1')).toBeTruthy();
   });
 
-  it('shows the server message and refreshes the quota when import fails', async () => {
-    mocks.importRecipe.mockRejectedValue(new ApiError('Nie znaleźliśmy tu przepisu.', 422));
+  it('shows why a background import failed and clears it from the list', async () => {
+    mocks.get.mockResolvedValue({ ...QUEUED, status: 'FAILED', error: 'Nie znaleźliśmy tu przepisu.' });
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+    mocks.quota.mockResolvedValue({ ...QUOTA, remaining: 1 });
+
+    pickPhoto();
+
+    expect(await screen.findByText('Nie znaleźliśmy tu przepisu.')).toBeTruthy();
+    expect(mocks.dismiss).toHaveBeenCalledWith('job-1');
+    expect(await screen.findByText('Został 1 import na dziś')).toBeTruthy();
+  });
+
+  it('shows a generic reason when a failed import has none', async () => {
+    mocks.get.mockResolvedValue({ ...QUEUED, status: 'FAILED', error: null });
+    mocks.dismiss.mockRejectedValue(new Error('offline'));
+    renderImport();
+
+    pickPhoto();
+
+    expect(await screen.findByText(t('recipeImport.failed'))).toBeTruthy();
+  });
+
+  it('shows the server message and refreshes the quota when the import cannot start', async () => {
+    mocks.start.mockRejectedValue(new ApiError('Nie znaleźliśmy tu przepisu.', 422));
     renderImport();
     await screen.findByText('Zostały 3 importy na dziś');
     mocks.quota.mockResolvedValue({ ...QUOTA, remaining: 1 });
@@ -198,7 +257,7 @@ describe('ImportRecipe', () => {
   });
 
   it('shows a generic message for unexpected errors', async () => {
-    mocks.importRecipe.mockRejectedValue(new Error('network'));
+    mocks.start.mockRejectedValue(new Error('network'));
     mocks.quota.mockResolvedValueOnce(QUOTA).mockRejectedValueOnce(new Error('offline'));
     renderImport();
 
@@ -214,7 +273,7 @@ describe('ImportRecipe', () => {
     pickPhoto();
 
     expect(await screen.findByText(t('recipeImport.photoUnreadable'))).toBeTruthy();
-    expect(mocks.importRecipe).not.toHaveBeenCalled();
+    expect(mocks.start).not.toHaveBeenCalled();
   });
 
   it('counts down to new imports after the daily limit', async () => {
@@ -260,31 +319,45 @@ describe('ImportRecipe after the limit renews or the page closes', () => {
   });
 
   it('does not open the form when the user left before the import finished', async () => {
-    let finish: (value: unknown) => void = () => {};
-    mocks.importRecipe.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    let finish: (job: RecipeImportJob) => void = () => {};
+    mocks.get.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderImport();
     pickPhoto();
-    await screen.findByText(t('recipeImport.reading'));
+    await screen.findByText(t('recipeImport.stage.QUEUED'));
 
     fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
     await screen.findByText('recipes screen');
-    await act(async () => finish({ recipes: [OMELETTE], quota: QUOTA }));
+    await act(async () => finish(READY));
 
     expect(screen.getByText('recipes screen')).toBeTruthy();
-    expect(screen.queryByText('form with Omlet')).toBeNull();
+    expect(screen.queryByText(/form with/)).toBeNull();
   });
 
-  it('ignores a failed import after the user left', async () => {
+  it('ignores a failed start after the user left', async () => {
     let fail: (reason: unknown) => void = () => {};
-    mocks.importRecipe.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    mocks.start.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
     renderImport();
     pickPhoto();
-    await screen.findByText(t('recipeImport.reading'));
+    await screen.findByText(t('recipeImport.sending'));
 
     fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
     await screen.findByText('recipes screen');
     await act(async () => fail(new Error('late')));
 
     expect(screen.getByText('recipes screen')).toBeTruthy();
+  });
+
+  it('ignores a started import after the user left', async () => {
+    let started: (job: RecipeImportJob) => void = () => {};
+    mocks.start.mockReturnValue(new Promise(resolve => { started = resolve; }));
+    renderImport();
+    pickPhoto();
+    await screen.findByText(t('recipeImport.sending'));
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    await screen.findByText('recipes screen');
+    await act(async () => started(QUEUED));
+
+    expect(mocks.get).not.toHaveBeenCalled();
   });
 });
