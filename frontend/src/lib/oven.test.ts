@@ -21,6 +21,7 @@ describe('oven settings', () => {
     expect(ovenOfRecipe({ oven_temperature: 180, oven_mode: 'FAN' })).toEqual({ appliance: 'OVEN', temperature: 180, mode: 'FAN' });
     expect(ovenOfRecipe({ oven_temperature: null, oven_mode: 'GRILL', appliance: 'OVEN' })).toEqual({ appliance: 'OVEN', temperature: null, mode: 'GRILL' });
     expect(ovenOfRecipe({ appliance: 'AIR_FRYER', oven_mode: 'FAN' })).toEqual({ appliance: 'AIR_FRYER', temperature: null, mode: null });
+    expect(ovenOfRecipe({ appliance: 'OVEN' })).toEqual({ appliance: 'OVEN', temperature: null, mode: null });
     expect(ovenOfRecipe({ oven_temperature: 0, oven_mode: null })).toBeNull();
     expect(ovenOfRecipe(null)).toBeNull();
   });

@@ -29,10 +29,11 @@ export function ovenTemperature(value: unknown): number | null {
 export function ovenOfRecipe(
   recipe: { oven_temperature?: unknown; oven_mode?: unknown; appliance?: unknown } | null | undefined,
 ): OvenSettings | null {
-  const device = appliance(recipe?.appliance) ?? 'OVEN';
+  const saved = appliance(recipe?.appliance);
+  const device = saved ?? 'OVEN';
   const temperature = ovenTemperature(recipe?.oven_temperature);
   const mode = device === 'OVEN' ? ovenMode(recipe?.oven_mode) : null;
-  if (temperature === null && mode === null && device === 'OVEN') return null;
+  if (temperature === null && mode === null && saved === null) return null;
   return { appliance: device, temperature, mode };
 }
 

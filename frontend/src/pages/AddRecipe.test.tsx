@@ -370,6 +370,21 @@ describe('AddRecipe saving', () => {
     expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'AIR_FRYER', oven_temperature: 200, oven_mode: null }));
   });
 
+  it('keeps a chosen oven switched on when it has no temperature or mode', async () => {
+    mocks.getRecipe.mockResolvedValue({
+      id: 'r1', name: 'Zapiekanka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
+      appliance: 'OVEN', ingredients: [],
+    });
+    renderAddRecipe('/edit-recipe/r1');
+
+    expect((await screen.findByRole('switch', { name: t('recipeForm.oven') })).getAttribute('aria-checked')).toBe('true');
+    fireEvent.change(screen.getByLabelText(t('recipeForm.name')), { target: { value: 'Zapiekanka z serem' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+
+    await screen.findByText('recipes screen');
+    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: null, oven_mode: null }));
+  });
+
   it('switches the oven on by itself for a saved air fryer recipe', async () => {
     mocks.getRecipe.mockResolvedValue({
       id: 'r1', name: 'Frytki', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],

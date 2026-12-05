@@ -100,7 +100,7 @@ function draftSnapshot(draft: RecipeDraft): string {
 }
 
 function usesOven(draft: RecipeDraft): boolean {
-  return draft.ovenTemperature !== '' || draft.ovenMode !== null || draft.appliance === 'AIR_FRYER';
+  return draft.ovenTemperature !== '' || draft.ovenMode !== null || draft.appliance !== null;
 }
 
 const EMPTY_DRAFT: RecipeDraft = { name: '', prepTime: '', ovenTemperature: '', ovenMode: null, appliance: null, portions: '', images: [], ingredients: [], instructions: [] };

@@ -177,6 +177,14 @@ describe('RecipeDetails loading', () => {
     expect(fryer.textContent).not.toContain(t('oven.mode.FAN'));
   });
 
+  it('tells to preheat the oven when only the oven was chosen', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, appliance: 'OVEN' });
+    renderDetails();
+
+    const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
+    expect(oven.textContent).toBe(`oven_gen${t('oven.preheat.OVEN')}`);
+  });
+
   it('hides the oven when the recipe does not use it', async () => {
     renderDetails();
 
