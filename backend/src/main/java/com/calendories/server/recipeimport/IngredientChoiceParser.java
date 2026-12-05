@@ -2,12 +2,16 @@ package com.calendories.server.recipeimport;
 
 import tools.jackson.databind.JsonNode;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 final class IngredientChoiceParser {
+
+    static final int MAX_LABEL_LENGTH = 40;
 
     private IngredientChoiceParser() {
     }
@@ -17,7 +21,8 @@ final class IngredientChoiceParser {
         for (JsonNode node : ExtractedRecipeParser.readObject(content).path("ingredients")) {
             if (node.path("id").isNumber()) {
                 choices.put(node.path("id").asInt(), new IngredientChoice(integer(node.path("product")),
-                        number(node.path("amount")), unit(node), estimate(node.path("estimate"))));
+                        number(node.path("amount")), unit(node), estimate(node.path("estimate")),
+                        label(node), alternatives(node.path("alternatives"))));
             }
         }
         return choices;
@@ -38,6 +43,22 @@ final class IngredientChoiceParser {
                 node.path("per").asString("").trim().toLowerCase(Locale.ROOT), number(node.path("kcal")),
                 number(node.path("protein")), number(node.path("fat")), number(node.path("carbs")), measures,
                 number(node.path("amount")), unit(node));
+    }
+
+    private static List<IngredientChoice.Alternative> alternatives(JsonNode nodes) {
+        List<IngredientChoice.Alternative> alternatives = new ArrayList<>();
+        for (JsonNode node : nodes) {
+            Integer product = integer(node.path("product"));
+            if (product != null) {
+                alternatives.add(new IngredientChoice.Alternative(product, label(node)));
+            }
+        }
+        return alternatives;
+    }
+
+    private static String label(JsonNode node) {
+        String label = node.path("label").asString("").trim();
+        return label.length() > MAX_LABEL_LENGTH ? label.substring(0, MAX_LABEL_LENGTH).trim() : label;
     }
 
     private static String unit(JsonNode node) {

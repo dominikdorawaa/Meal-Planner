@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -46,19 +47,25 @@ public class IngredientMatcher {
     static final String PER_MILLILITERS = "100ml";
     static final Duration MIN_AI_TIME = Duration.ofSeconds(3);
     static final Duration MIN_OFF_TIME = Duration.ofSeconds(8);
+    static final int MAX_VARIANTS = 3;
 
     static final String CHOOSE_PROMPT = """
             You match recipe ingredients to products from a food database and answer with JSON only.
             The user sends {"ingredients": [{"id", "name", "amount", "unit", "grams", "candidates": [{"id", "name",
             "brand", "per", "measures"}]}]}. "per" tells whether nutrition is given per 100g, 100ml or piece and
             "measures" maps each measure code of the candidate to its grams or millilitres.
-            Answer in this shape: {"ingredients": [{"id": 0, "product": 1, "amount": 0, "unit": ""}]}
-            with one entry for every ingredient. Rules:
+            Answer in this shape: {"ingredients": [{"id": 0, "product": 1, "label": "", "amount": 0, "unit": "",
+            "alternatives": [{"product": 2, "label": ""}]}]} with one entry for every ingredient. Rules:
             - "product" is the id of the candidate that is the same food as the ingredient, or null when no
               candidate is. Prefer plain, unbranded products. Never pick a dish, a snack or a different form of the
               food, for example flour is not bread and garlic is not garlic sauce.
             - "amount" and "unit" give the recipe amount in one of the measure codes of the chosen candidate,
               converted with its grams when the recipe uses a measure the candidate does not have.
+            - "alternatives" lists up to 3 other candidates that are the same food in another variant, such as
+              another fat content, flour type or flavour, but only when the recipe does not say which variant it
+              needs or no candidate is exactly the ingredient. Otherwise it is an empty list.
+            - "label" is a very short name that tells the variant apart from the others, for example "3,2%%",
+              "typ 650" or "orkiszowa", written in %s. Give it for the chosen product and every alternative.
             - When "product" is null, add "estimate": {"name": "", "per": "100g", "kcal": 0, "protein": 0, "fat": 0,
               "carbs": 0, "measures": {"piece": 0}, "amount": 0, "unit": ""}. "name" is a short generic product
               name in %s, "per" is 100ml for liquids and 100g otherwise, nutrition values are typical for 100 g or
@@ -88,7 +95,8 @@ public class IngredientMatcher {
                                           ProviderRequests aiRequests) {
         List<List<Product>> candidates = ingredients.stream().map(ingredient -> candidates(ingredient, email)).toList();
         Map<Integer, IngredientChoice> choices = ask(
-                CHOOSE_PROMPT.formatted(language.getDisplayLanguage(Locale.ENGLISH)),
+                CHOOSE_PROMPT.formatted(language.getDisplayLanguage(Locale.ENGLISH),
+                        language.getDisplayLanguage(Locale.ENGLISH)),
                 chooseRequest(ingredients, candidates), aiRequests);
         List<ImportedIngredient> matched = new ArrayList<>();
         List<Integer> unmatched = new ArrayList<>();
@@ -102,8 +110,12 @@ public class IngredientMatcher {
                     unmatched.add(index);
                 }
             } else {
-                matched.add(choice == null ? withProduct(ingredient, product, null, null, false)
-                        : withProduct(ingredient, product, choice.amount(), choice.unit(), false));
+                if (choice == null) {
+                    matched.add(withProduct(ingredient, product, null, null, false));
+                } else {
+                    ImportedIngredient chosen = withProduct(ingredient, product, choice.amount(), choice.unit(), false);
+                    matched.add(chosen.withVariants(variants(ingredient, chosen, choice, candidates.get(index))));
+                }
             }
         }
         Map<Integer, Product> fromOff = searchOff(ingredients, unmatched, aiRequests);
@@ -119,6 +131,30 @@ public class IngredientMatcher {
             }
         }
         return matched;
+    }
+
+    private static List<ImportedVariant> variants(ExtractedIngredient ingredient, ImportedIngredient chosen,
+                                                  IngredientChoice choice, List<Product> candidates) {
+        List<ImportedVariant> variants = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>(List.of(choice.product()));
+        for (IngredientChoice.Alternative alternative : choice.alternatives()) {
+            Product product = candidate(candidates, alternative.product());
+            if (variants.size() < MAX_VARIANTS && product != null && seen.add(alternative.product())) {
+                ImportedIngredient converted = withProduct(ingredient, product, chosen.amount(), chosen.unit(), false);
+                variants.add(new ImportedVariant(label(alternative.label(), product), converted.amount(),
+                        converted.unit(), product));
+            }
+        }
+        if (variants.isEmpty()) {
+            return List.of();
+        }
+        variants.addFirst(new ImportedVariant(label(choice.label(), chosen.product()), chosen.amount(), chosen.unit(),
+                chosen.product()));
+        return variants;
+    }
+
+    private static String label(String label, Product product) {
+        return label == null || label.isBlank() ? product.getName() : label;
     }
 
     private List<Product> candidates(ExtractedIngredient ingredient, String email) {
@@ -277,7 +313,7 @@ public class IngredientMatcher {
 
     private static ImportedIngredient withoutProduct(ExtractedIngredient ingredient) {
         return new ImportedIngredient(ingredient.name(), ingredient.amount(), ingredient.unit(), null, false,
-                ingredient.search());
+                ingredient.search(), List.of());
     }
 
     private static ImportedIngredient withProduct(ExtractedIngredient ingredient, Product product, Double amount,
@@ -296,7 +332,7 @@ public class IngredientMatcher {
 
     private static ImportedIngredient imported(ExtractedIngredient ingredient, double amount, String unit,
                                                Product product, boolean estimated) {
-        return new ImportedIngredient(ingredient.name(), amount, unit, product, estimated, ingredient.search());
+        return new ImportedIngredient(ingredient.name(), amount, unit, product, estimated, ingredient.search(), List.of());
     }
 
     private static double baseAmount(ExtractedIngredient ingredient) {
