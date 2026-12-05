@@ -13,6 +13,7 @@ import {
   recipeMacrosPerPortion,
   otherVariants,
   supportedIngredientUnit,
+  swappedQuantity,
   type IngredientDraft,
   type IngredientQuantity,
   type IngredientVariant,
@@ -200,7 +201,7 @@ export default function AddRecipe() {
 
   const swapVariant = (index: number, variant: IngredientVariant) => {
     setIngredients(previous => previous.map((ingredient, i) => (i === index
-      ? { ...ingredient, product: variant.product, amount: variant.amount, unit: variant.unit, estimated: false }
+      ? { ...ingredient, ...swappedQuantity(ingredient, variant), product: variant.product, estimated: false }
       : ingredient)));
   };
 

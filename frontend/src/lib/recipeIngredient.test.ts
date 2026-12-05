@@ -3,6 +3,7 @@ import {
   chosenProductName,
   otherVariants,
   sameProduct,
+  swappedQuantity,
   defaultIngredientAmount,
   ingredientFactor,
   ingredientGrams,
@@ -207,6 +208,22 @@ describe('ingredient variants', () => {
     expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: full, variants })).toEqual([variants[0]]);
     expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: null, variants })).toEqual([]);
     expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: semi })).toEqual([]);
+  });
+
+  it('keeps the current amount when swapping and converts it only when the unit is missing', () => {
+    const milk = withMeasures({ ...semi, unit: '100ml' }, measure('cup', 250));
+    const carton = { id: 'm4', name: 'Mleko w kartonie', kcal: 500, protein: 34, fat: 20, carbs: 48, unit: 'pc' };
+    const spelt = withMeasures({ ...full, unit: '100g' }, measure('cup', 125));
+    const edited = { name: 'Mleko', amount: 250, unit: 'ml', product: milk };
+
+    expect(swappedQuantity(edited, { label: '3,2%', amount: 500, unit: 'ml', product: { ...full, unit: '100ml' } }))
+      .toEqual({ amount: 250, unit: 'ml' });
+    expect(swappedQuantity({ ...edited, amount: 2, unit: 'cup' }, { label: 'x', amount: 4, unit: 'cup', product: spelt }))
+      .toEqual({ amount: 2, unit: 'cup' });
+    expect(swappedQuantity({ ...edited, amount: 1, unit: 'cup' }, { label: 'x', amount: 500, unit: 'g', product: { ...full, unit: '100g' } }))
+      .toEqual({ amount: 250, unit: 'g' });
+    expect(swappedQuantity(edited, { label: 'karton', amount: 1, unit: 'piece', product: carton }))
+      .toEqual({ amount: 1, unit: 'piece' });
   });
 
   it('names the chosen product only when it differs from the ingredient name', () => {

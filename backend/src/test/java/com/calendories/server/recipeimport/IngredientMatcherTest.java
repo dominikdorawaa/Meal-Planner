@@ -313,6 +313,23 @@ class IngredientMatcherTest {
     }
 
     @Test
+    void convertsEveryVariantFromTheRecipeAmountAndNotFromTheChosenMeasure() {
+        Product flour = basic("Mąka pszenna", "100g");
+        flour.addMeasure(kind("cup", 1000), 250);
+        Product spelt = product("Mąka orkiszowa", "100g");
+        spelt.addMeasure(kind("cup", 1000), 125);
+        found("mąka", flour, spelt);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"cup\","
+                + " \"alternatives\": [{\"product\": 2, \"label\": \"orkiszowa\"}]}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 500, "g", 500.0));
+
+        assertThat(ingredient.variants()).containsExactly(
+                new ImportedVariant("Mąka pszenna", 2, "cup", flour),
+                new ImportedVariant("orkiszowa", 500, "g", spelt));
+    }
+
+    @Test
     void skipsVariantsThatAreMissingRepeatedOrTheChosenOne() {
         Product a = basic("Ser 1", "100g");
         Product b = product("Ser 2", "100g");

@@ -141,7 +141,7 @@ public class IngredientMatcher {
         for (IngredientChoice.Alternative alternative : choice.alternatives()) {
             Product product = candidate(candidates, alternative.product());
             if (variants.size() < MAX_VARIANTS && product != null && seen.add(alternative.product())) {
-                ImportedIngredient converted = withProduct(ingredient, product, chosen.amount(), chosen.unit(), false);
+                ImportedIngredient converted = withProduct(ingredient, product, null, null, false);
                 variants.add(new ImportedVariant(label(alternative.label(), product), converted.amount(),
                         converted.unit(), product));
             }
