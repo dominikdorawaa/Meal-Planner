@@ -24,7 +24,7 @@ interface BarcodeScannerProps {
 
 type CameraState = 'starting' | 'scanning' | 'denied' | 'unavailable' | 'engineFailed';
 
-export const SCAN_INTERVAL_MS = 120;
+export const SCAN_INTERVAL_MS = 30;
 
 const CAMERA_MESSAGES: Partial<Record<CameraState, MessageKey>> = {
   starting: 'scanner.starting',
