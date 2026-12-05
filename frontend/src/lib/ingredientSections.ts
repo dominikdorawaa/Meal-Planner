@@ -120,3 +120,17 @@ export function ingredientSectionName(
   if (index < 0) return null;
   return sections[index].name.trim() || fallback(index + 1);
 }
+
+export function duplicateSectionIds(
+  ingredients: SectionedIngredient[],
+  sections: IngredientSection[],
+  fallback: (number: number) => string,
+): Set<string> {
+  const byName = new Map<string, string[]>();
+  sections.forEach((section, index) => {
+    if (!ingredients.some(ingredient => ingredient.sectionId === section.id)) return;
+    const name = (section.name.trim() || fallback(index + 1)).toLocaleLowerCase('pl');
+    byName.set(name, [...(byName.get(name) ?? []), section.id]);
+  });
+  return new Set([...byName.values()].filter(ids => ids.length > 1).flat());
+}

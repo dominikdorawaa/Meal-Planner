@@ -366,6 +366,7 @@
   "recipeForm.removeSection": "Remove section: {name}",
   "recipeForm.removeSectionTitle": "Remove section?",
   "recipeForm.removeSectionText": "Its ingredients ({count}) will be removed from the recipe too.",
+  "recipeForm.sectionDuplicate": "Another section already uses this name.",
   "recipeForm.removeSectionConfirm": "Remove section",
   "recipeForm.moveIngredient": "Drag ingredient: {name}",
   "recipeForm.removeStepConfirm": "Remove step",

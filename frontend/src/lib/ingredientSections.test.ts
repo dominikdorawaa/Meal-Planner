@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SECTION_DROP_PREFIX,
   arrangeBySection,
+  duplicateSectionIds,
   groupBySection,
   ingredientSectionName,
   moveIngredient,
@@ -172,5 +173,28 @@ describe('withIngredientKey', () => {
   it('keeps an existing key and gives a new one otherwise', () => {
     expect(withIngredientKey<Item>({ name: 'Oil', key: 'oil' }).key).toBe('oil');
     expect(withIngredientKey<Item>({ name: 'Oil' }).key).toMatch(/^ingredient-/);
+  });
+});
+
+describe('duplicateSectionIds', () => {
+  const fallback = (number: number) => `Part ${number}`;
+
+  it('finds sections with ingredients that would be saved under the same name', () => {
+    const sauce = newSection('Sos');
+    const otherSauce = newSection(' sos ');
+    const unnamed = newSection('');
+    const named = newSection('Part 3');
+    const empty = newSection('Sos');
+    const ingredients = [sauce, otherSauce, unnamed, named].map(section => ({ sectionId: section.id }));
+
+    const duplicates = duplicateSectionIds(ingredients, [sauce, otherSauce, unnamed, named, empty], fallback);
+
+    expect([...duplicates].sort()).toEqual([sauce.id, otherSauce.id, unnamed.id, named.id].sort());
+  });
+
+  it('finds nothing when every section with ingredients has its own name', () => {
+    const sections = [newSection('Marynata'), newSection('Sos')];
+
+    expect(duplicateSectionIds(sections.map(section => ({ sectionId: section.id })), sections, fallback).size).toBe(0);
   });
 });

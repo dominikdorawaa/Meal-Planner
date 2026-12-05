@@ -37,6 +37,7 @@ import { RecipeStepsEditor } from '../components/RecipeStepsEditor';
 import { RecipeIngredientsEditor } from '../components/RecipeIngredientsEditor';
 import {
   arrangeBySection,
+  duplicateSectionIds,
   ingredientSectionName,
   moveIngredient,
   newSection,
@@ -384,7 +385,10 @@ export default function AddRecipe() {
   };
 
   const portionsInvalid = portions.trim() !== '' && !isPositiveWithinLimit(portions, AMOUNT_LIMITS.portion);
-  const saveDisabled = !name.trim() || !hasUnsavedChanges || isSaving || isUploadingPhoto || missingProducts || portionsInvalid;
+  const sectionFallback = (number: number) => t('recipeForm.sectionFallback', { number });
+  const duplicateSections = duplicateSectionIds(ingredients, sections, sectionFallback);
+  const saveDisabled = !name.trim() || !hasUnsavedChanges || isSaving || isUploadingPhoto || missingProducts || portionsInvalid
+    || duplicateSections.size > 0;
   const perPortion = recipeMacrosPerPortion(ingredients, parseFloat(portions.replace(',', '.')) || 1);
   const addFieldClass = 'w-full h-[52px] rounded-2xl border border-dashed border-outline-variant/20 bg-surface-container-low text-on-surface-variant flex items-center justify-center gap-1.5 text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-50';
 
@@ -560,6 +564,7 @@ export default function AddRecipe() {
           <RecipeIngredientsEditor
             ingredients={ingredients}
             sections={sections}
+            duplicateSectionIds={duplicateSections}
             addButtonClass={addFieldClass}
             footer={(
               <div className="flex items-center justify-between gap-3 h-[52px]">

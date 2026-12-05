@@ -367,6 +367,7 @@
   "recipeForm.removeSection": "Usuń sekcję: {name}",
   "recipeForm.removeSectionTitle": "Usunąć sekcję?",
   "recipeForm.removeSectionText": "Jej składniki ({count}) też znikną z przepisu.",
+  "recipeForm.sectionDuplicate": "Ta nazwa jest już użyta w innej sekcji.",
   "recipeForm.removeSectionConfirm": "Usuń sekcję",
   "recipeForm.moveIngredient": "Przeciągnij składnik: {name}",
   "recipeForm.removeStepConfirm": "Usuń krok",

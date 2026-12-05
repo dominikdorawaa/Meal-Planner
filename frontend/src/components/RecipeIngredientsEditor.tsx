@@ -40,6 +40,7 @@ const CARD_CLASS = 'bg-surface-container-low rounded-[22px] px-4';
 interface RecipeIngredientsEditorProps {
   ingredients: IngredientDraft[];
   sections: IngredientSection[];
+  duplicateSectionIds: Set<string>;
   footer: ReactNode;
   onMove: (activeKey: string, overId: string | null) => void;
   onEdit: (index: number) => void;
@@ -116,9 +117,11 @@ interface SectionBlockProps extends RecipeIngredientsEditorProps {
 }
 
 function SectionBlock(props: SectionBlockProps) {
-  const { group, number, onAdd, onRenameSection, onRemoveSection } = props;
+  const { group, number, duplicateSectionIds, onAdd, onRenameSection, onRemoveSection } = props;
   const section = group.section as IngredientSection;
   const label = section.name.trim() || t('recipeForm.sectionFallback', { number });
+  const duplicate = duplicateSectionIds.has(section.id);
+  const errorId = `section-error-${section.id}`;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -132,7 +135,9 @@ function SectionBlock(props: SectionBlockProps) {
           onChange={e => onRenameSection(section.id, e.target.value)}
           placeholder={t('recipeForm.sectionPlaceholder')}
           aria-label={t('recipeForm.sectionName', { number })}
-          className="flex-1 min-w-0 h-10 bg-transparent rounded-xl px-2 -ml-2 outline-hidden border-[1.5px] border-transparent focus:border-primary caret-primary text-on-surface font-headline font-bold text-[15px] placeholder:font-medium placeholder:text-on-surface-variant/60"
+          aria-invalid={duplicate || undefined}
+          aria-describedby={duplicate ? errorId : undefined}
+          className={`flex-1 min-w-0 h-10 bg-transparent rounded-xl px-2 -ml-2 outline-hidden border-[1.5px] ${duplicate ? 'border-error' : 'border-transparent'} focus:border-primary caret-primary text-on-surface font-headline font-bold text-[15px] placeholder:font-medium placeholder:text-on-surface-variant/60`}
         />
         <button
           type="button"
@@ -143,6 +148,9 @@ function SectionBlock(props: SectionBlockProps) {
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
         </button>
       </div>
+      {duplicate && (
+        <p id={errorId} role="alert" className="px-1 -mt-1 text-xs font-semibold text-error">{t('recipeForm.sectionDuplicate')}</p>
+      )}
       <div className={CARD_CLASS}>
         {group.items.length > 0 ? <IngredientRows {...props} /> : <EmptySectionDrop sectionId={section.id} />}
         <button

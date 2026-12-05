@@ -1267,6 +1267,31 @@ describe('AddRecipe ingredient sections', () => {
     ]);
   });
 
+  it('blocks saving while two sections with ingredients have the same name', async () => {
+    renderAddRecipe();
+    fireEvent.change(screen.getByPlaceholderText('np. Owsianka z malinami'), { target: { value: 'Kurczak' } });
+    await pickSkyr();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeIngredients.add') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.splitIngredients') }));
+    fireEvent.change(sectionField(1), { target: { value: 'Sos' } });
+    fireEvent.change(sectionField(2), { target: { value: 'sos ' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await addOatsTo('sos');
+
+    expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual([
+      t('recipeForm.sectionDuplicate'),
+      t('recipeForm.sectionDuplicate'),
+    ]);
+    expect(sectionField(2).getAttribute('aria-invalid')).toBe('true');
+    expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(sectionField(2), { target: { value: 'Marynata' } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('names an unnamed section by its number when saving', async () => {
     renderAddRecipe();
     fireEvent.change(screen.getByPlaceholderText('np. Owsianka z malinami'), { target: { value: 'Kurczak' } });
