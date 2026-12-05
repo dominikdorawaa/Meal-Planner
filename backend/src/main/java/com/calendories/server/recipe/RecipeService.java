@@ -72,6 +72,7 @@ public class RecipeService {
             recipe.setIngredients(new ArrayList<>());
         }
         recipe.getIngredients().forEach(ingredient -> linkIngredient(recipe, ingredient));
+        IngredientSections.arrange(recipe.getIngredients());
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
     }
 
@@ -103,6 +104,7 @@ public class RecipeService {
                 recipe.getIngredients().add(ingredient);
             });
         }
+        IngredientSections.arrange(recipe.getIngredients());
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
     }
 

@@ -5,13 +5,9 @@ import { api, ApiError, type Product } from '../lib/apiClient';
 import { useBarcodeLookup } from '../lib/useBarcodeLookup';
 import { missingProductMessage } from '../lib/barcodeLookup';
 import {
-  chosenProductName,
   defaultIngredientAmount,
-  ingredientAmountLabel,
-  ingredientMacros,
   ingredientsWithoutProduct,
   recipeMacrosPerPortion,
-  otherVariants,
   supportedIngredientUnit,
   swappedQuantity,
   type IngredientDraft,
@@ -40,6 +36,19 @@ import {
 } from '../lib/recipeImage';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { RecipeStepsEditor } from '../components/RecipeStepsEditor';
+import { RecipeIngredientsEditor } from '../components/RecipeIngredientsEditor';
+import {
+  arrangeBySection,
+  duplicateSectionIds,
+  ingredientSectionName,
+  moveIngredient,
+  newSection,
+  removeSection,
+  sectionsFromIngredients,
+  splitIntoSections,
+  withIngredientKey,
+  type IngredientSection,
+} from '../lib/ingredientSections';
 import { newStepDraft, stepTitle, stepsOfRecipe, stepsPayload, type RecipeStepDraft } from '../lib/recipeSteps';
 import { resizeRecipePhoto } from '../lib/recipePhoto';
 import { formatCompactNumber } from '../lib/compactNumber';
@@ -69,10 +78,13 @@ interface RecipeDraft {
   portions: string;
   images: RecipeImage[];
   ingredients: IngredientDraft[];
+  sections?: IngredientSection[];
   instructions: RecipeStepDraft[];
 }
 
 function draftSnapshot(draft: RecipeDraft): string {
+  const sections = draft.sections ?? [];
+  const sectionName = (ingredient: IngredientDraft) => sections.find(section => section.id === ingredient.sectionId)?.name ?? null;
   return JSON.stringify([
     draft.name,
     draft.prepTime,
@@ -81,7 +93,8 @@ function draftSnapshot(draft: RecipeDraft): string {
     usesOven(draft) ? draft.appliance ?? 'OVEN' : null,
     draft.portions,
     draft.images.map(({ url, focus_x, focus_y }) => [url, focus_x, focus_y]),
-    draft.ingredients.map(({ name, amount, unit, product }) => [name, amount, unit, product?.id ?? null]),
+    draft.ingredients.map(ingredient => [ingredient.name, ingredient.amount, ingredient.unit, ingredient.product?.id ?? null, sectionName(ingredient)]),
+    sections.map(section => section.name),
     draft.instructions.map(step => [step.name, step.text]),
   ]);
 }
@@ -118,7 +131,11 @@ export default function AddRecipe() {
 
   const [baseMacros, setBaseMacros] = useState({ kcal: 0, p: 0, f: 0, c: 0 });
 
-  const [ingredients, setIngredients] = useState<IngredientDraft[]>(initial.ingredients);
+  const [initialList] = useState(() => sectionsFromIngredients(initial.ingredients));
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>(initialList.ingredients);
+  const [sections, setSections] = useState<IngredientSection[]>(initialList.sections);
+  const [addSectionId, setAddSectionId] = useState<string | null>(null);
+  const [sectionToDelete, setSectionToDelete] = useState<string | null>(null);
   const [instructions, setInstructions] = useState<RecipeStepDraft[]>(initial.instructions);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(() => (isEditMode ? null : draftSnapshot(EMPTY_DRAFT)));
 
@@ -143,7 +160,7 @@ export default function AddRecipe() {
   const isUploadingPhoto = uploadingCount > 0;
   const missingProducts = ingredientsWithoutProduct(ingredients).length > 0;
   const hasUnsavedChanges = savedSnapshot !== null
-    && draftSnapshot({ name, prepTime, ovenTemperature: ovenTemperatureValue, ovenMode: ovenModeValue, appliance: applianceValue, portions, images, ingredients, instructions }) !== savedSnapshot;
+    && draftSnapshot({ name, prepTime, ovenTemperature: ovenTemperatureValue, ovenMode: ovenModeValue, appliance: applianceValue, portions, images, ingredients, sections, instructions }) !== savedSnapshot;
 
   const closeIngredientSearch = () => {
     setShowIngredientSearch(false);
@@ -165,6 +182,14 @@ export default function AddRecipe() {
           return;
         }
 
+        const list = sectionsFromIngredients<IngredientDraft>((recipe.ingredients ?? []).map((ingredient: IngredientDraft) => ({
+          id: ingredient.id,
+          name: ingredient.name,
+          amount: Number(ingredient.amount),
+          unit: ingredient.unit,
+          product: ingredient.product ?? null,
+          section: ingredient.section ?? null,
+        })));
         const loaded: RecipeDraft = {
           name: recipe.name,
           prepTime: recipe.prep_time ? recipe.prep_time.toString() : '',
@@ -174,13 +199,8 @@ export default function AddRecipe() {
           portions: recipe.portions ? recipe.portions.toString() : '1',
           images: recipeImages(recipe),
           instructions: stepsOfRecipe(recipe).map(step => newStepDraft(step)),
-          ingredients: (recipe.ingredients ?? []).map((ingredient: IngredientDraft) => ({
-            id: ingredient.id,
-            name: ingredient.name,
-            amount: Number(ingredient.amount),
-            unit: ingredient.unit,
-            product: ingredient.product ?? null,
-          })),
+          ingredients: list.ingredients,
+          sections: list.sections,
         };
         setName(loaded.name);
         setPrepTime(loaded.prepTime);
@@ -191,7 +211,8 @@ export default function AddRecipe() {
         setPortions(loaded.portions);
         setImages(loaded.images);
         setInstructions(loaded.instructions);
-        setIngredients(loaded.ingredients);
+        setIngredients(list.ingredients);
+        setSections(list.sections);
         setBaseMacros({ kcal: recipe.kcal, p: recipe.protein, f: recipe.fat, c: recipe.carbs });
         setSavedSnapshot(draftSnapshot(loaded));
         const firstWithoutProduct = loaded.ingredients.findIndex(ingredient => !ingredient.product);
@@ -246,7 +267,8 @@ export default function AddRecipe() {
     if (!amountTarget) return;
     const { product, index } = amountTarget;
     if (index === null) {
-      setIngredients(previous => [...previous, { product, name: product.name, amount, unit }]);
+      const added = withIngredientKey<IngredientDraft>({ product, name: product.name, amount, unit, sectionId: addSectionId });
+      setIngredients(previous => arrangeBySection([...previous, added], sections));
     } else {
       setIngredients(previous => previous.map((ingredient, i) => (
         i !== index ? ingredient
@@ -333,12 +355,16 @@ export default function AddRecipe() {
         ...ovenPayload(ovenTemperatureValue, ovenModeValue, applianceValue),
         portions: portionCount,
         ...stepsPayload(instructions),
-        ingredients: ready.map(ing => ({
-          name: ing.name,
-          amount: ing.amount,
-          unit: ing.unit,
-          product: { id: ing.product?.id }
-        }))
+        ingredients: ready.map(ing => {
+          const section = ingredientSectionName(ing, sections, number => t('recipeForm.sectionFallback', { number }));
+          return {
+            name: ing.name,
+            amount: ing.amount,
+            unit: ing.unit,
+            ...(section ? { section } : {}),
+            product: { id: ing.product?.id },
+          };
+        })
       };
 
       if (isEditMode && id) {
@@ -359,6 +385,21 @@ export default function AddRecipe() {
     }
   };
 
+  const openAddIngredient = (sectionId: string | null) => {
+    setAddSectionId(sectionId);
+    setShowIngredientSearch(true);
+  };
+
+  const applySections = (list: { sections: IngredientSection[]; ingredients: IngredientDraft[] }) => {
+    setSections(list.sections);
+    setIngredients(list.ingredients);
+  };
+
+  const handleRemoveSection = (sectionId: string) => {
+    if (ingredients.some(ingredient => ingredient.sectionId === sectionId)) setSectionToDelete(sectionId);
+    else applySections(removeSection({ sections, ingredients }, sectionId));
+  };
+
   const handleAddStep = () => {
     setInstructions([...instructions, newStepDraft()]);
   };
@@ -371,7 +412,10 @@ export default function AddRecipe() {
   };
 
   const portionsInvalid = portions.trim() !== '' && !isPositiveWithinLimit(portions, AMOUNT_LIMITS.portion);
-  const saveDisabled = !name.trim() || !hasUnsavedChanges || isSaving || isUploadingPhoto || missingProducts || portionsInvalid;
+  const sectionFallback = (number: number) => t('recipeForm.sectionFallback', { number });
+  const duplicateSections = duplicateSectionIds(ingredients, sections, sectionFallback);
+  const saveDisabled = !name.trim() || !hasUnsavedChanges || isSaving || isUploadingPhoto || missingProducts || portionsInvalid
+    || duplicateSections.size > 0;
   const perPortion = recipeMacrosPerPortion(ingredients, parseFloat(portions.replace(',', '.')) || 1);
   const addFieldClass = 'w-full h-[52px] rounded-2xl border border-dashed border-outline-variant/20 bg-surface-container-low text-on-surface-variant flex items-center justify-center gap-1.5 text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-50';
 
@@ -555,105 +599,13 @@ export default function AddRecipe() {
             <p role="alert" className="text-sm font-semibold text-error bg-error/10 rounded-2xl px-4 py-3">{t('recipeForm.productsMissing')}</p>
           )}
 
-          {ingredients.length > 0 && (
-            <div className="bg-surface-container-low rounded-[22px] px-4">
-              <ul>
-                {ingredients.map((ing, idx) => {
-                  const kcal = ingredientMacros(ing).kcal;
-                  const product = ing.product;
-                  const productName = chosenProductName(ing);
-                  const variants = otherVariants(ing);
-                  return (
-                    <li key={ing.id ?? idx} className="border-t border-outline-variant/10 first:border-t-0">
-                      <div className="flex items-center gap-1 min-h-[56px]">
-                      <button
-                        type="button"
-                        onClick={() => (product ? setAmountTarget({ product, index: idx }) : chooseProductFor(idx))}
-                        aria-label={t(product ? 'recipeIngredients.edit' : 'recipeForm.chooseProduct', { name: ing.name })}
-                        className="flex flex-1 min-w-0 items-center gap-3 py-2 text-left"
-                      >
-                        <span className="flex flex-col flex-1 min-w-0">
-                          <span className="text-[15px] font-medium text-on-surface truncate">{ing.name}</span>
-                          {!product && (
-                            <span className="flex items-center gap-1 text-xs font-semibold text-error mt-0.5">
-                              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
-                              <span className="truncate">{t('recipeForm.chooseProduct', { name: ing.name })}</span>
-                            </span>
-                          )}
-                          {product && (productName || kcal > 0) && (
-                            <span className="flex items-center gap-1.5 min-w-0 text-xs text-on-surface-variant mt-0.5">
-                              {productName && <span className="truncate">{productName}</span>}
-                              {productName && kcal > 0 && <span aria-hidden="true" className="shrink-0 text-on-surface-variant/60">·</span>}
-                              {kcal > 0 && <span className="shrink-0 tabular-nums">{formatCompactNumber(kcal)} kcal</span>}
-                            </span>
-                          )}
-                        </span>
-                        <span className="text-sm font-semibold text-on-surface-variant tabular-nums shrink-0">
-                          {ingredientAmountLabel(ing)}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIngredientToDelete(idx)}
-                        aria-label={t('recipeForm.removeIngredient', { name: ing.name })}
-                        className="w-10 h-10 -mr-2.5 rounded-full flex items-center justify-center text-on-surface-variant/70 hover:bg-surface-container-high hover:text-on-surface transition-colors shrink-0"
-                      >
-                        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
-                      </button>
-                      </div>
-                      {!ing.estimated && variants.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 pb-3 -mt-1">
-                          <span className="flex items-center gap-1 mr-0.5 text-xs font-semibold text-on-surface-variant">
-                            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary">swap_horiz</span>
-                            {t('recipeForm.swapVariant')}
-                          </span>
-                          {variants.map(variant => (
-                            <button
-                              key={variant.product.id ?? variant.label}
-                              type="button"
-                              onClick={() => swapVariant(idx, variant)}
-                              aria-label={t('recipeForm.swapVariantFor', { name: ing.name, variant: variant.label })}
-                              className="h-9 max-w-[11rem] px-4 rounded-full bg-surface-container-high text-on-surface text-xs font-bold truncate active:scale-95 transition-transform"
-                            >
-                              {variant.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {ing.estimated && product && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 -mt-1">
-                          <span className="flex flex-1 min-w-[160px] items-center gap-1 text-xs font-semibold text-on-surface-variant">
-                            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-macro-fat">auto_awesome</span>
-                            {t('recipeForm.estimatedProduct')}
-                          </span>
-                          <span className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => confirmEstimate(idx)}
-                              aria-label={t('recipeForm.estimateConfirmFor', { name: ing.name })}
-                              className="h-9 px-4 rounded-full bg-primary text-on-primary text-xs font-bold active:scale-95 transition-transform"
-                            >
-                              {t('recipeForm.estimateConfirm')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCorrectedIndex(idx);
-                                setNewProduct({ name: product.name, prefill: estimatedProductPrefill(product) });
-                              }}
-                              aria-label={t('recipeForm.estimateCorrectFor', { name: ing.name })}
-                              className="h-9 px-4 rounded-full bg-surface-container-high text-on-surface text-xs font-bold active:scale-95 transition-transform"
-                            >
-                              {t('recipeForm.estimateCorrect')}
-                            </button>
-                          </span>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="flex items-center justify-between gap-3 h-[52px] border-t border-outline-variant/10">
+          <RecipeIngredientsEditor
+            ingredients={ingredients}
+            sections={sections}
+            duplicateSectionIds={duplicateSections}
+            addButtonClass={addFieldClass}
+            footer={(
+              <div className="flex items-center justify-between gap-3 h-[52px]">
                 <span className="text-[13px] font-semibold text-on-surface-variant">{t('recipeForm.perPortion')}</span>
                 <span className="flex items-center gap-2 min-w-0 text-xs font-semibold tabular-nums">
                   <span className="text-primary">{formatCompactNumber(perPortion.kcal)} kcal</span>
@@ -662,13 +614,30 @@ export default function AddRecipe() {
                   <span className={macroTextClass.carbs}>{t('plan.summary.carbsShort')} {Math.round(perPortion.carbs)}</span>
                 </span>
               </div>
-            </div>
-          )}
-
-          <button type="button" onClick={() => setShowIngredientSearch(true)} className={addFieldClass}>
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
-            {t('recipeForm.addIngredient')}
-          </button>
+            )}
+            onMove={(activeKey, overId) => setIngredients(moveIngredient(ingredients, sections, activeKey, overId))}
+            onEdit={index => {
+              const product = ingredients[index]?.product;
+              if (product) setAmountTarget({ product, index });
+              else chooseProductFor(index);
+            }}
+            onRemove={setIngredientToDelete}
+            onConfirmEstimate={confirmEstimate}
+            onSwapVariant={swapVariant}
+            onCorrectEstimate={index => {
+              const product = ingredients[index]?.product;
+              if (!product) return;
+              setCorrectedIndex(index);
+              setNewProduct({ name: product.name, prefill: estimatedProductPrefill(product) });
+            }}
+            onAdd={openAddIngredient}
+            onSplit={() => applySections(splitIntoSections(ingredients, t('recipeForm.firstSection')))}
+            onAddSection={() => setSections([...sections, newSection()])}
+            onRenameSection={(sectionId, sectionName) => setSections(sections.map(section => (
+              section.id === sectionId ? { ...section, name: sectionName } : section
+            )))}
+            onRemoveSection={handleRemoveSection}
+          />
         </section>
 
         <section className="flex flex-col gap-2.5 mt-1">
@@ -765,6 +734,21 @@ export default function AddRecipe() {
             setIngredientToDelete(null);
           }}
           onCancel={() => setIngredientToDelete(null)}
+        />
+      )}
+
+      {sectionToDelete !== null && (
+        <ConfirmSheet
+          question={t('recipeForm.removeSectionTitle')}
+          title={sections.find(section => section.id === sectionToDelete)?.name.trim()
+            || t('recipeForm.sectionFallback', { number: sections.findIndex(section => section.id === sectionToDelete) + 1 })}
+          description={t('recipeForm.removeSectionText', { count: ingredients.filter(ingredient => ingredient.sectionId === sectionToDelete).length })}
+          confirmLabel={t('recipeForm.removeSectionConfirm')}
+          onConfirm={() => {
+            applySections(removeSection({ sections, ingredients }, sectionToDelete));
+            setSectionToDelete(null);
+          }}
+          onCancel={() => setSectionToDelete(null)}
         />
       )}
 

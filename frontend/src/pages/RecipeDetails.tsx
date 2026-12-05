@@ -11,6 +11,7 @@ import { recipeImages } from '../lib/recipeImage';
 import { NutritionSummary } from '../components/NutritionSummary';
 import { recipeExtraNutrients, type ExtraNutrient } from '../lib/nutrients';
 import { addSelectionAfterItem, readPlanSelection } from '../lib/planSelection';
+import { groupBySection, sectionsFromIngredients } from '../lib/ingredientSections';
 import { ingredientBaseAmountLabel, ingredientGrams, ingredientNutrition, ingredientsWithoutProduct, ingredientUnitLabel } from '../lib/recipeIngredient';
 import { mealColor, mealTypeName, profileMealTypes } from '../lib/mealTypes';
 import { announceDeletedRecipe } from '../lib/deletedRecipe';
@@ -294,6 +295,8 @@ export function RecipeDetails() {
   const isOwn = recipe.own !== false;
   const steps = stepsOfRecipe(recipe);
   const withoutProduct = ingredientsWithoutProduct(ingredients);
+  const sectionedIngredients = sectionsFromIngredients(ingredients);
+  const ingredientGroups = groupBySection(sectionedIngredients.ingredients, sectionedIngredients.sections);
   const extraNutrients = recipeExtraNutrients(ingredients, basePortions);
   const extraNutrientNotes = Object.fromEntries(
     Object.entries(extraNutrients.missing).map(([nutrient, names]) => [nutrient as ExtraNutrient, t('nutrients.incomplete', { names: names.join(', ') })]),
@@ -484,35 +487,42 @@ export function RecipeDetails() {
               )}
             </div>
 
-            <div className="flex flex-col divide-y divide-outline-variant/10">
-              {ingredients.map((ing, idx) => {
-                const exactAmount = (Number(ing.amount) || 0) * (activeIngredientPortions / basePortions);
-                const scaledAmount = exactAmount.toFixed(1).replace(/\.0$/, '');
-                const nutrition = ingredientNutrition({ ...ing, amount: exactAmount });
-                const baseAmount = ingredientBaseAmountLabel({ ...ing, amount: exactAmount });
-                return (
-                  <div key={idx} data-testid="recipe-ingredient" className="flex items-start justify-between gap-3 py-3">
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <span className="font-semibold text-[15px] text-on-surface capitalize break-words leading-snug">{ing.name}</span>
-                      {nutrition ? (
-                        <span className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] tabular-nums leading-tight">
-                          <span data-testid="ingredient-kcal" className="text-primary"><b className="font-bold">{formatCompactNumber(nutrition.kcal)}</b> kcal</span>
-                          <span className="text-macro-protein">{t('plan.summary.proteinShort')} <b className="font-bold">{formatCompactNumber(nutrition.protein, 1)}</b></span>
-                          <span className="text-macro-fat">{t('plan.summary.fatShort')} <b className="font-bold">{formatCompactNumber(nutrition.fat, 1)}</b></span>
-                          <span className="text-macro-carbs">{t('plan.summary.carbsShort')} <b className="font-bold">{formatCompactNumber(nutrition.carbs, 1)}</b></span>
+            {ingredientGroups.map(group => (
+              <div key={group.section?.name ?? 'all'} className="flex flex-col">
+                {group.section && (
+                  <h3 className="mt-4 mb-1 font-headline font-bold text-[15px] text-on-surface">{group.section.name}</h3>
+                )}
+                <div className="flex flex-col divide-y divide-outline-variant/10">
+                  {group.items.map(({ ingredient: ing, index: idx }) => {
+                    const exactAmount = (Number(ing.amount) || 0) * (activeIngredientPortions / basePortions);
+                    const scaledAmount = exactAmount.toFixed(1).replace(/\.0$/, '');
+                    const nutrition = ingredientNutrition({ ...ing, amount: exactAmount });
+                    const baseAmount = ingredientBaseAmountLabel({ ...ing, amount: exactAmount });
+                    return (
+                      <div key={idx} data-testid="recipe-ingredient" className="flex items-start justify-between gap-3 py-3">
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <span className="font-semibold text-[15px] text-on-surface capitalize break-words leading-snug">{ing.name}</span>
+                          {nutrition ? (
+                            <span className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] tabular-nums leading-tight">
+                              <span data-testid="ingredient-kcal" className="text-primary"><b className="font-bold">{formatCompactNumber(nutrition.kcal)}</b> kcal</span>
+                              <span className="text-macro-protein">{t('plan.summary.proteinShort')} <b className="font-bold">{formatCompactNumber(nutrition.protein, 1)}</b></span>
+                              <span className="text-macro-fat">{t('plan.summary.fatShort')} <b className="font-bold">{formatCompactNumber(nutrition.fat, 1)}</b></span>
+                              <span className="text-macro-carbs">{t('plan.summary.carbsShort')} <b className="font-bold">{formatCompactNumber(nutrition.carbs, 1)}</b></span>
+                            </span>
+                          ) : (
+                            <span className="text-[12.5px] italic text-on-surface-variant">{t('nutrients.noData')}</span>
+                          )}
+                        </div>
+                        <span className="text-sm font-semibold text-on-surface-variant whitespace-nowrap shrink-0 text-right">
+                          {scaledAmount} {ingredientUnitLabel(ing.unit, Number(scaledAmount), ing.product)}
+                          {baseAmount && ` (${baseAmount})`}
                         </span>
-                      ) : (
-                        <span className="text-[12.5px] italic text-on-surface-variant">{t('nutrients.noData')}</span>
-                      )}
-                    </div>
-                    <span className="text-sm font-semibold text-on-surface-variant whitespace-nowrap shrink-0 text-right">
-                      {scaledAmount} {ingredientUnitLabel(ing.unit, Number(scaledAmount), ing.product)}
-                      {baseAmount && ` (${baseAmount})`}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </section>
         )}
 

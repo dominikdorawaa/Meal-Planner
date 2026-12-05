@@ -38,9 +38,12 @@ export interface IngredientVariant {
 
 export interface IngredientDraft extends IngredientAmount<Product> {
   id?: string;
+  key?: string;
   name: string;
   estimated?: boolean;
   search?: string;
+  section?: string | null;
+  sectionId?: string | null;
   variants?: IngredientVariant[];
 }
 

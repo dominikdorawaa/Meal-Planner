@@ -35,4 +35,11 @@ public class RecipeIngredient {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "product_id")
     private Product product;
+
+    @Column(length = IngredientSections.MAX_LENGTH)
+    private String section;
+
+    @Column(nullable = false)
+    @JsonIgnore
+    private Integer position = 0;
 }
