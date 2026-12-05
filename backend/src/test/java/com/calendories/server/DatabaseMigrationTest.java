@@ -65,7 +65,7 @@ class DatabaseMigrationTest {
         List<Map<String, Object>> history = jdbcTemplate.queryForList(
                 "select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24");
+        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 
@@ -172,6 +172,24 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    void startsExistingIngredientNamesWithACapitalLetter() {
+        String schema = "ingredient_names_" + UUID.randomUUID().toString().replace("-", "");
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("24").load().migrate();
+        UUID recipeId = UUID.randomUUID();
+        jdbcTemplate.update("insert into " + schema + ".recipes (id, name) values (?, ?)", recipeId, "Zupa");
+        String insertIngredient = "insert into " + schema + ".recipe_ingredients (id, recipe_id, name, amount, unit) values (?, ?, ?, ?, ?)";
+        for (String name : List.of("żółtko", "mleko 2%", "Sól", "2 jajka")) {
+            jdbcTemplate.update(insertIngredient, UUID.randomUUID(), recipeId, name, 1.0, "g");
+        }
+
+        Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+
+        assertThat(jdbcTemplate.queryForList("select name from " + schema + ".recipe_ingredients order by name", String.class))
+                .containsExactlyInAnyOrder("Żółtko", "Mleko 2%", "Sól", "2 jajka");
+        jdbcTemplate.execute("drop schema " + schema + " cascade");
+    }
+
+    @Test
     void makesRecipesWithoutAuthorPublicAndKeepsUserRecipesPrivate() {
         String schema = "recipe_visibility_" + UUID.randomUUID().toString().replace("-", "");
         Flyway.configure().dataSource(dataSource).schemas(schema).target("10").load().migrate();
@@ -273,7 +291,7 @@ class DatabaseMigrationTest {
         jdbcTemplate.update(insertIngredient, UUID.randomUUID(), authorRecipe, "", 1.0, "g", null);
         jdbcTemplate.update(insertIngredient, UUID.randomUUID(), authorRecipe, "Twarożek", 100.0, "g", linkedEarlier);
 
-        Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("17").load().migrate();
 
         Map<String, Object> products = new HashMap<>();
         jdbcTemplate.queryForList("select r.name as recipe, ri.name, ri.product_id from " + schema + ".recipe_ingredients ri "

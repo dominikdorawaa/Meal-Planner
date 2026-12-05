@@ -108,6 +108,33 @@ class RecipeIngredientProductIntegrationTest {
     }
 
     @Test
+    void startsIngredientNamesWithACapitalLetterWhenSavingARecipe() throws Exception {
+        String token = bearer();
+        String productId = saveProduct().getId().toString();
+        String saltId = saveSalt().getId().toString();
+        String lowercase = "{\"name\":\"Sos\",\"portions\":2,\"ingredients\":["
+                + "{\"name\":\"śmietana\",\"amount\":200,\"unit\":\"g\",\"product\":{\"id\":\"" + productId + "\"}},"
+                + "{\"name\":\"sól\",\"amount\":1,\"unit\":\"g\",\"product\":{\"id\":\"" + saltId + "\"}}]}";
+
+        String body = mockMvc.perform(post("/api/recipes")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(lowercase))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0].name").value("Śmietana"))
+                .andExpect(jsonPath("$.ingredients[1].name").value("Sól"))
+                .andReturn().getResponse().getContentAsString();
+        String recipeId = objectMapper.readTree(body).get("id").asString();
+
+        mockMvc.perform(put("/api/recipes/" + recipeId)
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(lowercase.replace("śmietana", "żółtko")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0].name").value("Żółtko"));
+    }
+
+    @Test
     void keepsTheProductOfEachIngredientWithItsNutrients() throws Exception {
         String token = bearer();
         Product product = saveProduct();
