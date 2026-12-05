@@ -62,19 +62,13 @@ public class OpenRouterChat {
         if (!configured()) {
             throw new RecipeReaderException(RecipeReaderException.Reason.NOT_CONFIGURED, "OpenRouter API key is missing");
         }
-        Map<String, Object> request = Map.of(
-                "models", models,
-                "temperature", 0,
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userContent)));
         String response;
         try {
             response = restClient.post()
                     .uri("/chat/completions")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(MAPPER.writeValueAsString(request))
+                    .body(MAPPER.writeValueAsString(request(models, systemPrompt, userContent)))
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException exception) {
@@ -85,7 +79,16 @@ public class OpenRouterChat {
         return content(response);
     }
 
-    private static String content(String response) {
+    static Map<String, Object> request(List<String> models, String systemPrompt, Object userContent) {
+        return Map.of(
+                "models", models,
+                "temperature", 0,
+                "messages", List.of(
+                        Map.of("role", "system", "content", systemPrompt),
+                        Map.of("role", "user", "content", userContent)));
+    }
+
+    static String content(String response) {
         try {
             JsonNode root = response == null ? null : MAPPER.readTree(response);
             JsonNode content = root == null ? null : root.path("choices").path(0).path("message").path("content");

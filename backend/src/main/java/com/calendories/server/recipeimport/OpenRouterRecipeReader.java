@@ -43,11 +43,15 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     @Override
     public List<ExtractedRecipe> read(ImportSource source, Locale language) {
-        String languageName = language.getDisplayLanguage(Locale.ENGLISH);
-        return ExtractedRecipeParser.parse(chat.complete(PROMPT.formatted(languageName, languageName), parts(source)));
+        return ExtractedRecipeParser.parse(chat.complete(prompt(language), parts(source)));
     }
 
-    private static List<Map<String, Object>> parts(ImportSource source) {
+    static String prompt(Locale language) {
+        String languageName = language.getDisplayLanguage(Locale.ENGLISH);
+        return PROMPT.formatted(languageName, languageName);
+    }
+
+    static List<Map<String, Object>> parts(ImportSource source) {
         List<Map<String, Object>> parts = new ArrayList<>();
         if (source.text() != null && !source.text().isBlank()) {
             parts.add(Map.of("type", "text", "text", source.text()));
