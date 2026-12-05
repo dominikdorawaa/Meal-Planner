@@ -102,6 +102,9 @@ class RecipeImportBenchmarkTest {
     private Path cases() throws IOException {
         Path notes = Files.createDirectories(directory.resolve("cases").resolve("notes 1"));
         Files.writeString(notes.resolve("recipe.txt"), "Omlet z 2 jajek");
+        Files.writeString(notes.resolve("expected.json"), """
+                {"recipes": [{"ingredients": [{"match": "jajko", "amount": 2, "unit": "piece"}, {"match": "cukier"}]}]}
+                """);
         Path photo = Files.createDirectories(directory.resolve("cases").resolve("photo"));
         Files.write(photo.resolve("page.png"), BenchmarkPhotoTest.png(40, 30));
         return directory.resolve("cases");
@@ -134,6 +137,10 @@ class RecipeImportBenchmarkTest {
         assertThat(good.cost()).isEqualTo(0.00042);
         assertThat(good.provider()).isEqualTo("Example");
         assertThat(attempts.get(5).detail()).startsWith("HTTP 429: ").contains("Rate limited");
+        assertThat(good.problems()).containsExactly("Omlet: missing cukier");
+        assertThat(attempts.get(1).problems()).containsExactly("Expected 1 recipes, got 0");
+        assertThat(attempts.get(2).problems()).isEmpty();
+        assertThat(attempts.get(6).problems()).isEmpty();
 
         JsonNode request = requests.get("good/model");
         assertThat(request.path("models")).hasSize(1);
@@ -142,11 +149,11 @@ class RecipeImportBenchmarkTest {
 
         Path out = directory.resolve("out");
         assertThat(Files.readString(out.resolve("results.csv")))
-                .startsWith("model;case;run;status;seconds;recipes;ingredients;steps;prompt_tokens;completion_tokens;cost_usd;provider;detail\n")
+                .startsWith("model;case;run;status;seconds;recipes;ingredients;steps;prompt_tokens;completion_tokens;cost_usd;provider;detail;problems\n")
                 .contains("good/model;notes 1;1;OK;")
-                .contains(";1;2;2;1500;300;0.000420;Example;\n");
+                .contains(";1;2;2;1500;300;0.000420;Example;;Omlet: missing cukier\n");
         assertThat(Files.readString(out.resolve("summary.md")))
-                .contains("| good/model | 2 | 2 |")
+                .contains("| good/model | 2 | 2 | 1 |")
                 .contains("| limited/model | 2 | 0 |");
         assertThat(Files.readString(out.resolve("answers").resolve("good_model").resolve("notes_1-run1.txt")))
                 .isEqualTo(RECIPE);
@@ -155,6 +162,7 @@ class RecipeImportBenchmarkTest {
         assertThat(Files.readString(out.resolve("review").resolve("notes_1.md")))
                 .startsWith("# notes 1\n")
                 .contains("## good/model, run 1: OK")
+                .contains("- Problem: Omlet: missing cukier")
                 .contains("### Omlet (portions 2, 10 min)")
                 .contains("- Jajko: 2 piece (110 g), search: jajko")
                 .contains("- Mleko: 0.5 cup, search: mleko")
@@ -164,6 +172,7 @@ class RecipeImportBenchmarkTest {
         assertThat(log.toString(StandardCharsets.UTF_8))
                 .contains("Sending 12 requests: 6 models x 2 cases x 1 runs")
                 .contains("good/model | notes 1 | run 1 | OK")
+                .contains("| 1 problems")
                 .contains("| good/model |")
                 .contains("Reports saved in");
     }
@@ -237,6 +246,15 @@ class RecipeImportBenchmarkTest {
         assertThatThrownBy(() -> Options.parse(new String[]{"--cases", "c", "--models", "m", "--runs", "two"}))
                 .hasMessageContaining("--runs needs a positive number");
         assertThatThrownBy(() -> RecipeImportBenchmark.main(new String[0])).hasMessageContaining("Usage");
+    }
+
+    @Test
+    void countsCheckedNonRecipeAsCorrect() {
+        Attempt empty = new Attempt("m", "c", 1, Status.NO_RECIPE, 1, List.of(), 0, 0, 0, "", "{}", "", List.of(), false);
+
+        assertThat(empty.correct()).isFalse();
+        assertThat(empty.withProblems(List.of()).correct()).isTrue();
+        assertThat(empty.withProblems(List.of("Expected 1 recipes, got 0")).correct()).isFalse();
     }
 
     @Test

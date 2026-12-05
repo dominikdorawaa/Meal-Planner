@@ -11,10 +11,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-record BenchmarkCase(String name, ImportSource source) {
+record BenchmarkCase(String name, ImportSource source, BenchmarkExpectation expectation) {
 
     static final Set<String> TEXT_EXTENSIONS = Set.of("txt", "md");
     static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
+    static final String EXPECTATION_FILE = "expected.json";
 
     static List<BenchmarkCase> load(Path directory) {
         if (!Files.isDirectory(directory)) {
@@ -35,10 +36,13 @@ record BenchmarkCase(String name, ImportSource source) {
     private static Optional<BenchmarkCase> read(Path caseDirectory) {
         List<String> texts = new ArrayList<>();
         List<ImportSource.Image> images = new ArrayList<>();
+        BenchmarkExpectation expectation = null;
         for (Path file : sorted(caseDirectory)) {
             String extension = extension(file);
             try {
-                if (TEXT_EXTENSIONS.contains(extension)) {
+                if (file.getFileName().toString().equals(EXPECTATION_FILE)) {
+                    expectation = BenchmarkExpectation.parse(Files.readString(file));
+                } else if (TEXT_EXTENSIONS.contains(extension)) {
                     texts.add(Files.readString(file).strip());
                 } else if (IMAGE_EXTENSIONS.contains(extension)) {
                     images.add(BenchmarkPhoto.prepare(Files.readAllBytes(file), file.getFileName().toString()));
@@ -52,7 +56,7 @@ record BenchmarkCase(String name, ImportSource source) {
         }
         String text = String.join("\n\n", texts);
         return Optional.of(new BenchmarkCase(caseDirectory.getFileName().toString(),
-                new ImportSource(text.isEmpty() ? null : text, images)));
+                new ImportSource(text.isEmpty() ? null : text, images), expectation));
     }
 
     private static List<Path> sorted(Path directory) {

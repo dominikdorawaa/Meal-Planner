@@ -92,7 +92,17 @@ public final class RecipeImportBenchmark {
     }
 
     record Attempt(String model, String caseName, int run, Status status, double seconds, List<ExtractedRecipe> recipes,
-                   long promptTokens, long completionTokens, double cost, String provider, String answer, String detail) {
+                   long promptTokens, long completionTokens, double cost, String provider, String answer, String detail,
+                   List<String> problems, boolean checked) {
+
+        Attempt withProblems(List<String> found) {
+            return new Attempt(model, caseName, run, status, seconds, recipes, promptTokens, completionTokens, cost,
+                    provider, answer, detail, List.copyOf(found), true);
+        }
+
+        boolean correct() {
+            return problems.isEmpty() && (status == Status.OK || status == Status.NO_RECIPE && checked);
+        }
 
         int ingredients() {
             return recipes.stream().mapToInt(recipe -> recipe.ingredients().size()).sum();
@@ -128,14 +138,15 @@ public final class RecipeImportBenchmark {
         for (int run = 1; run <= options.runs(); run++) {
             for (BenchmarkCase benchmarkCase : cases) {
                 for (String model : options.models()) {
-                    Attempt attempt = attempt(client, endpoint, apiKey, options.timeout(), prompt, model, benchmarkCase, run);
+                    Attempt attempt = check(attempt(client, endpoint, apiKey, options.timeout(), prompt, model,
+                            benchmarkCase, run), benchmarkCase);
                     attempts.add(attempt);
-                    log.printf(Locale.ROOT, "%s | %s | run %d | %s | %.1f s%n", model, benchmarkCase.name(), run,
-                            attempt.status(), attempt.seconds());
+                    write(options.output(), attempts, cases);
+                    log.printf(Locale.ROOT, "%s | %s | run %d | %s | %.1f s | %d problems%n", model,
+                            benchmarkCase.name(), run, attempt.status(), attempt.seconds(), attempt.problems().size());
                 }
             }
         }
-        write(options.output(), attempts, cases);
         String summary = summary(attempts, options.models());
         log.print(summary);
         log.println("Reports saved in " + options.output().toAbsolutePath());
@@ -169,6 +180,14 @@ public final class RecipeImportBenchmark {
         }
     }
 
+    static Attempt check(Attempt attempt, BenchmarkCase benchmarkCase) {
+        if (benchmarkCase.expectation() == null
+                || attempt.status() != Status.OK && attempt.status() != Status.NO_RECIPE) {
+            return attempt;
+        }
+        return attempt.withProblems(benchmarkCase.expectation().problems(attempt.recipes()));
+    }
+
     static Attempt answer(String model, String caseName, int run, double seconds, int status, String body) {
         if (status != 200) {
             return failure(model, caseName, run, Status.HTTP_ERROR, seconds, "HTTP " + status + ": " + shorten(body));
@@ -189,20 +208,21 @@ public final class RecipeImportBenchmark {
             content = OpenRouterChat.content(body);
         } catch (RecipeReaderException exception) {
             return new Attempt(model, caseName, run, Status.BAD_ANSWER, seconds, List.of(), promptTokens,
-                    completionTokens, cost, provider, "", shorten(body));
+                    completionTokens, cost, provider, "", shorten(body), List.of(), false);
         }
         try {
             List<ExtractedRecipe> recipes = ExtractedRecipeParser.parse(content);
             return new Attempt(model, caseName, run, recipes.isEmpty() ? Status.NO_RECIPE : Status.OK, seconds, recipes,
-                    promptTokens, completionTokens, cost, provider, content, "");
+                    promptTokens, completionTokens, cost, provider, content, "", List.of(), false);
         } catch (RecipeReaderException exception) {
             return new Attempt(model, caseName, run, Status.BAD_ANSWER, seconds, List.of(), promptTokens,
-                    completionTokens, cost, provider, content, "Answer is not valid recipe JSON");
+                    completionTokens, cost, provider, content, "Answer is not valid recipe JSON", List.of(),
+                    false);
         }
     }
 
     private static Attempt failure(String model, String caseName, int run, Status status, double seconds, String detail) {
-        return new Attempt(model, caseName, run, status, seconds, List.of(), 0, 0, 0, "", "", detail);
+        return new Attempt(model, caseName, run, status, seconds, List.of(), 0, 0, 0, "", "", detail, List.of(), false);
     }
 
     private static double seconds(long start) {
@@ -236,14 +256,16 @@ public final class RecipeImportBenchmark {
 
     static String csv(List<Attempt> attempts) {
         StringBuilder csv = new StringBuilder(String.join(SEPARATOR, "model", "case", "run", "status", "seconds", "recipes",
-                "ingredients", "steps", "prompt_tokens", "completion_tokens", "cost_usd", "provider", "detail")).append('\n');
+                "ingredients", "steps", "prompt_tokens", "completion_tokens", "cost_usd", "provider", "detail", "problems"))
+                .append('\n');
         for (Attempt attempt : attempts) {
             csv.append(String.join(SEPARATOR, cell(attempt.model()), cell(attempt.caseName()), String.valueOf(attempt.run()),
                     attempt.status().name(), String.format(Locale.ROOT, "%.2f", attempt.seconds()),
                     String.valueOf(attempt.recipes().size()), String.valueOf(attempt.ingredients()),
                     String.valueOf(attempt.steps()), String.valueOf(attempt.promptTokens()),
                     String.valueOf(attempt.completionTokens()), String.format(Locale.ROOT, "%.6f", attempt.cost()),
-                    cell(attempt.provider()), cell(attempt.detail()))).append('\n');
+                    cell(attempt.provider()), cell(attempt.detail()), cell(String.join(" | ", attempt.problems()))))
+                    .append('\n');
         }
         return csv.toString();
     }
@@ -254,8 +276,8 @@ public final class RecipeImportBenchmark {
 
     static String summary(List<Attempt> attempts, List<String> models) {
         StringBuilder summary = new StringBuilder("""
-                | Model | Imports | Read | Average s | Max s | Over 30 s | Cost USD | Cost per import USD |
-                |---|---|---|---|---|---|---|---|
+                | Model | Imports | Read | Correct | Average s | Max s | Over 30 s | Cost USD | Cost per import USD |
+                |---|---|---|---|---|---|---|---|---|
                 """);
         Map<String, List<Attempt>> byModel = attempts.stream()
                 .collect(Collectors.groupingBy(Attempt::model, LinkedHashMap::new, Collectors.toList()));
@@ -265,12 +287,13 @@ public final class RecipeImportBenchmark {
                 continue;
             }
             long read = modelAttempts.stream().filter(attempt -> attempt.status() == Status.OK).count();
+            long correct = modelAttempts.stream().filter(Attempt::correct).count();
             double average = modelAttempts.stream().mapToDouble(Attempt::seconds).average().orElse(0);
             double max = modelAttempts.stream().mapToDouble(Attempt::seconds).max().orElse(0);
             long slow = modelAttempts.stream().filter(attempt -> attempt.seconds() > HEROKU_LIMIT_SECONDS).count();
             double cost = modelAttempts.stream().mapToDouble(Attempt::cost).sum();
-            summary.append(String.format(Locale.ROOT, "| %s | %d | %d | %.1f | %.1f | %d | %.4f | %.5f |%n", model,
-                    modelAttempts.size(), read, average, max, slow, cost, cost / modelAttempts.size()));
+            summary.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f | %.1f | %d | %.4f | %.5f |%n",
+                    model, modelAttempts.size(), read, correct, average, max, slow, cost, cost / modelAttempts.size()));
         }
         return summary.toString();
     }
@@ -285,6 +308,10 @@ public final class RecipeImportBenchmark {
                     attempt.status(), attempt.seconds()));
             if (!attempt.detail().isEmpty()) {
                 review.append("\n").append(attempt.detail()).append("\n");
+            }
+            if (!attempt.problems().isEmpty()) {
+                review.append("\n");
+                attempt.problems().forEach(problem -> review.append("- Problem: ").append(problem).append("\n"));
             }
             for (ExtractedRecipe recipe : attempt.recipes()) {
                 review.append(String.format(Locale.ROOT, "%n### %s (portions %s, %d min)%n%n", recipe.name(),

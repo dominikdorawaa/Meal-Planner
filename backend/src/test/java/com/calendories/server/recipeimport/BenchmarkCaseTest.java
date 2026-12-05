@@ -21,6 +21,8 @@ class BenchmarkCaseTest {
         Path notes = Files.createDirectories(directory.resolve("2-notes"));
         Files.writeString(notes.resolve("b.md"), "Usmaż na maśle.");
         Files.writeString(notes.resolve("a.txt"), " 2 jajka \n");
+        Files.writeString(notes.resolve("expected.json"), "{\"recipes\": []}");
+        Files.writeString(notes.resolve("other.json"), "ignored");
         Path photos = Files.createDirectories(directory.resolve("1-photos"));
         Files.write(photos.resolve("2.JPG"), BenchmarkPhotoTest.jpeg(20, 10));
         Files.write(photos.resolve("1.png"), BenchmarkPhotoTest.png(10, 20));
@@ -35,6 +37,8 @@ class BenchmarkCaseTest {
         assertThat(cases.get(0).source().images()).hasSize(2);
         assertThat(cases.get(1).source().text()).isEqualTo("2 jajka\n\nUsmaż na maśle.");
         assertThat(cases.get(1).source().images()).isEmpty();
+        assertThat(cases.get(0).expectation()).isNull();
+        assertThat(cases.get(1).expectation().recipes()).isEmpty();
     }
 
     @Test
