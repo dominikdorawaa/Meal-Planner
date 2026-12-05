@@ -1,7 +1,7 @@
 import type { Product } from './apiClient';
 import type { ProductPrefill } from './barcodeLookup';
 import { isBaseMeasure } from './measures';
-import type { IngredientDraft } from './recipeIngredient';
+import type { IngredientDraft, IngredientVariant } from './recipeIngredient';
 import { newRecipeImage, type RecipeImage } from './recipeImage';
 import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
 
@@ -24,6 +24,7 @@ export interface ImportedIngredient {
   product: Product | null;
   estimated?: boolean;
   search?: string | null;
+  variants?: IngredientVariant[] | null;
 }
 
 export interface ImportedRecipe {
@@ -62,6 +63,9 @@ export function importedRecipeDraft(recipe: ImportedRecipe): ImportedRecipeDraft
       product: ingredient.product ?? null,
       estimated: Boolean(ingredient.product && ingredient.estimated),
       search: ingredient.search || undefined,
+      variants: ingredient.product && ingredient.variants && ingredient.variants.length > 1
+        ? ingredient.variants.filter(variant => Boolean(variant.product))
+        : undefined,
     })),
     instructions: recipe.steps.map(step => newStepDraft({ name: step.name ?? '', text: step.text })),
   };

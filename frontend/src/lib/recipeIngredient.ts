@@ -29,11 +29,35 @@ export interface IngredientAmount<P extends ScalableProduct = ScalableProduct> {
   product?: P | null;
 }
 
+export interface IngredientVariant {
+  label: string;
+  amount: number;
+  unit: string;
+  product: Product;
+}
+
 export interface IngredientDraft extends IngredientAmount<Product> {
   id?: string;
   name: string;
   estimated?: boolean;
   search?: string;
+  variants?: IngredientVariant[];
+}
+
+export function sameProduct(first: Product | null | undefined, second: Product | null | undefined): boolean {
+  if (!first || !second) return false;
+  return first === second || (Boolean(first.id) && first.id === second.id);
+}
+
+export function otherVariants(ingredient: IngredientDraft): IngredientVariant[] {
+  if (!ingredient.product || !ingredient.variants) return [];
+  return ingredient.variants.filter(variant => !sameProduct(variant.product, ingredient.product));
+}
+
+export function chosenProductName(ingredient: IngredientDraft): string | null {
+  const name = ingredient.product?.name?.trim();
+  if (!name) return null;
+  return name.toLocaleLowerCase('pl') === ingredient.name.trim().toLocaleLowerCase('pl') ? null : name;
 }
 
 export interface Macros {

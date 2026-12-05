@@ -1070,6 +1070,48 @@ describe('AddRecipe imported recipe', () => {
     ],
   };
 
+  it('shows the chosen product and swaps it for another variant in one tap', async () => {
+    const SEMI = { id: 'm2', name: 'Mleko 2%', kcal: 50, protein: 3.4, fat: 2, carbs: 4.8, unit: '100ml' };
+    const FULL = { id: 'm3', name: 'Mleko 3,2%', kcal: 60, protein: 3.2, fat: 3.2, carbs: 4.7, unit: '100ml' };
+    const CARTON = { id: 'm4', name: 'Mleko w kartonie', kcal: 500, protein: 34, fat: 20, carbs: 48, unit: 'pc' };
+    renderImported({
+      importedRecipe: {
+        ...imported,
+        ingredients: [
+          imported.ingredients[0],
+          {
+            name: 'Mleko', amount: 500, unit: 'ml', product: SEMI,
+            variants: [
+              { label: '2%', amount: 500, unit: 'ml', product: SEMI },
+              { label: '3,2%', amount: 500, unit: 'ml', product: FULL },
+              { label: 'karton', amount: 1, unit: 'piece', product: CARTON },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(ingredientRow('Jajka').textContent).toContain('Jajko');
+    expect(ingredientRow('Mleko').textContent).toContain('Mleko 2%');
+    expect(ingredientRow('Mleko').textContent).toContain('250 kcal');
+    expect(screen.queryByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '2%' }) })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '3,2%' }) }));
+
+    expect(ingredientRow('Mleko').textContent).toContain('Mleko 3,2%');
+    expect(ingredientRow('Mleko').textContent).toContain('300 kcal');
+    expect(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '2%' }) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '3,2%' }) })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: 'karton' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toEqual({
+      name: 'Mleko', amount: 1, unit: 'piece', product: { id: 'm4' },
+    });
+  });
+
   it('marks estimated products and creates them as own products when saving', async () => {
     mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9' });
     renderImported({ importedRecipe: withEstimate });
