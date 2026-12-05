@@ -18,7 +18,14 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { t } from '../i18n';
 import { formatCompactNumber } from '../lib/compactNumber';
-import { ingredientAmountLabel, ingredientMacros, type IngredientDraft } from '../lib/recipeIngredient';
+import {
+  chosenProductName,
+  ingredientAmountLabel,
+  ingredientMacros,
+  otherVariants,
+  type IngredientDraft,
+  type IngredientVariant,
+} from '../lib/recipeIngredient';
 import {
   SECTION_DROP_PREFIX,
   SECTION_NAME_MAX_LENGTH,
@@ -38,6 +45,7 @@ interface RecipeIngredientsEditorProps {
   onEdit: (index: number) => void;
   onRemove: (index: number) => void;
   onConfirmEstimate: (index: number) => void;
+  onSwapVariant: (index: number, variant: IngredientVariant) => void;
   onCorrectEstimate: (index: number) => void;
   onAdd: (sectionId: string | null) => void;
   onSplit: () => void;
@@ -182,10 +190,12 @@ interface SortableIngredientProps extends RecipeIngredientsEditorProps {
   index: number;
 }
 
-function SortableIngredient({ ingredient, index, onEdit, onRemove, onConfirmEstimate, onCorrectEstimate }: SortableIngredientProps) {
+function SortableIngredient({ ingredient, index, onEdit, onRemove, onConfirmEstimate, onCorrectEstimate, onSwapVariant }: SortableIngredientProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ingredient.key ?? '' });
   const kcal = ingredientMacros(ingredient).kcal;
   const product = ingredient.product;
+  const productName = chosenProductName(ingredient);
+  const variants = otherVariants(ingredient);
 
   return (
     <li
@@ -222,7 +232,13 @@ function SortableIngredient({ ingredient, index, onEdit, onRemove, onConfirmEsti
                 <span className="truncate">{t('recipeForm.chooseProduct', { name: ingredient.name })}</span>
               </span>
             )}
-            {kcal > 0 && <span className="text-xs text-on-surface-variant tabular-nums mt-0.5 truncate">{formatCompactNumber(kcal)} kcal</span>}
+            {product && (productName || kcal > 0) && (
+              <span className="flex items-center gap-1.5 min-w-0 text-xs text-on-surface-variant mt-0.5">
+                {productName && <span className="truncate">{productName}</span>}
+                {productName && kcal > 0 && <span aria-hidden="true" className="shrink-0 text-on-surface-variant/60">·</span>}
+                {kcal > 0 && <span className="shrink-0 tabular-nums">{formatCompactNumber(kcal)} kcal</span>}
+              </span>
+            )}
           </span>
           <span className="text-sm font-semibold text-on-surface-variant tabular-nums shrink-0">
             {ingredientAmountLabel(ingredient)}
@@ -237,6 +253,25 @@ function SortableIngredient({ ingredient, index, onEdit, onRemove, onConfirmEsti
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
+      {!ingredient.estimated && variants.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pb-3 -mt-1">
+          <span className="flex items-center gap-1 mr-0.5 text-xs font-semibold text-on-surface-variant">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary">swap_horiz</span>
+            {t('recipeForm.swapVariant')}
+          </span>
+          {variants.map(variant => (
+            <button
+              key={variant.product.id ?? variant.label}
+              type="button"
+              onClick={() => onSwapVariant(index, variant)}
+              aria-label={t('recipeForm.swapVariantFor', { name: ingredient.name, variant: variant.label })}
+              className="h-9 max-w-[11rem] px-4 rounded-full bg-surface-container-high text-on-surface text-xs font-bold truncate active:scale-95 transition-transform"
+            >
+              {variant.label}
+            </button>
+          ))}
+        </div>
+      )}
       {ingredient.estimated && product && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 -mt-1">
           <span className="flex flex-1 min-w-[160px] items-center gap-1 text-xs font-semibold text-on-surface-variant">

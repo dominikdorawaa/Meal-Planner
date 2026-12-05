@@ -762,6 +762,8 @@
   "recipeForm.estimateCorrect": "Popraw",
   "recipeForm.estimateConfirmFor": "Zatwierdź szacunkowe wartości: {name}",
   "recipeForm.estimateCorrectFor": "Popraw szacunkowe wartości: {name}",
+  "recipeForm.swapVariant": "Zamień na",
+  "recipeForm.swapVariantFor": "Zamień {name} na {variant}",
   "recipes.empty.import": "Importuj przepis",
   "recipes.empty.importHint": "Ze screenshota, zdjęcia albo tekstu",
   "units.tbsp.one": "łyżka",

@@ -761,6 +761,8 @@
   "recipeForm.estimateCorrect": "Edit",
   "recipeForm.estimateConfirmFor": "Confirm estimated values: {name}",
   "recipeForm.estimateCorrectFor": "Edit estimated values: {name}",
+  "recipeForm.swapVariant": "Swap for",
+  "recipeForm.swapVariantFor": "Swap {name} for {variant}",
   "recipes.empty.import": "Import a recipe",
   "recipes.empty.importHint": "From a screenshot, photo or text",
   "units.tbsp.one": "tablespoon",

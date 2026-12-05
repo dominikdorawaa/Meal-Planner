@@ -9,8 +9,10 @@ import {
   ingredientsWithoutProduct,
   recipeMacrosPerPortion,
   supportedIngredientUnit,
+  swappedQuantity,
   type IngredientDraft,
   type IngredientQuantity,
+  type IngredientVariant,
 } from '../lib/recipeIngredient';
 import { BarcodeLookupPending } from '../components/BarcodeLookupPending';
 import { LazyBarcodeScanner } from '../components/LazyBarcodeScanner';
@@ -215,6 +217,12 @@ export default function AddRecipe() {
 
   const confirmEstimate = (index: number) => {
     setIngredients(previous => previous.map((ingredient, i) => (i === index ? { ...ingredient, estimated: false } : ingredient)));
+  };
+
+  const swapVariant = (index: number, variant: IngredientVariant) => {
+    setIngredients(previous => previous.map((ingredient, i) => (i === index
+      ? { ...ingredient, ...swappedQuantity(ingredient, variant), product: variant.product, estimated: false }
+      : ingredient)));
   };
 
   const handleCorrectedProduct = (index: number, product: Product) => {
@@ -572,6 +580,7 @@ export default function AddRecipe() {
             }}
             onRemove={setIngredientToDelete}
             onConfirmEstimate={confirmEstimate}
+            onSwapVariant={swapVariant}
             onCorrectEstimate={index => {
               const product = ingredients[index]?.product;
               if (!product) return;

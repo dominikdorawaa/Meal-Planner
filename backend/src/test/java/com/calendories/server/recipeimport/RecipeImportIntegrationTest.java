@@ -3,6 +3,7 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
 import com.calendories.server.off.OffLookupService;
+import com.calendories.server.product.Product;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeStep;
@@ -33,6 +34,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -105,6 +107,27 @@ class RecipeImportIntegrationTest {
         MockMultipartHttpServletRequestBuilder request = multipart("/api/recipe-imports");
         request.param("text", text).header(HttpHeaders.AUTHORIZATION, bearer(user));
         return request;
+    }
+
+    @Test
+    void returnsVariantsOfMatchedProducts() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        Product egg = new Product();
+        egg.setName("Jajko L");
+        doReturn(List.of(
+                new ImportedIngredient("Jajka", 3, "piece", null, false, "Jajko",
+                        List.of(new ImportedVariant("M", 3, "piece", egg), new ImportedVariant("L", 180, "g", egg))),
+                new ImportedIngredient("Pasta xqzv", 1, "tbsp", null, false, "xqzvxqzv", null)))
+                .when(matcher).match(any(), anyString(), any(), any());
+
+        mockMvc.perform(importText(user, "Omlet"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].variants[1].label").value("L"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].variants[1].amount").value(180.0))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].variants[1].unit").value("g"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].variants[1].product.name").value("Jajko L"))
+                .andExpect(jsonPath("$.recipes[0].ingredients[1].variants").isEmpty());
     }
 
     @Test
