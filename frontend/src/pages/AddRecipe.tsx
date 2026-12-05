@@ -5,14 +5,18 @@ import { api, ApiError, type Product } from '../lib/apiClient';
 import { useBarcodeLookup } from '../lib/useBarcodeLookup';
 import { missingProductMessage } from '../lib/barcodeLookup';
 import {
+  chosenProductName,
   defaultIngredientAmount,
   ingredientAmountLabel,
   ingredientMacros,
   ingredientsWithoutProduct,
   recipeMacrosPerPortion,
+  otherVariants,
   supportedIngredientUnit,
+  swappedQuantity,
   type IngredientDraft,
   type IngredientQuantity,
+  type IngredientVariant,
 } from '../lib/recipeIngredient';
 import { BarcodeLookupPending } from '../components/BarcodeLookupPending';
 import { LazyBarcodeScanner } from '../components/LazyBarcodeScanner';
@@ -193,6 +197,12 @@ export default function AddRecipe() {
 
   const confirmEstimate = (index: number) => {
     setIngredients(previous => previous.map((ingredient, i) => (i === index ? { ...ingredient, estimated: false } : ingredient)));
+  };
+
+  const swapVariant = (index: number, variant: IngredientVariant) => {
+    setIngredients(previous => previous.map((ingredient, i) => (i === index
+      ? { ...ingredient, ...swappedQuantity(ingredient, variant), product: variant.product, estimated: false }
+      : ingredient)));
   };
 
   const handleCorrectedProduct = (index: number, product: Product) => {
@@ -513,6 +523,8 @@ export default function AddRecipe() {
                 {ingredients.map((ing, idx) => {
                   const kcal = ingredientMacros(ing).kcal;
                   const product = ing.product;
+                  const productName = chosenProductName(ing);
+                  const variants = otherVariants(ing);
                   return (
                     <li key={ing.id ?? idx} className="border-t border-outline-variant/10 first:border-t-0">
                       <div className="flex items-center gap-1 min-h-[56px]">
@@ -530,7 +542,13 @@ export default function AddRecipe() {
                               <span className="truncate">{t('recipeForm.chooseProduct', { name: ing.name })}</span>
                             </span>
                           )}
-                          {kcal > 0 && <span className="text-xs text-on-surface-variant tabular-nums mt-0.5 truncate">{formatCompactNumber(kcal)} kcal</span>}
+                          {product && (productName || kcal > 0) && (
+                            <span className="flex items-center gap-1.5 min-w-0 text-xs text-on-surface-variant mt-0.5">
+                              {productName && <span className="truncate">{productName}</span>}
+                              {productName && kcal > 0 && <span aria-hidden="true" className="shrink-0 text-on-surface-variant/60">·</span>}
+                              {kcal > 0 && <span className="shrink-0 tabular-nums">{formatCompactNumber(kcal)} kcal</span>}
+                            </span>
+                          )}
                         </span>
                         <span className="text-sm font-semibold text-on-surface-variant tabular-nums shrink-0">
                           {ingredientAmountLabel(ing)}
@@ -545,6 +563,25 @@ export default function AddRecipe() {
                         <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
                       </button>
                       </div>
+                      {!ing.estimated && variants.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pb-3 -mt-1">
+                          <span className="flex items-center gap-1 mr-0.5 text-xs font-semibold text-on-surface-variant">
+                            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary">swap_horiz</span>
+                            {t('recipeForm.swapVariant')}
+                          </span>
+                          {variants.map(variant => (
+                            <button
+                              key={variant.product.id ?? variant.label}
+                              type="button"
+                              onClick={() => swapVariant(idx, variant)}
+                              aria-label={t('recipeForm.swapVariantFor', { name: ing.name, variant: variant.label })}
+                              className="h-9 max-w-[11rem] px-4 rounded-full bg-surface-container-high text-on-surface text-xs font-bold truncate active:scale-95 transition-transform"
+                            >
+                              {variant.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       {ing.estimated && product && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 -mt-1">
                           <span className="flex flex-1 min-w-[160px] items-center gap-1 text-xs font-semibold text-on-surface-variant">

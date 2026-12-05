@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chosenProductName,
+  otherVariants,
+  sameProduct,
+  swappedQuantity,
   defaultIngredientAmount,
   ingredientFactor,
   ingredientGrams,
@@ -178,5 +182,54 @@ describe('supportedIngredientUnit', () => {
   it('rejects units the product cannot be measured in', () => {
     expect(supportedIngredientUnit(skyr, 'package')).toBeNull();
     expect(supportedIngredientUnit(skyr, 'tbsp')).toBeNull();
+  });
+});
+
+describe('ingredient variants', () => {
+  const semi = { id: 'm2', name: 'Mleko 2%', kcal: 50, protein: 3.4, fat: 2, carbs: 4.8 };
+  const full = { id: 'm3', name: 'Mleko 3,2%', kcal: 60, protein: 3.2, fat: 3.2, carbs: 4.7 };
+  const estimated = { id: '', name: 'Mleko 2%', kcal: 50, protein: 3.4, fat: 2, carbs: 4.8 };
+
+  it('compares products by identity or id', () => {
+    expect(sameProduct(semi, { ...semi })).toBe(true);
+    expect(sameProduct(estimated, estimated)).toBe(true);
+    expect(sameProduct(estimated, { ...estimated })).toBe(false);
+    expect(sameProduct(semi, full)).toBe(false);
+    expect(sameProduct(semi, null)).toBe(false);
+  });
+
+  it('offers only the variants other than the chosen product', () => {
+    const variants = [
+      { label: '2%', amount: 500, unit: 'ml', product: semi },
+      { label: '3,2%', amount: 500, unit: 'ml', product: full },
+    ];
+
+    expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: semi, variants })).toEqual([variants[1]]);
+    expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: full, variants })).toEqual([variants[0]]);
+    expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: null, variants })).toEqual([]);
+    expect(otherVariants({ name: 'Mleko', amount: 500, unit: 'ml', product: semi })).toEqual([]);
+  });
+
+  it('keeps the current amount when swapping and converts it only when the unit is missing', () => {
+    const milk = withMeasures({ ...semi, unit: '100ml' }, measure('cup', 250));
+    const carton = { id: 'm4', name: 'Mleko w kartonie', kcal: 500, protein: 34, fat: 20, carbs: 48, unit: 'pc' };
+    const spelt = withMeasures({ ...full, unit: '100g' }, measure('cup', 125));
+    const edited = { name: 'Mleko', amount: 250, unit: 'ml', product: milk };
+
+    expect(swappedQuantity(edited, { label: '3,2%', amount: 500, unit: 'ml', product: { ...full, unit: '100ml' } }))
+      .toEqual({ amount: 250, unit: 'ml' });
+    expect(swappedQuantity({ ...edited, amount: 2, unit: 'cup' }, { label: 'x', amount: 4, unit: 'cup', product: spelt }))
+      .toEqual({ amount: 2, unit: 'cup' });
+    expect(swappedQuantity({ ...edited, amount: 1, unit: 'cup' }, { label: 'x', amount: 500, unit: 'g', product: { ...full, unit: '100g' } }))
+      .toEqual({ amount: 250, unit: 'g' });
+    expect(swappedQuantity(edited, { label: 'karton', amount: 1, unit: 'piece', product: carton }))
+      .toEqual({ amount: 1, unit: 'piece' });
+  });
+
+  it('names the chosen product only when it differs from the ingredient name', () => {
+    expect(chosenProductName({ name: 'Mleko', amount: 1, unit: 'ml', product: semi })).toBe('Mleko 2%');
+    expect(chosenProductName({ name: ' mleko 2% ', amount: 1, unit: 'ml', product: semi })).toBeNull();
+    expect(chosenProductName({ name: 'Mleko', amount: 1, unit: 'ml', product: { ...semi, name: ' ' } })).toBeNull();
+    expect(chosenProductName({ name: 'Mleko', amount: 1, unit: 'ml', product: null })).toBeNull();
   });
 });

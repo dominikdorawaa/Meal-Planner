@@ -29,11 +29,45 @@ export interface IngredientAmount<P extends ScalableProduct = ScalableProduct> {
   product?: P | null;
 }
 
+export interface IngredientVariant {
+  label: string;
+  amount: number;
+  unit: string;
+  product: Product;
+}
+
 export interface IngredientDraft extends IngredientAmount<Product> {
   id?: string;
   name: string;
   estimated?: boolean;
   search?: string;
+  variants?: IngredientVariant[];
+}
+
+export function sameProduct(first: Product | null | undefined, second: Product | null | undefined): boolean {
+  if (!first || !second) return false;
+  return first === second || (Boolean(first.id) && first.id === second.id);
+}
+
+export function otherVariants(ingredient: IngredientDraft): IngredientVariant[] {
+  if (!ingredient.product || !ingredient.variants) return [];
+  return ingredient.variants.filter(variant => !sameProduct(variant.product, ingredient.product));
+}
+
+export function swappedQuantity(ingredient: IngredientDraft, variant: IngredientVariant): IngredientQuantity {
+  const unit = supportedIngredientUnit(variant.product, ingredient.unit);
+  if (unit) return { amount: ingredient.amount, unit };
+  if (isPerPiece(variant.product)) return { amount: variant.amount, unit: variant.unit };
+  const grams = ingredientGrams(ingredient);
+  const perUnit = measureBaseAmount(variant.product, variant.unit, 1);
+  if (grams && perUnit) return { amount: Math.max(0.1, Math.round((grams / perUnit) * 10) / 10), unit: variant.unit };
+  return { amount: variant.amount, unit: variant.unit };
+}
+
+export function chosenProductName(ingredient: IngredientDraft): string | null {
+  const name = ingredient.product?.name?.trim();
+  if (!name) return null;
+  return name.toLocaleLowerCase('pl') === ingredient.name.trim().toLocaleLowerCase('pl') ? null : name;
 }
 
 export interface Macros {

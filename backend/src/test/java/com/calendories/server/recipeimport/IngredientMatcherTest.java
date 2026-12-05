@@ -132,7 +132,7 @@ class IngredientMatcherTest {
     }
 
     private static ImportedIngredient imported(String name, double amount, String unit, Product product, String search) {
-        return new ImportedIngredient(name, amount, unit, product, false, search);
+        return new ImportedIngredient(name, amount, unit, product, false, search, List.of());
     }
 
     private JsonNode sentRequest(int call) {
@@ -275,6 +275,86 @@ class IngredientMatcherTest {
         assertThat(sent.path("candidates").path(0).path("name").asString()).isEqualTo("Oliwa z oliwek");
         assertThat(sent.path("candidates").path(0).path("measures").path("tbsp").asDouble()).isEqualTo(14);
         assertThat(sent.path("candidates").path(1).path("per").asString()).isEqualTo("100ml");
+    }
+
+    @Test
+    void offersOtherVariantsOfTheChosenProduct() {
+        Product semi = basic("Mleko 2%", "100ml");
+        Product full = product("Mleko 3,2%", "100ml");
+        Product light = product("Mleko 0,5%", "100ml");
+        Product chocolate = product("Mleko czekoladowe", "100ml");
+        found("mleko", semi, full, light, chocolate);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"label\": \"2%\", \"amount\": 500, \"unit\": \"ml\","
+                + " \"alternatives\": [{\"product\": 2, \"label\": \"3,2%\"}, {\"product\": 3, \"label\": \" \"}]}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 500, "ml", 500.0));
+
+        assertThat(ingredient.product()).isSameAs(semi);
+        assertThat(ingredient.variants()).containsExactly(
+                new ImportedVariant("2%", 500, "ml", semi),
+                new ImportedVariant("3,2%", 500, "ml", full),
+                new ImportedVariant("Mleko 0,5%", 500, "ml", light));
+        assertThat(IngredientMatcher.CHOOSE_PROMPT).contains("alternatives").contains("3,2%%");
+    }
+
+    @Test
+    void convertsTheAmountForAVariantWithoutTheChosenMeasure() {
+        Product milk = basic("Mleko 2%", "100ml");
+        Product carton = product("Mleko w kartonie", "pc");
+        found("mleko", milk, carton);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 500, \"unit\": \"ml\","
+                + " \"alternatives\": [{\"product\": 2, \"label\": \"karton\"}]}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 500, "ml", 500.0));
+
+        assertThat(ingredient.variants()).containsExactly(
+                new ImportedVariant("Mleko 2%", 500, "ml", milk),
+                new ImportedVariant("Karton", 1, "piece", carton));
+    }
+
+    @Test
+    void convertsEveryVariantFromTheRecipeAmountAndNotFromTheChosenMeasure() {
+        Product flour = basic("Mąka pszenna", "100g");
+        flour.addMeasure(kind("cup", 1000), 250);
+        Product spelt = product("Mąka orkiszowa", "100g");
+        spelt.addMeasure(kind("cup", 1000), 125);
+        found("mąka", flour, spelt);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"cup\","
+                + " \"alternatives\": [{\"product\": 2, \"label\": \"orkiszowa\"}]}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 500, "g", 500.0));
+
+        assertThat(ingredient.variants()).containsExactly(
+                new ImportedVariant("Mąka pszenna", 2, "cup", flour),
+                new ImportedVariant("Orkiszowa", 500, "g", spelt));
+    }
+
+    @Test
+    void skipsVariantsThatAreMissingRepeatedOrTheChosenOne() {
+        Product a = basic("Ser 1", "100g");
+        Product b = product("Ser 2", "100g");
+        Product c = product("Ser 3", "100g");
+        Product d = product("Ser 4", "100g");
+        Product e = product("Ser 5", "100g");
+        found("ser", a, b, c, d, e);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 100, \"unit\": \"g\", \"alternatives\": ["
+                + "{\"product\": 1}, {\"product\": 9}, {\"label\": \"bez id\"}, {\"product\": 2}, {\"product\": 2},"
+                + " {\"product\": 3}, {\"product\": 4}, {\"product\": 5}]}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Ser", "ser", 100, "g", 100.0));
+
+        assertThat(ingredient.variants()).extracting(ImportedVariant::product).containsExactly(a, b, c, d);
+    }
+
+    @Test
+    void offersNoVariantsWithoutAlternativesOrAi() {
+        Product flour = basic("Mąka", "100g");
+        found("mąka", flour, product("Mąka orkiszowa", "100g"));
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 250, \"unit\": \"g\", \"alternatives\": [{\"product\": 1}]}]}");
+
+        assertThat(matchOne(new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0)).variants()).isEmpty();
+        assertThat(match(requests(() -> false), new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0))
+                .getFirst().variants()).isEmpty();
     }
 
     @Test

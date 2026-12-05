@@ -49,6 +49,26 @@ describe('importedRecipeDraft', () => {
 
     expect(draft.ingredients.map(({ estimated, search }) => [estimated, search])).toEqual([[true, 'gochujang'], [false, undefined]]);
   });
+
+  it('keeps variants only for matched products that have something to swap to', () => {
+    const semi = { id: 'm2', name: 'Mleko 2%', kcal: 50, protein: 3.4, fat: 2, carbs: 4.8 };
+    const full = { id: 'm3', name: 'Mleko 3,2%', kcal: 60, protein: 3.2, fat: 3.2, carbs: 4.7 };
+    const variants = [
+      { label: '2%', amount: 500, unit: 'ml', product: semi },
+      { label: '3,2%', amount: 500, unit: 'ml', product: full },
+    ];
+    const draft = importedRecipeDraft({
+      ...RECIPE,
+      ingredients: [
+        { name: 'Mleko', amount: 500, unit: 'ml', product: semi, variants },
+        { name: 'Mleko', amount: 500, unit: 'ml', product: semi, variants: [variants[0]] },
+        { name: 'Mleko', amount: 500, unit: 'ml', product: null, variants },
+        { name: 'Mleko', amount: 500, unit: 'ml', product: semi, variants: null },
+      ],
+    });
+
+    expect(draft.ingredients.map(ingredient => ingredient.variants)).toEqual([variants, undefined, undefined, undefined]);
+  });
 });
 
 describe('isImportedRecipe', () => {
