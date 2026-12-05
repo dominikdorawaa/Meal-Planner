@@ -77,6 +77,7 @@ public class Recipe {
     private boolean saved;
 
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("position")
     private List<RecipeIngredient> ingredients;
 
     @CreationTimestamp
