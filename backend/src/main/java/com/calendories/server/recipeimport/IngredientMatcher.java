@@ -155,7 +155,7 @@ public class IngredientMatcher {
     }
 
     private static String label(String label, Product product) {
-        return label == null || label.isBlank() ? product.getName() : label;
+        return label == null || label.isBlank() ? product.getName() : IngredientNames.capitalize(label);
     }
 
     private List<Product> candidates(ExtractedIngredient ingredient, String email) {

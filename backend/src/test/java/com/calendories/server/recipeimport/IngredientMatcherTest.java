@@ -309,7 +309,7 @@ class IngredientMatcherTest {
 
         assertThat(ingredient.variants()).containsExactly(
                 new ImportedVariant("Mleko 2%", 500, "ml", milk),
-                new ImportedVariant("karton", 1, "piece", carton));
+                new ImportedVariant("Karton", 1, "piece", carton));
     }
 
     @Test
@@ -326,7 +326,7 @@ class IngredientMatcherTest {
 
         assertThat(ingredient.variants()).containsExactly(
                 new ImportedVariant("Mąka pszenna", 2, "cup", flour),
-                new ImportedVariant("orkiszowa", 500, "g", spelt));
+                new ImportedVariant("Orkiszowa", 500, "g", spelt));
     }
 
     @Test
