@@ -61,5 +61,5 @@ recipe-import:
   app-daily-limit: ${RECIPE_IMPORT_APP_DAILY_LIMIT:50}
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${RECIPE_IMPORT_MODEL:google/gemma-4-31b-it:free}
-    fallback-models: ${RECIPE_IMPORT_FALLBACK_MODELS:nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free}
+    model: ${RECIPE_IMPORT_MODEL:anthropic/claude-haiku-5.5}
+    fallback-models: ${RECIPE_IMPORT_FALLBACK_MODELS:openai/gpt-6-luna,google/gemini-2.5-flash-lite}

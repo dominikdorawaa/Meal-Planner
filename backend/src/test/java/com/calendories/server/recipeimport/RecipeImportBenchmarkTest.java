@@ -279,7 +279,7 @@ class RecipeImportBenchmarkTest {
         assertThat(RecipeImportBenchmark.shorten("x".repeat(400))).hasSize(303).endsWith("...");
         assertThat(RecipeImportBenchmark.number(2.0)).isEqualTo("2");
         assertThat(RecipeImportBenchmark.number(0.25)).isEqualTo("0.25");
-        assertThat(RecipeImportBenchmark.fileName("google/gemma:free")).isEqualTo("google_gemma_free");
+        assertThat(RecipeImportBenchmark.fileName("example/model:variant")).isEqualTo("example_model_variant");
         assertThat(RecipeImportBenchmark.summary(List.of(), List.of("a/model"))).doesNotContain("a/model");
     }
 }
