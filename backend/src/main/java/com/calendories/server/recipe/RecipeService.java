@@ -28,6 +28,7 @@ public class RecipeService {
     static final String STEP_NAME_TOO_LONG = "recipe.step-name-too-long";
     static final String TOO_MANY_IMAGES = "recipe.too-many-images";
     static final int MAX_IMAGES = 3;
+    static final int MAX_OVEN_TEMPERATURE = 300;
 
     private final RecipeRepository recipeRepository;
     private final SavedRecipeRepository savedRecipeRepository;
@@ -64,6 +65,8 @@ public class RecipeService {
         recipe.setVisibility(RecipeVisibility.PRIVATE);
         recipe.setIsArchived(false);
         recipe.setSteps(cleanSteps(recipe.getSteps()));
+        recipe.setOvenTemperature(cleanOvenTemperature(recipe.getOvenTemperature()));
+        recipe.setOvenMode(cleanOvenMode(recipe.getAppliance(), recipe.getOvenMode()));
         recipe.setImages(cleanImages(recipe.getImages()));
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
@@ -86,6 +89,9 @@ public class RecipeService {
         recipe.copyStoredNutrition(details);
         recipe.setPrepTime(details.getPrepTime());
         recipe.setPortions(details.getPortions());
+        recipe.setOvenTemperature(cleanOvenTemperature(details.getOvenTemperature()));
+        recipe.setAppliance(details.getAppliance());
+        recipe.setOvenMode(cleanOvenMode(details.getAppliance(), details.getOvenMode()));
         recipe.setSteps(cleanSteps(details.getSteps()));
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
@@ -124,6 +130,17 @@ public class RecipeService {
     public void unsave(UUID id, String email) {
         UUID userId = userService.requireUser(email).getId();
         savedRecipeRepository.deleteByUserIdAndRecipeId(userId, id);
+    }
+
+    static Integer cleanOvenTemperature(Integer temperature) {
+        if (temperature == null || temperature <= 0) {
+            return null;
+        }
+        return Math.min(temperature, MAX_OVEN_TEMPERATURE);
+    }
+
+    static OvenMode cleanOvenMode(CookingAppliance appliance, OvenMode mode) {
+        return appliance == CookingAppliance.AIR_FRYER ? null : mode;
     }
 
     private static List<RecipeStep> cleanSteps(List<RecipeStep> steps) {

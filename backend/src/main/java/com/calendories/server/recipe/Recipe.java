@@ -53,6 +53,19 @@ public class Recipe {
 
     private Double portions = 1.0;
 
+    @Column(name = "oven_temperature")
+    @JsonProperty("oven_temperature")
+    private Integer ovenTemperature;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "oven_mode", length = 20)
+    @JsonProperty("oven_mode")
+    private OvenMode ovenMode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CookingAppliance appliance;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "instructions")
     private List<RecipeStep> steps;

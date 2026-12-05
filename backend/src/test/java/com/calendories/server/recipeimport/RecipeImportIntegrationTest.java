@@ -4,6 +4,8 @@ import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
 import com.calendories.server.off.OffLookupService;
 import com.calendories.server.product.Product;
+import com.calendories.server.recipe.CookingAppliance;
+import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeStep;
@@ -97,7 +99,7 @@ class RecipeImportIntegrationTest {
     }
 
     private static ExtractedRecipe omelette(int dishPhoto) {
-        return new ExtractedRecipe("Omlet", 2, 15, List.of(
+        return new ExtractedRecipe("Omlet", 2, 15, 180, OvenMode.FAN, CookingAppliance.OVEN, List.of(
                 new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0),
                 new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0)),
                 List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
@@ -140,6 +142,9 @@ class RecipeImportIntegrationTest {
                 .andExpect(jsonPath("$.recipes[0].name").value("Omlet"))
                 .andExpect(jsonPath("$.recipes[0].portions").value(2.0))
                 .andExpect(jsonPath("$.recipes[0].prep_time").value(15))
+                .andExpect(jsonPath("$.recipes[0].oven_temperature").value(180))
+                .andExpect(jsonPath("$.recipes[0].oven_mode").value("FAN"))
+                .andExpect(jsonPath("$.recipes[0].appliance").value("OVEN"))
                 .andExpect(jsonPath("$.recipes[0].steps[0].text").value("Roztrzep jajka."))
                 .andExpect(jsonPath("$.recipes[0].image_url").value(nullValue()))
                 .andExpect(jsonPath("$.recipes[0].ingredients[0].name").value("Jajka"))

@@ -14,7 +14,8 @@ public class OpenRouterRecipeReader implements RecipeReader {
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
             Answer with one JSON object and nothing else, in this shape:
-            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "dish_photo": 0,
+            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_mode": "", "appliance": "",
+              "dish_photo": 0,
               "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
@@ -35,6 +36,13 @@ public class OpenRouterRecipeReader implements RecipeReader {
               amounts or preparation, for example "olive oil" for "2 tbsp of extra virgin olive oil". Write it in
               %s even when the source uses another language.
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
+            - "appliance" is "AIR_FRYER" when the recipe cooks in an air fryer, "OVEN" when it uses an oven, or ""
+              when it uses neither.
+            - "oven_temperature" is the temperature in degrees Celsius the recipe asks to preheat or cook at in that
+              appliance, converted from Fahrenheit when needed, or 0 when the recipe uses neither. When the recipe
+              uses several temperatures, give the first one.
+            - "oven_mode" is "TOP_BOTTOM" for top and bottom heat ("góra-dół"), "FAN" for fan or convection
+              ("termoobieg"), "GRILL" for the grill, or "" when the recipe does not say or uses an air fryer.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
             - Images are numbered from 1 in the order they are sent. Several images can show parts of one recipe.
             - "dish_photo" is the number of the image that mainly shows the prepared dish, not text, a screen or

@@ -23,6 +23,8 @@ import { LazyBarcodeScanner } from '../components/LazyBarcodeScanner';
 import { IngredientSearch } from '../components/IngredientSearch';
 import { IngredientAmountScreen } from '../components/IngredientAmountScreen';
 import { NewProductSheet, type NewProductDraft } from '../components/NewProductSheet';
+import { OvenField } from '../components/OvenField';
+import { appliance, ovenMode, ovenPayload, ovenTemperature, type Appliance, type OvenMode } from '../lib/oven';
 import { t } from '../i18n';
 import { useCloseOnBack } from '../lib/backNavigation';
 import { RecipePhotoSheet } from '../components/RecipePhotoSheet';
@@ -61,6 +63,9 @@ interface AmountTarget {
 interface RecipeDraft {
   name: string;
   prepTime: string;
+  ovenTemperature: string;
+  ovenMode: OvenMode | null;
+  appliance: Appliance | null;
   portions: string;
   images: RecipeImage[];
   ingredients: IngredientDraft[];
@@ -71,6 +76,9 @@ function draftSnapshot(draft: RecipeDraft): string {
   return JSON.stringify([
     draft.name,
     draft.prepTime,
+    draft.ovenTemperature,
+    draft.ovenMode,
+    usesOven(draft) ? draft.appliance ?? 'OVEN' : null,
     draft.portions,
     draft.images.map(({ url, focus_x, focus_y }) => [url, focus_x, focus_y]),
     draft.ingredients.map(({ name, amount, unit, product }) => [name, amount, unit, product?.id ?? null]),
@@ -78,7 +86,11 @@ function draftSnapshot(draft: RecipeDraft): string {
   ]);
 }
 
-const EMPTY_DRAFT: RecipeDraft = { name: '', prepTime: '', portions: '', images: [], ingredients: [], instructions: [] };
+function usesOven(draft: RecipeDraft): boolean {
+  return draft.ovenTemperature !== '' || draft.ovenMode !== null || draft.appliance === 'AIR_FRYER';
+}
+
+const EMPTY_DRAFT: RecipeDraft = { name: '', prepTime: '', ovenTemperature: '', ovenMode: null, appliance: null, portions: '', images: [], ingredients: [], instructions: [] };
 
 export default function AddRecipe() {
   const { id } = useParams();
@@ -94,6 +106,13 @@ export default function AddRecipe() {
 
   const [name, setName] = useState(initial.name);
   const [prepTime, setPrepTime] = useState(initial.prepTime);
+  const [ovenTemperatureInput, setOvenTemperatureInput] = useState(initial.ovenTemperature);
+  const [ovenModeInput, setOvenModeInput] = useState<OvenMode | null>(initial.ovenMode);
+  const [applianceInput, setApplianceInput] = useState<Appliance>(initial.appliance ?? 'OVEN');
+  const [ovenEnabled, setOvenEnabled] = useState(usesOven(initial));
+  const ovenTemperatureValue = ovenEnabled ? ovenTemperatureInput : '';
+  const applianceValue = ovenEnabled ? applianceInput : null;
+  const ovenModeValue = applianceValue === 'OVEN' ? ovenModeInput : null;
   const [portions, setPortions] = useState(initial.portions);
   const [images, setImages] = useState<RecipeImage[]>(initial.images);
 
@@ -124,7 +143,7 @@ export default function AddRecipe() {
   const isUploadingPhoto = uploadingCount > 0;
   const missingProducts = ingredientsWithoutProduct(ingredients).length > 0;
   const hasUnsavedChanges = savedSnapshot !== null
-    && draftSnapshot({ name, prepTime, portions, images, ingredients, instructions }) !== savedSnapshot;
+    && draftSnapshot({ name, prepTime, ovenTemperature: ovenTemperatureValue, ovenMode: ovenModeValue, appliance: applianceValue, portions, images, ingredients, instructions }) !== savedSnapshot;
 
   const closeIngredientSearch = () => {
     setShowIngredientSearch(false);
@@ -149,6 +168,9 @@ export default function AddRecipe() {
         const loaded: RecipeDraft = {
           name: recipe.name,
           prepTime: recipe.prep_time ? recipe.prep_time.toString() : '',
+          ovenTemperature: ovenTemperature(recipe.oven_temperature)?.toString() ?? '',
+          ovenMode: ovenMode(recipe.oven_mode),
+          appliance: appliance(recipe.appliance),
           portions: recipe.portions ? recipe.portions.toString() : '1',
           images: recipeImages(recipe),
           instructions: stepsOfRecipe(recipe).map(step => newStepDraft(step)),
@@ -162,6 +184,10 @@ export default function AddRecipe() {
         };
         setName(loaded.name);
         setPrepTime(loaded.prepTime);
+        setOvenTemperatureInput(loaded.ovenTemperature);
+        setOvenModeInput(loaded.ovenMode);
+        setApplianceInput(loaded.appliance ?? 'OVEN');
+        setOvenEnabled(usesOven(loaded));
         setPortions(loaded.portions);
         setImages(loaded.images);
         setInstructions(loaded.instructions);
@@ -304,6 +330,7 @@ export default function AddRecipe() {
         carbs: calculated.carbs > 0 ? calculated.carbs : baseMacros.c,
         images,
         prep_time: parseInt(prepTime) || 0,
+        ...ovenPayload(ovenTemperatureValue, ovenModeValue, applianceValue),
         portions: portionCount,
         ...stepsPayload(instructions),
         ingredients: ready.map(ing => ({
@@ -505,6 +532,17 @@ export default function AddRecipe() {
             />
           </div>
         </div>
+
+        <OvenField
+          enabled={ovenEnabled}
+          onEnabledChange={setOvenEnabled}
+          appliance={applianceInput}
+          onApplianceChange={setApplianceInput}
+          temperature={ovenTemperatureInput}
+          mode={ovenModeInput}
+          onTemperatureChange={setOvenTemperatureInput}
+          onModeChange={setOvenModeInput}
+        />
 
         <section className="flex flex-col gap-2.5 mt-1">
           <h2 className={`${SECTION_LABEL_CLASS} px-1`}>{t('recipeForm.ingredients')}</h2>

@@ -25,7 +25,7 @@ class BenchmarkExpectationTest {
     }
 
     private static ExtractedRecipe recipe(double portions, List<String> steps, ExtractedIngredient... ingredients) {
-        return new ExtractedRecipe("Ciasto", portions, 0, List.of(ingredients),
+        return new ExtractedRecipe("Ciasto", portions, 0, null, null, null, List.of(ingredients),
                 steps.stream().map(RecipeStep::fromText).toList(), 0);
     }
 

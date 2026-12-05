@@ -138,6 +138,52 @@ describe('RecipeDetails loading', () => {
     expect(mocks.getRecipe).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the oven preheat above the steps', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_temperature: 180, oven_mode: 'FAN' });
+    renderDetails();
+
+    const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
+    expect(oven.textContent).toContain('180°C');
+    expect(oven.textContent).toContain(t('oven.mode.FAN'));
+    const heading = screen.getByRole('heading', { name: t('recipeDetails.steps') });
+    expect(heading.compareDocumentPosition(oven) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(oven.compareDocumentPosition(screen.getByText('Pokrój banana')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the oven preheat when the recipe has no steps', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, instructions: [], oven_temperature: 200 });
+    renderDetails();
+
+    const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
+    expect(oven.textContent).toContain('200°C');
+    expect(screen.queryByRole('heading', { name: t('recipeDetails.steps') })).toBeNull();
+  });
+
+  it('shows the oven mode alone when the recipe gives no temperature', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_mode: 'GRILL' });
+    renderDetails();
+
+    const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
+    expect(oven.textContent).toContain(t('oven.mode.GRILL'));
+    expect(oven.textContent).not.toContain('°C');
+  });
+
+  it('tells to preheat the air fryer without oven modes', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, appliance: 'AIR_FRYER', oven_temperature: 200, oven_mode: 'FAN' });
+    renderDetails();
+
+    const fryer = await screen.findByRole('region', { name: t('oven.preheat.AIR_FRYER') });
+    expect(fryer.textContent).toContain('200°C');
+    expect(fryer.textContent).not.toContain(t('oven.mode.FAN'));
+  });
+
+  it('hides the oven when the recipe does not use it', async () => {
+    renderDetails();
+
+    expect(await screen.findByRole('heading', { name: 'Owsianka bananowa' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: t('oven.preheat.OVEN') })).toBeNull();
+  });
+
   it('shows no status message when the recipe opens', async () => {
     const { container } = renderDetails();
 
