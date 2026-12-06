@@ -9,6 +9,7 @@ import java.util.List;
 
 public record ImportedRecipe(String name, double portions, @JsonProperty("prep_time") int prepTime,
                              @JsonProperty("oven_temperature") Integer ovenTemperature,
+                             @JsonProperty("oven_time") Integer ovenTime,
                              @JsonProperty("oven_mode") OvenMode ovenMode,
                              CookingAppliance appliance,
                              List<ImportedIngredient> ingredients, List<RecipeStep> steps,
@@ -16,7 +17,7 @@ public record ImportedRecipe(String name, double portions, @JsonProperty("prep_t
                              @JsonProperty("source_url") String sourceUrl) {
 
     ImportedRecipe withImageUrl(String url) {
-        return new ImportedRecipe(name, portions, prepTime, ovenTemperature, ovenMode, appliance, ingredients, steps,
-                url, sourceUrl);
+        return new ImportedRecipe(name, portions, prepTime, ovenTemperature, ovenTime, ovenMode, appliance, ingredients,
+                steps, url, sourceUrl);
     }
 }

@@ -19,7 +19,7 @@ class ExtractedRecipeParserTest {
         String content = """
                 ```json
                 {"recipes": [{"name": " Omlet ", "portions": 2, "prep_time": 15, "dish_photo": 2,
-                  "oven_temperature": "180", "oven_mode": " fan ", "appliance": "oven",
+                  "oven_temperature": "180", "oven_time": "24.6", "oven_mode": " fan ", "appliance": "oven",
                   "ingredients": [{"name": "Jajka", "search": "jajko", "amount": 3, "unit": "piece", "grams": 150}],
                   "steps": [{"name": "Start", "text": "Roztrzep jajka."}, "Smaż 5 minut."]}]}
                 ```
@@ -33,6 +33,7 @@ class ExtractedRecipeParserTest {
             assertThat(recipe.prepTime()).isEqualTo(15);
             assertThat(recipe.dishPhoto()).isEqualTo(2);
             assertThat(recipe.ovenTemperature()).isEqualTo(180);
+            assertThat(recipe.ovenTime()).isEqualTo(25);
             assertThat(recipe.ovenMode()).isEqualTo(OvenMode.FAN);
             assertThat(recipe.appliance()).isEqualTo(CookingAppliance.OVEN);
             assertThat(recipe.ingredients()).containsExactly(new ExtractedIngredient("Jajka", "jajko", 3, "piece", 150.0));
@@ -142,7 +143,7 @@ class ExtractedRecipeParserTest {
     void usesDefaultsAndRoundsPortionsToHalves() {
         String content = """
                 {"recipes": [{"name": "Zupa", "portions": 2.3, "prep_time": "abc", "oven_temperature": 0,
-                  "oven_mode": "microwave",
+                  "oven_time": -5, "oven_mode": "microwave",
                   "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}], "steps": [{"text": " "}, 5]}]}
                 """;
 
@@ -151,6 +152,7 @@ class ExtractedRecipeParserTest {
         assertThat(recipe.portions()).isEqualTo(2.5);
         assertThat(recipe.prepTime()).isZero();
         assertThat(recipe.ovenTemperature()).isNull();
+        assertThat(recipe.ovenTime()).isNull();
         assertThat(recipe.ovenMode()).isNull();
         assertThat(recipe.appliance()).isNull();
         assertThat(recipe.dishPhoto()).isZero();
@@ -318,5 +320,59 @@ class ExtractedRecipeParserTest {
 
         assertThat(ExtractedRecipeParser.parse(content).getFirst().ingredients().getFirst().section())
                 .hasSize(IngredientSections.MAX_LENGTH).startsWith("Aaa");
+    }
+
+    @Test
+    void keepsOtherFoodsTheSourceAllowsForAnIngredient() {
+        String content = """
+                {"recipes": [{"name": "Bowl", "ingredients": [
+                  {"name": "Ryż", "search": "ryż", "amount": 100, "unit": "g", "alternatives": [
+                    {"name": "kasza jaglana", "search": "kasza jaglana"}, "Komosa ryżowa", {"name": "ryż"},
+                    {"name": " "}, {"name": "Kasza Jaglana"}, {"name": "Bulgur"}]},
+                  {"name": "Sól", "amount": 1, "unit": "pinch"}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients.getFirst().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana"),
+                new ExtractedIngredient.Alternative("Komosa ryżowa", "Komosa ryżowa"));
+        assertThat(ingredients.getLast().alternatives()).isEmpty();
+    }
+
+    @Test
+    void keepsTheOwnAmountOfAnotherFood() {
+        String content = """
+                {"recipes": [{"name": "Ciasto", "ingredients": [
+                  {"name": "Masło", "amount": 100, "unit": "g", "grams": 100, "alternatives": [
+                    {"name": "Olej kokosowy", "amount": 80, "unit": "gram", "grams": 80},
+                    {"name": "Margaryna", "amount": "0,1", "unit": "kg"}]},
+                  {"name": "Mleko", "amount": 200, "unit": "ml", "alternatives": [{"name": "Woda", "grams": 150}]}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients.getFirst().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Olej kokosowy", "Olej kokosowy", 80.0, "g", 80.0),
+                new ExtractedIngredient.Alternative("Margaryna", "Margaryna", 100.0, "g", null));
+        assertThat(ingredients.getLast().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Woda", "Woda", 150.0, "g", 150.0));
+    }
+
+    @Test
+    void keepsAlternativesWhenGroupingIntoSections() {
+        String content = """
+                {"recipes": [{"name": "Bowl", "ingredients": [
+                  {"name": "Ryż", "amount": 100, "unit": "g", "section": "Baza", "alternatives": [{"name": "Kasza"}]},
+                  {"name": "Sos sojowy", "amount": 20, "unit": "ml", "section": "Sos"}
+                ]}]}
+                """;
+
+        ExtractedIngredient rice = ExtractedRecipeParser.parse(content).getFirst().ingredients().getFirst();
+
+        assertThat(rice.section()).isEqualTo("Baza");
+        assertThat(rice.alternatives()).containsExactly(new ExtractedIngredient.Alternative("Kasza", "Kasza"));
     }
 }

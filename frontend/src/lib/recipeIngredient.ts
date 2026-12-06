@@ -6,6 +6,7 @@ import {
   defaultMeasureAmount,
   findMeasure,
   isBaseMeasure,
+  isBaseUnit,
   isPerPiece,
   measureBaseAmount,
   PIECE_CODE,
@@ -34,6 +35,7 @@ export interface IngredientVariant {
   amount: number;
   unit: string;
   product: Product;
+  name?: string | null;
 }
 
 export interface IngredientDraft extends IngredientAmount<Product> {
@@ -58,6 +60,7 @@ export function otherVariants(ingredient: IngredientDraft): IngredientVariant[] 
 }
 
 export function swappedQuantity(ingredient: IngredientDraft, variant: IngredientVariant): IngredientQuantity {
+  if (variant.name && variant.name !== ingredient.name) return { amount: variant.amount, unit: variant.unit };
   const unit = supportedIngredientUnit(variant.product, ingredient.unit);
   if (unit) return { amount: ingredient.amount, unit };
   if (isPerPiece(variant.product)) return { amount: variant.amount, unit: variant.unit };
@@ -91,6 +94,7 @@ export function ingredientUnits(product: ScalableProduct): IngredientUnit[] {
 }
 
 export function supportedIngredientUnit(product: ScalableProduct, unit: string): IngredientUnit | null {
+  if (isBaseUnit(product, unit)) return unit;
   return findMeasure(product, unit)?.code ?? null;
 }
 
@@ -159,7 +163,7 @@ export function ingredientUnitLabel(unit: string, amount = 1, product?: Scalable
 
 export function ingredientBaseAmountLabel(ingredient: IngredientAmount): string | null {
   const product = ingredient.product;
-  if (!product || isBaseMeasure(product, ingredient.unit)) return null;
+  if (!product || isBaseMeasure(product, ingredient.unit) || isBaseUnit(product, ingredient.unit)) return null;
   const grams = ingredientGrams(ingredient);
   return grams == null ? null : `${formatCompactNumber(grams, 1)} ${baseMeasureCode(product)}`;
 }

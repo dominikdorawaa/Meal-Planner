@@ -99,7 +99,7 @@ class RecipeImportIntegrationTest {
     }
 
     private static ExtractedRecipe omelette(int dishPhoto) {
-        return new ExtractedRecipe("Omlet", 2, 15, 180, OvenMode.FAN, CookingAppliance.OVEN, List.of(
+        return new ExtractedRecipe("Omlet", 2, 15, 180, 25, OvenMode.FAN, CookingAppliance.OVEN, List.of(
                 new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0, "Omlet"),
                 new ExtractedIngredient("Pasta xqzv", "xqzvxqzv", 1, "tbsp", 18.0, "Do podania")),
                 List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
@@ -143,6 +143,7 @@ class RecipeImportIntegrationTest {
                 .andExpect(jsonPath("$.recipes[0].portions").value(2.0))
                 .andExpect(jsonPath("$.recipes[0].prep_time").value(15))
                 .andExpect(jsonPath("$.recipes[0].oven_temperature").value(180))
+                .andExpect(jsonPath("$.recipes[0].oven_time").value(25))
                 .andExpect(jsonPath("$.recipes[0].oven_mode").value("FAN"))
                 .andExpect(jsonPath("$.recipes[0].appliance").value("OVEN"))
                 .andExpect(jsonPath("$.recipes[0].steps[0].text").value("Roztrzep jajka."))

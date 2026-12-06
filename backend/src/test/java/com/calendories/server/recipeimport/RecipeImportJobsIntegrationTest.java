@@ -327,7 +327,7 @@ class RecipeImportJobsIntegrationTest {
         List<RecipeImport> found = List.of(imports.findById(expired.getId()).orElseThrow());
         doAnswer(invocation -> {
             RecipeImport saved = imports.findById(expired.getId()).orElseThrow();
-            ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, List.of(), List.of(),
+            ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, null, List.of(), List.of(),
                     "https://cdn.example.com/raced.png", null);
             saved.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, ImportItemState.SAVED))));
             imports.save(saved);
@@ -554,7 +554,7 @@ class RecipeImportJobsIntegrationTest {
     private RecipeImport ready(User user, Instant createdAt, ImportItemState state, String photo) {
         RecipeImport recipeImport = new RecipeImport(user.getId(), null, "pl", createdAt);
         recipeImport.setStatus(RecipeImportStatus.READY);
-        ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, List.of(), List.of(), photo, null);
+        ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, null, List.of(), List.of(), photo, null);
         recipeImport.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, state))));
         return imports.save(recipeImport);
     }
@@ -614,14 +614,14 @@ class RecipeImportJobsIntegrationTest {
     }
 
     private static ExtractedRecipe omelette(int dishPhoto) {
-        return new ExtractedRecipe("Omlet", 2, 15, 180, OvenMode.FAN, CookingAppliance.OVEN, List.of(
+        return new ExtractedRecipe("Omlet", 2, 15, 180, 25, OvenMode.FAN, CookingAppliance.OVEN, List.of(
                 new ExtractedIngredient("Jajka", "Jajko", 3, "piece", 150.0, "Omlet"),
                 new ExtractedIngredient("Sól", "sól", 1, "pinch", 1.0, "Do podania")),
                 List.of(new RecipeStep(null, "Roztrzep jajka.")), dishPhoto);
     }
 
     private static ExtractedRecipe pancakes() {
-        return new ExtractedRecipe("Naleśniki", 4, 30, null, null, null, List.of(
+        return new ExtractedRecipe("Naleśniki", 4, 30, null, null, null, null, List.of(
                 new ExtractedIngredient("Mąka", "mąka", 250, "g", 250.0)),
                 List.of(new RecipeStep(null, "Wymieszaj.")), 0);
     }

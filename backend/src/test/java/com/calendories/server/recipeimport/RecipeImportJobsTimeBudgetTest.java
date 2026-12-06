@@ -84,7 +84,7 @@ class RecipeImportJobsTimeBudgetTest {
         userRepository.save(user);
         when(reader.read(any(), any())).thenAnswer(invocation -> {
             Thread.sleep(Duration.ofMillis(400));
-            return List.of(new ExtractedRecipe("Omlet", 1, 0, null, null, null,
+            return List.of(new ExtractedRecipe("Omlet", 1, 0, null, null, null, null,
                     List.of(new ExtractedIngredient("Jajka", "jajko", 2, "piece", 100.0)),
                     List.of(new RecipeStep(null, "Usmaż.")), 1));
         });

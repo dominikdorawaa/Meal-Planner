@@ -14,9 +14,10 @@ public class OpenRouterRecipeReader implements RecipeReader {
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
             Answer with one JSON object and nothing else, in this shape:
-            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_mode": "", "appliance": "",
+            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_time": 0, "oven_mode": "", "appliance": "",
               "dish_photo": 0,
-              "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0, "section": ""}],
+              "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0, "section": "",
+                "alternatives": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}]}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
             - Write every name, ingredient and step in %s, translating when the source uses another language.
@@ -39,12 +40,21 @@ public class OpenRouterRecipeReader implements RecipeReader {
               "To serve", written in %s without a colon. Use "" when the ingredient has no such heading, when the
               heading only says "Ingredients" and when the source does not split its ingredients into groups. Never
               group ingredients yourself when the source does not.
+            - When the source lets the cook pick one of several foods for one ingredient, for example "rice or
+              millet", "name" and "search" describe the first food and "alternatives" lists the other foods with
+              their own "name" and "search" in %s. Give each of them "amount", "unit" and "grams" like for an
+              ingredient, using its own amount when the source gives one, for example "100 g butter or 80 g
+              coconut oil", and the amount of the first food otherwise. Otherwise "alternatives" is an empty list.
+              Never list brands, optional extras or other variants of the same food there.
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - "appliance" is "AIR_FRYER" when the recipe cooks in an air fryer, "OVEN" when it uses an oven, or ""
               when it uses neither.
             - "oven_temperature" is the temperature in degrees Celsius the recipe asks to preheat or cook at in that
               appliance, converted from Fahrenheit when needed, or 0 when the recipe uses neither. When the recipe
               uses several temperatures, give the first one.
+            - "oven_time" is how many minutes the dish stays in that appliance, adding up every stage of baking or
+              air frying, or 0 when the recipe does not say or uses neither. When the source gives a range, use the
+              longer time.
             - "oven_mode" is "TOP_BOTTOM" for top and bottom heat ("góra-dół"), "FAN" for fan or convection
               ("termoobieg"), "GRILL" for the grill, or "" when the recipe does not say or uses an air fryer.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
@@ -69,7 +79,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
 
     static String prompt(Locale language) {
         String languageName = language.getDisplayLanguage(Locale.ENGLISH);
-        return PROMPT.formatted(languageName, languageName, languageName, languageName);
+        return PROMPT.formatted(languageName, languageName, languageName, languageName, languageName);
     }
 
     static List<Map<String, Object>> parts(ImportSource source) {

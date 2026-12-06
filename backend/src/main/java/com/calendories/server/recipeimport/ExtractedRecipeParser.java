@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,7 @@ final class ExtractedRecipeParser {
             "liters", new Measure(1000, "ml"));
     static final int MAX_RECIPES = 5;
     static final int MAX_INGREDIENTS = 50;
+    static final int MAX_ALTERNATIVES = 2;
     static final int MAX_STEPS = 30;
     static final int MAX_NAME_LENGTH = 255;
     static final int MAX_STEP_TEXT_LENGTH = 2000;
@@ -67,7 +69,7 @@ final class ExtractedRecipeParser {
             List<ExtractedIngredient> ingredients = ingredients(node.path("ingredients"));
             if (!name.isEmpty() && !ingredients.isEmpty() && recipes.size() < MAX_RECIPES) {
                 recipes.add(new ExtractedRecipe(name, portions(node), prepTime(node),
-                        ovenTemperature(node), ovenMode(node), appliance(node), ingredients,
+                        ovenTemperature(node), ovenTime(node), ovenMode(node), appliance(node), ingredients,
                         steps(node.path("steps")), dishPhoto(node.path("dish_photo"))));
             }
         }
@@ -107,9 +109,23 @@ final class ExtractedRecipeParser {
             Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
             Measure measure = measure(unit, amount, grams);
             ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, measure.amount(),
-                    measure.unit(), grams, section(node.path("section"))));
+                    measure.unit(), grams, section(node.path("section")), alternatives(node.path("alternatives"), name)));
         }
         return grouped(ingredients);
+    }
+
+    private static List<ExtractedIngredient.Alternative> alternatives(JsonNode nodes, String ingredientName) {
+        Set<String> seen = new HashSet<>(Set.of(ingredientName.toLowerCase(Locale.ROOT)));
+        List<ExtractedIngredient.Alternative> alternatives = new ArrayList<>();
+        for (JsonNode node : nodes) {
+            String name = IngredientNames.capitalize(node.isString() ? limited(node.asString(), MAX_NAME_LENGTH)
+                    : text(node, "name", MAX_NAME_LENGTH));
+            String search = node.isString() ? "" : text(node, "search", MAX_NAME_LENGTH);
+            if (!name.isEmpty() && alternatives.size() < MAX_ALTERNATIVES && seen.add(name.toLowerCase(Locale.ROOT))) {
+                alternatives.add(alternative(node, name, search.isEmpty() ? name : search));
+            }
+        }
+        return alternatives;
     }
 
     private static List<ExtractedIngredient> grouped(List<ExtractedIngredient> ingredients) {
@@ -203,6 +219,22 @@ final class ExtractedRecipeParser {
     private static Integer ovenTemperature(JsonNode node) {
         Double degrees = positive(node.path("oven_temperature"), MAX_OVEN_TEMPERATURE);
         return degrees == null ? null : (int) Math.round(degrees);
+    }
+
+    private static ExtractedIngredient.Alternative alternative(JsonNode node, String name, String search) {
+        Double grams = positive(node.path("grams"), MAX_AMOUNT);
+        Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
+        if (amount == null && grams == null) {
+            return new ExtractedIngredient.Alternative(name, search);
+        }
+        String unit = node.path("unit").asString("").trim().toLowerCase(Locale.ROOT);
+        Measure measure = measure(unit, amount, grams);
+        return new ExtractedIngredient.Alternative(name, search, measure.amount(), measure.unit(), grams);
+    }
+
+    private static Integer ovenTime(JsonNode node) {
+        Double minutes = positive(node.path("oven_time"), MAX_PREP_MINUTES);
+        return minutes == null ? null : (int) Math.round(minutes);
     }
 
     private static OvenMode ovenMode(JsonNode node) {

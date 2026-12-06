@@ -11,7 +11,7 @@ import { recipeImages } from '../lib/recipeImage';
 import { NutritionSummary } from '../components/NutritionSummary';
 import { recipeExtraNutrients, type ExtraNutrient } from '../lib/nutrients';
 import { addSelectionAfterItem, readPlanSelection } from '../lib/planSelection';
-import { groupBySection, sectionsFromIngredients } from '../lib/ingredientSections';
+import { groupBySection, sectionHeading, sectionsFromIngredients } from '../lib/ingredientSections';
 import { ingredientBaseAmountLabel, ingredientGrams, ingredientNutrition, ingredientsWithoutProduct, ingredientUnitLabel } from '../lib/recipeIngredient';
 import { mealColor, mealTypeName, profileMealTypes } from '../lib/mealTypes';
 import { announceDeletedRecipe } from '../lib/deletedRecipe';
@@ -489,10 +489,10 @@ export function RecipeDetails() {
               )}
             </div>
 
-            {ingredientGroups.map(group => (
-              <div key={group.section?.name ?? 'all'} className="flex flex-col">
+            {ingredientGroups.map((group, groupIndex) => (
+              <div key={group.section?.name ?? 'all'} className={`flex flex-col ${groupIndex > 0 ? 'mt-5 pt-4 border-t border-outline-variant/20' : ''}`}>
                 {group.section && (
-                  <h3 className="mt-4 mb-1 font-headline font-bold text-[15px] text-on-surface">{group.section.name}</h3>
+                  <h3 className={`${groupIndex > 0 ? '' : 'mt-4'} mb-1 font-headline font-bold text-[15px] text-on-surface`}>{sectionHeading(group.section.name)}</h3>
                 )}
                 <div className="flex flex-col divide-y divide-outline-variant/10">
                   {group.items.map(({ ingredient: ing, index: idx }) => {

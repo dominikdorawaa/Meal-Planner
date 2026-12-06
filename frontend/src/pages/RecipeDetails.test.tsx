@@ -139,11 +139,12 @@ describe('RecipeDetails loading', () => {
   });
 
   it('shows the oven preheat above the steps', async () => {
-    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_temperature: 180, oven_mode: 'FAN' });
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_temperature: 180, oven_time: 40, oven_mode: 'FAN' });
     renderDetails();
 
     const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
     expect(oven.textContent).toContain('180°C');
+    expect(oven.textContent).toContain(t('recipes.minutes', { count: 40 }));
     expect(oven.textContent).toContain(t('oven.mode.FAN'));
     const heading = screen.getByRole('heading', { name: t('recipeDetails.steps') });
     expect(heading.compareDocumentPosition(oven) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -277,13 +278,13 @@ describe('RecipeDetails loading', () => {
       ...OWN_RECIPE,
       ingredients: [
         { id: 'i1', name: 'Banan', amount: 300, unit: 'g', section: 'Marynata', product: BANANA },
-        { id: 'i2', name: 'Banan', amount: 100, unit: 'g', section: 'Sos', product: BANANA },
+        { id: 'i2', name: 'Banan', amount: 100, unit: 'g', section: 'Sos:', product: BANANA },
       ],
     });
     renderDetails();
 
-    expect(await screen.findByRole('heading', { name: 'Marynata' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Sos' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Marynata:' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sos:' })).toBeTruthy();
     const [marinade, sauce] = screen.getAllByTestId('recipe-ingredient');
     expect(within(marinade).getByText(/^300 g/)).toBeTruthy();
     expect(within(sauce).getByText(/^100 g/)).toBeTruthy();

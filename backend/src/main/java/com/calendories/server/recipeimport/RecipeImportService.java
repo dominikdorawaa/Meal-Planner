@@ -94,7 +94,7 @@ public class RecipeImportService {
                 providerRequests(userId, deadline)).iterator();
         List<ImportedRecipe> recipes = extracted.stream()
                 .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
-                        recipe.ovenTemperature(), recipe.ovenMode(), recipe.appliance(),
+                        recipe.ovenTemperature(), recipe.ovenTime(), recipe.ovenMode(), recipe.appliance(),
                         recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
                         recipe.steps(), null, source.sourceUrl()))
                 .toList();

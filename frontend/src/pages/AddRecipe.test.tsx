@@ -321,19 +321,20 @@ describe('AddRecipe saving', () => {
   it('keeps the oven of an edited recipe and lets the user turn its mode off', async () => {
     mocks.getRecipe.mockResolvedValue({
       id: 'r1', name: 'Zapiekanka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
-      oven_temperature: 190, oven_mode: 'FAN', ingredients: [],
+      oven_temperature: 190, oven_time: 50, oven_mode: 'FAN', ingredients: [],
     });
     renderAddRecipe('/edit-recipe/r1');
 
     const fan = await screen.findByRole('button', { name: t('oven.mode.FAN') });
     expect((screen.getByLabelText(t('recipeForm.ovenTemperature')) as HTMLInputElement).value).toBe('190');
+    expect((screen.getByLabelText(t('recipeForm.ovenMinutes')) as HTMLInputElement).value).toBe('50');
     expect(fan.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(fan);
     expect(fan.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
 
     await screen.findByText('recipes screen');
-    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: 190, oven_mode: null }));
+    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: 190, oven_time: 50, oven_mode: null }));
   });
 
   it('loads, checks and saves the source link of an edited recipe', async () => {
@@ -946,6 +947,7 @@ describe('AddRecipe portions and errors', () => {
     expect(screen.queryByLabelText(t('recipeForm.ovenTemperature'))).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: t('recipeForm.oven') }));
     fireEvent.change(screen.getByLabelText(t('recipeForm.ovenTemperature')), { target: { value: '180' } });
+    fireEvent.change(screen.getByLabelText(t('recipeForm.ovenMinutes')), { target: { value: '35' } });
     fireEvent.click(screen.getByRole('button', { name: t('oven.mode.GRILL') }));
     fireEvent.click(screen.getByRole('button', { name: t('oven.mode.FAN') }));
     await pickSkyr();
@@ -961,6 +963,7 @@ describe('AddRecipe portions and errors', () => {
       prep_time: 15,
       appliance: 'OVEN',
       oven_temperature: 180,
+      oven_time: 35,
       oven_mode: 'FAN',
       kcal: 65,
       protein: 12,
@@ -1132,6 +1135,7 @@ describe('AddRecipe imported recipe', () => {
     portions: 2,
     prep_time: 15,
     oven_temperature: 200,
+    oven_time: 20,
     oven_mode: 'TOP_BOTTOM',
     image_url: 'https://cdn.example.com/dish.jpg',
     steps: [{ name: null, text: 'Roztrzep jajka.' }],
@@ -1162,6 +1166,7 @@ describe('AddRecipe imported recipe', () => {
     expect(value(t('recipeForm.prepTime'))).toBe('15');
     expect(value(t('recipeForm.portions'))).toBe('2');
     expect(value(t('recipeForm.ovenTemperature'))).toBe('200');
+    expect(value(t('recipeForm.ovenMinutes'))).toBe('20');
     expect(screen.getByRole('button', { name: t('oven.mode.TOP_BOTTOM') }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByDisplayValue('Roztrzep jajka.')).toBeTruthy();
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/dish.jpg');
@@ -1183,6 +1188,7 @@ describe('AddRecipe imported recipe', () => {
       prep_time: 15,
       appliance: 'OVEN',
       oven_temperature: 200,
+      oven_time: 20,
       oven_mode: 'TOP_BOTTOM',
       portions: 2,
       images: [{ url: 'https://cdn.example.com/dish.jpg' }],
@@ -1280,13 +1286,13 @@ describe('AddRecipe imported recipe', () => {
 
     expect(ingredientRow('Jajka').textContent).toContain('Jajko');
     expect(ingredientRow('Mleko').textContent).toContain('Mleko 2%');
-    expect(ingredientRow('Mleko').textContent).toContain('250 kcal');
+    expect(ingredientRow('Mleko').textContent).not.toContain('kcal');
     expect(screen.queryByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '2%' }) })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '3,2%' }) }));
 
     expect(ingredientRow('Mleko').textContent).toContain('Mleko 3,2%');
-    expect(ingredientRow('Mleko').textContent).toContain('300 kcal');
+    expect(ingredientRow('Mleko').textContent).not.toContain('kcal');
     expect(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '2%' }) })).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Mleko', variant: '3,2%' }) })).toBeNull();
 
@@ -1299,13 +1305,54 @@ describe('AddRecipe imported recipe', () => {
     });
   });
 
+  it('shows the chosen product instead of calories when it differs from the ingredient name', () => {
+    const RICE = { id: 'r1', name: 'Ryż biały', kcal: 350, protein: 7, fat: 1, carbs: 78, unit: '100g' };
+    renderImported({
+      importedRecipe: { ...imported, ingredients: [imported.ingredients[0], { name: 'Ryż', amount: 100, unit: 'g', product: RICE }] },
+    });
+
+    const rice = ingredientRow('Ryż');
+    expect(within(rice).getByText('Ryż biały')).toBeTruthy();
+    expect(within(rice).queryByText(/kcal/)).toBeNull();
+  });
+
+  it('swaps an ingredient for another food the recipe allows and renames it', async () => {
+    const RICE = { id: 'r1', name: 'Ryż biały', kcal: 350, protein: 7, fat: 1, carbs: 78, unit: '100g' };
+    const MILLET = { id: 'k1', name: 'Kasza jaglana', kcal: 360, protein: 10, fat: 3, carbs: 70, unit: '100g' };
+    renderImported({
+      importedRecipe: {
+        ...imported,
+        ingredients: [
+          imported.ingredients[0],
+          {
+            name: 'Ryż', amount: 100, unit: 'g', product: RICE,
+            variants: [
+              { label: 'Ryż', amount: 100, unit: 'g', product: RICE, name: 'Ryż' },
+              { label: 'Kasza jaglana', amount: 120, unit: 'g', product: MILLET, name: 'Kasza jaglana' },
+            ],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Ryż', variant: 'Kasza jaglana' }) }));
+
+    expect(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Kasza jaglana', variant: 'Ryż' }) })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toEqual({
+      name: 'Kasza jaglana', amount: 120, unit: 'g', product: { id: 'k1' },
+    });
+  });
+
   it('marks estimated products and creates them as own products when saving', async () => {
     mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9' });
     renderImported({ importedRecipe: withEstimate });
 
     const item = within(ingredientRow('Gochujang').closest('li') as HTMLElement);
     expect(item.getByText(t('recipeForm.estimatedProduct'))).toBeTruthy();
-    expect(ingredientRow('Gochujang').textContent).toContain('76 kcal');
+    expect(ingredientRow('Gochujang').textContent).not.toContain('kcal');
     fireEvent.click(screen.getByRole('button', { name: t('recipeForm.estimateConfirmFor', { name: 'Gochujang' }) }));
     expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
@@ -1375,7 +1422,7 @@ describe('AddRecipe imported recipe', () => {
 
     await waitFor(() => expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull());
     expect(mocks.createProduct.mock.calls[0][0]).toMatchObject({ name: 'Pasta gochujang', kcal: 180, unit: '100g' });
-    expect(ingredientRow('Gochujang').textContent).toContain('65 kcal');
+    expect(ingredientRow('Gochujang').textContent).toContain('Pasta gochujang');
     fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
     await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
     expect(mocks.createProduct).toHaveBeenCalledTimes(1);
@@ -1434,6 +1481,7 @@ describe('AddRecipe imported recipe', () => {
 
     expect(field(1).value).toBe(t('recipeForm.sectionFallback', { number: 1 }));
     expect(field(2).value).toBe('Sos');
+    expect(field(2).closest('label')?.textContent).toBe('Sos:');
     expect(screen.getByRole('button', { name: t('recipeForm.addIngredientTo', { name: 'Sos' }) })).toBeTruthy();
   });
 });

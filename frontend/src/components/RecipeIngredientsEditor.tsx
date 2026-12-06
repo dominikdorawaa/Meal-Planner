@@ -30,6 +30,7 @@ import {
   SECTION_DROP_PREFIX,
   SECTION_NAME_MAX_LENGTH,
   groupBySection,
+  sectionHeading,
   type IngredientSection,
   type SectionGroup,
 } from '../lib/ingredientSections';
@@ -122,23 +123,33 @@ function SectionBlock(props: SectionBlockProps) {
   const label = section.name.trim() || t('recipeForm.sectionFallback', { number });
   const duplicate = duplicateSectionIds.has(section.id);
   const errorId = `section-error-${section.id}`;
+  const named = section.name.trim() !== '';
+  const colon = named && sectionHeading(section.name) !== section.name.trim();
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={`flex flex-col gap-1.5 ${number > 1 ? 'mt-4' : ''}`}>
       <div className="flex items-center gap-1 pl-1">
-        <input
-          type="text"
-          autoComplete="off"
-          list={SUGGESTIONS_ID}
-          value={section.name}
-          maxLength={SECTION_NAME_MAX_LENGTH}
-          onChange={e => onRenameSection(section.id, e.target.value)}
-          placeholder={t('recipeForm.sectionPlaceholder')}
-          aria-label={t('recipeForm.sectionName', { number })}
-          aria-invalid={duplicate || undefined}
-          aria-describedby={duplicate ? errorId : undefined}
-          className={`flex-1 min-w-0 h-10 bg-transparent rounded-xl px-2 -ml-2 outline-hidden border-[1.5px] ${duplicate ? 'border-error' : 'border-transparent'} focus:border-primary caret-primary text-on-surface font-headline font-bold text-[15px] placeholder:font-medium placeholder:text-on-surface-variant/60`}
-        />
+        <label className={`flex flex-1 min-w-0 h-10 items-center rounded-xl px-2 -ml-2 border-[1.5px] ${duplicate ? 'border-error' : 'border-transparent'} focus-within:border-primary font-headline font-bold text-[15px] text-on-surface cursor-text`}>
+          <span className="inline-grid min-w-0 max-w-full">
+            <span aria-hidden="true" className={`col-start-1 row-start-1 invisible whitespace-pre overflow-hidden ${named ? '' : 'font-medium'}`}>
+              {section.name || t('recipeForm.sectionPlaceholder')}
+            </span>
+            <input
+              type="text"
+              autoComplete="off"
+              list={SUGGESTIONS_ID}
+              value={section.name}
+              maxLength={SECTION_NAME_MAX_LENGTH}
+              onChange={e => onRenameSection(section.id, e.target.value)}
+              placeholder={t('recipeForm.sectionPlaceholder')}
+              aria-label={t('recipeForm.sectionName', { number })}
+              aria-invalid={duplicate || undefined}
+              aria-describedby={duplicate ? errorId : undefined}
+              className="col-start-1 row-start-1 w-full min-w-0 p-0 bg-transparent outline-hidden caret-primary placeholder:font-medium placeholder:text-on-surface-variant/60"
+            />
+          </span>
+          {colon && <span aria-hidden="true" className="shrink-0">:</span>}
+        </label>
         <button
           type="button"
           onClick={() => onRemoveSection(section.id)}
@@ -241,14 +252,14 @@ function SortableIngredient({ ingredient, index, onEdit, onRemove, onConfirmEsti
               </span>
             )}
             {product && (productName || kcal > 0) && (
-              <span className="flex items-center gap-1.5 min-w-0 text-xs text-on-surface-variant mt-0.5">
-                {productName && <span className="truncate">{productName}</span>}
-                {productName && kcal > 0 && <span aria-hidden="true" className="shrink-0 text-on-surface-variant/60">·</span>}
-                {kcal > 0 && <span className="shrink-0 tabular-nums">{formatCompactNumber(kcal)} kcal</span>}
+              <span className="flex items-center min-w-0 text-xs text-on-surface-variant mt-0.5">
+                {productName
+                  ? <span className="truncate">{productName}</span>
+                  : <span className="shrink-0 tabular-nums">{formatCompactNumber(kcal)} kcal</span>}
               </span>
             )}
           </span>
-          <span className="text-sm font-semibold text-on-surface-variant tabular-nums shrink-0">
+          <span className="text-[13px] font-semibold text-on-surface-variant tabular-nums shrink-0">
             {ingredientAmountLabel(ingredient)}
           </span>
         </button>
