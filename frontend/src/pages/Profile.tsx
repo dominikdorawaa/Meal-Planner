@@ -8,6 +8,7 @@ import { ThemeCard } from '../components/ThemeCard';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../components/settings/SettingsUi';
 import { AppSettingsPage } from '../components/settings/AppSettingsPage';
+import { NotificationsPage } from '../components/settings/NotificationsPage';
 import { WeightGoalCard } from '../components/settings/WeightGoal';
 import { DailyGoalCard } from '../components/settings/DailyGoalCard';
 import { ProfileDetailsPage } from '../components/settings/ProfileDetailsPage';
@@ -25,7 +26,7 @@ import type { MealSetting } from '../lib/mealSettings';
 import { mealColor, profileMealTypes } from '../lib/mealTypes';
 import { getThemePreference } from '../lib/theme';
 
-type Page = 'profile' | 'weight' | 'goal' | 'activity' | 'targets' | 'breakdown' | 'meals' | 'appearance' | 'app';
+type Page = 'profile' | 'weight' | 'goal' | 'activity' | 'targets' | 'breakdown' | 'meals' | 'appearance' | 'notifications' | 'app';
 
 const THEME_LABEL: Record<string, MessageKey> = {
   dark: 'theme.dark',
@@ -146,6 +147,8 @@ export function Profile() {
         );
       case 'meals':
         return <MealsPage key={page} meals={meals} depth={depth} onBack={close} onSave={saveMeals} />;
+      case 'notifications':
+        return <NotificationsPage key={page} depth={depth} onBack={close} />;
       case 'app':
         return <AppSettingsPage key={page} depth={depth} onBack={close} />;
       case 'appearance':
@@ -220,6 +223,7 @@ export function Profile() {
 
         <SettingsGroup className="mt-3">
           <SettingsRow icon="dark_mode" label={t('settings.appearance')} value={themeLabel} onClick={() => open('appearance')} />
+          <SettingsRow icon="notifications" label={t('settings.notifications')} onClick={() => open('notifications')} />
           <SettingsRow icon="tune" label={t('settings.app')} onClick={() => open('app')} />
           <InstallAppCard />
           <SettingsRow icon="logout" label={t('settings.logout')} onClick={() => setShowLogoutConfirm(true)} danger />

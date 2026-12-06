@@ -5,6 +5,7 @@ import { RecipeCoverImage } from '../components/RecipeCoverImage';
 import { RecipeFiltersSheet } from '../components/RecipeFiltersSheet';
 import { UndoSnackbar } from '../components/UndoSnackbar';
 import { ImportReviewBar } from '../components/ImportReviewBar';
+import { ImportSheet } from '../components/ImportSheet';
 import { useRecipeImportJobs } from '../lib/recipeImportJobs';
 import { isImportJobRecipe, type RecipeImportJob } from '../lib/recipeImport';
 import { OutsidePressLayer } from '../components/OutsidePressLayer';
@@ -293,6 +294,7 @@ export function Recipes() {
 
   const location = useLocation();
   const { jobs, setJobs, refresh: refreshImports } = useRecipeImportJobs();
+  const [importOpen, setImportOpen] = useState(false);
   const [dismissedImport, setDismissedImport] = useState(() => {
     const dismissed = (location.state as { dismissedImport?: unknown } | null)?.dismissedImport;
     return isImportJobRecipe(dismissed) ? dismissed : null;
@@ -329,6 +331,18 @@ export function Recipes() {
         },
       }))
       .catch(refreshImports);
+  };
+
+  const replaceFailedImport = (job: RecipeImportJob) => {
+    setJobs(current => current.filter(other => other.id !== job.id));
+    setImportOpen(true);
+    api.recipeImports.dismiss(job.id).catch(refreshImports);
+  };
+
+  const showStartedImport = (started: RecipeImportJob) => {
+    setJobs(current => [started, ...current.filter(other => other.id !== started.id)]);
+    setImportOpen(false);
+    window.scrollTo({ top: 0 });
   };
 
   const chipBase = 'flex-none h-10 px-3.5 rounded-full border text-[12.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-95';
@@ -370,7 +384,7 @@ export function Recipes() {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/import-recipe')}
+            onClick={() => setImportOpen(true)}
             aria-label={t('recipeImport.title')}
             className="w-[46px] h-[46px] shrink-0 rounded-full bg-surface-container-low text-primary flex items-center justify-center active:scale-95 transition-transform"
           >
@@ -391,8 +405,8 @@ export function Recipes() {
         <ImportReviewBar
           jobs={jobs}
           onOpenRecipe={openImportedRecipe}
-          onOpenRunning={job => navigate('/import-recipe', { state: { importId: job.id } })}
           onDismissFailed={dismissFailedImport}
+          onReplaceFailed={replaceFailedImport}
         />
         <div role="radiogroup" aria-label={t('recipes.scope.label')} className="flex bg-surface-container-low rounded-full p-[3px] mt-2.5">
           {(['mine', 'all'] as RecipeScope[]).map(option => (
@@ -515,7 +529,7 @@ export function Recipes() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/import-recipe')}
+              onClick={() => setImportOpen(true)}
               className="mt-2 w-full min-h-[72px] rounded-2xl border border-dashed border-outline-variant/25 bg-surface-container-low px-4 flex items-center gap-3 text-left text-primary active:scale-[0.98] transition-transform"
             >
               <span className="w-8 h-8 rounded-full bg-surface-container-highest flex items-center justify-center shrink-0">
@@ -591,6 +605,8 @@ export function Recipes() {
       />
 
       {snackbar && <UndoSnackbar message={snackbar.message} onUndo={snackbar.onUndo} onClose={closeSnackbar} />}
+      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} onStarted={showStartedImport} />}
+
       {dismissedImport && !snackbar && (
         <UndoSnackbar message={t('recipeForm.importDismissed')} onUndo={restoreDismissedImport} onClose={closeDismissedImport} />
       )}

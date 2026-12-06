@@ -644,3 +644,13 @@ describe('Profile logout', () => {
     expect(api.auth.logout).toHaveBeenCalledOnce();
   });
 });
+
+describe('Notification settings', () => {
+  it('opens from the settings list', async () => {
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Powiadomienia' }));
+
+    expect(await page('Powiadomienia').findByText(/Ta przeglądarka nie obsługuje powiadomień/)).toBeTruthy();
+  });
+});

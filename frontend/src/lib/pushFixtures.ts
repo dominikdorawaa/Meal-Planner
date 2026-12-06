@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 export function stubPush(permission: NotificationPermission) {
   const listeners = new Set<(event: MessageEvent) => void>();
   const subscription = {
+    endpoint: 'https://push.example.com/1',
     unsubscribe: vi.fn().mockResolvedValue(true),
     toJSON: () => ({ endpoint: 'https://push.example.com/1', keys: { p256dh: 'key', auth: 'auth' } }),
   };
