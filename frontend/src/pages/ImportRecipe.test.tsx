@@ -5,6 +5,8 @@ import ImportRecipe from './ImportRecipe';
 import { t } from '../i18n';
 import { ApiError } from '../lib/apiClient';
 import type { ImportedRecipe, ImportQuota, RecipeImportJob } from '../lib/recipeImport';
+import { hasNewShare, loadSharedRecipe } from '../lib/sharedRecipe';
+import { installShareCache, storeShare } from '../lib/shareFixtures';
 
 const mocks = vi.hoisted(() => ({
   quota: vi.fn(),
@@ -221,27 +223,6 @@ describe('ImportRecipe', () => {
 
     expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
     expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/przepis/omlet' });
-  });
-
-  it('pastes a link from the clipboard', async () => {
-    const readText = vi.fn().mockResolvedValueOnce('  https://aniagotuje.pl/zurek  ').mockResolvedValueOnce(' ')
-      .mockRejectedValueOnce(new Error('denied'));
-    Object.defineProperty(navigator, 'clipboard', { value: { readText }, configurable: true });
-    try {
-      renderImport();
-      const field = screen.getByLabelText(t('recipeImport.linkLabel')) as HTMLInputElement;
-      const paste = screen.getByRole('button', { name: t('recipeImport.paste') });
-
-      fireEvent.click(paste);
-      await waitFor(() => expect(field.value).toBe('https://aniagotuje.pl/zurek'));
-      fireEvent.click(paste);
-      fireEvent.click(paste);
-      await waitFor(() => expect(readText).toHaveBeenCalledTimes(3));
-
-      expect(field.value).toBe('https://aniagotuje.pl/zurek');
-    } finally {
-      Reflect.deleteProperty(navigator, 'clipboard');
-    }
   });
 
   it('hides the paste button when the clipboard cannot be read', () => {
@@ -467,5 +448,176 @@ describe('ImportRecipe after the limit renews or the page closes', () => {
     expect(mocks.get).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledTimes(1);
     window.removeEventListener('recipe-imports-changed', changed);
+  });
+});
+
+describe('ImportRecipe clipboard', () => {
+  const scrollIntoView = vi.fn();
+
+  function useClipboard(clipboard: unknown) {
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+  }
+
+  function paste() {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipeImport.paste')) }));
+  }
+
+  beforeEach(() => { Element.prototype.scrollIntoView = scrollIntoView; });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('imports a copied link right away', async () => {
+    useClipboard({ readText: vi.fn().mockResolvedValue(' https://aniagotuje.pl/zurek ') });
+    renderImport();
+    paste();
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/zurek' });
+  });
+
+  it('imports a copied image once even when tapped twice', async () => {
+    const image = new Blob(['photo'], { type: 'image/png' });
+    useClipboard({ read: vi.fn().mockResolvedValue([{ types: ['image/png'], getType: async () => image }]) });
+    renderImport();
+    paste();
+    paste();
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(image, 2000, 0.85);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('only fills in copied text', async () => {
+    useClipboard({ readText: vi.fn().mockResolvedValue('3 eggs and flour') });
+    renderImport();
+    paste();
+
+    const field = screen.getByLabelText(t('recipeImport.textLabel')) as HTMLTextAreaElement;
+    await waitFor(() => expect(field.value).toBe('3 eggs and flour'));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('explains an empty or blocked clipboard', async () => {
+    useClipboard({ readText: vi.fn().mockResolvedValueOnce(' ').mockRejectedValueOnce(new Error('denied')) });
+    renderImport();
+    paste();
+    expect(await screen.findByText(t('recipeImport.clipboardEmpty'))).toBeTruthy();
+    paste();
+    expect(await screen.findByText(t('recipeImport.clipboardBlocked'))).toBeTruthy();
+  });
+});
+
+describe('ImportRecipe shared content', () => {
+  beforeEach(() => {
+    installShareCache();
+    localStorage.setItem('mp_auth_token', 'test-token');
+    URL.createObjectURL = vi.fn(() => 'blob:photo');
+    URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it('imports a shared link right away and forgets it', async () => {
+    mocks.get.mockResolvedValue({ ...QUEUED, status: 'READING' });
+    await storeShare({ text: 'Look! https://vm.tiktok.com/abc/' });
+    renderImport();
+
+    expect(await screen.findByText(t('recipeImport.stage.READING'))).toBeTruthy();
+    expect(screen.getByText('https://vm.tiktok.com/abc/')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('recipeImport.sharedRetry') })).toBeNull();
+    expect(mocks.start).toHaveBeenCalledExactlyOnceWith({ url: 'https://vm.tiktok.com/abc/' });
+    cleanup();
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('imports shared photos, PDF files and text', async () => {
+    await storeShare({}, [{ name: 'a.png', type: 'image/png' }]);
+    renderImport();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenLastCalledWith({ photos: [expect.any(Blob)] });
+    cleanup();
+
+    await storeShare({}, [{ name: 'a.pdf', type: 'application/pdf' }]);
+    renderImport();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start.mock.lastCall?.[0].pdf.name).toBe('a.pdf');
+    cleanup();
+
+    await storeShare({ text: '3 eggs and flour' });
+    renderImport();
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenLastCalledWith({ text: '3 eggs and flour' });
+  });
+
+  it('keeps a failed share for a manual retry, also after a refresh', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('offline'));
+    await storeShare({ url: 'https://example.com/omelette' });
+    renderImport();
+    await screen.findByRole('button', { name: t('recipeImport.sharedRetry') });
+    cleanup();
+    renderImport();
+
+    const retry = await screen.findByRole('button', { name: t('recipeImport.sharedRetry') });
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards a failed share', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('offline'));
+    await storeShare({ url: 'https://example.com/omelette' });
+    renderImport();
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImport.sharedDiscard') }));
+
+    expect(screen.queryByText(t('recipeImport.shared'))).toBeNull();
+    await waitFor(async () => expect(await loadSharedRecipe()).toBeNull());
+    cleanup();
+    renderImport();
+    await screen.findByText('Zostały 3 importy na dziś');
+    expect(screen.queryByText(t('recipeImport.shared'))).toBeNull();
+  });
+
+  it('resumes by itself after the session expired', async () => {
+    mocks.start.mockImplementationOnce(async () => {
+      localStorage.removeItem('mp_auth_token');
+      throw new Error('expired');
+    });
+    await storeShare({ url: 'https://example.com/omelette' });
+    renderImport();
+    await screen.findByRole('button', { name: t('recipeImport.sharedRetry') });
+
+    expect(await hasNewShare()).toBe(true);
+  });
+
+  it.each([
+    ['tooManyPhotos', Array.from({ length: 6 }, (_, index) => ({ name: `${index}.png`, type: 'image/png' })), t('recipeImport.tooManyPhotos', { count: 5 })],
+    ['mixedFiles', [{ name: 'a.pdf', type: 'application/pdf' }, { name: 'b.png', type: 'image/png' }], t('recipeImport.shareMixedFiles')],
+    ['pdfTooLarge', [{ name: 'a.pdf', type: 'application/pdf', body: 'x'.repeat(10 * 1024 * 1024 + 1) }], t('recipeImport.pdfTooLarge')],
+    ['empty', [], t('recipeImport.shareEmpty')],
+  ])('explains a share it cannot import: %s', async (_, files, message) => {
+    await storeShare({}, files);
+    renderImport();
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('explains a share that could not be received or read', async () => {
+    renderImport({ shareFailed: true });
+    expect(await screen.findByText(t('recipeImport.shareFailed'))).toBeTruthy();
+    cleanup();
+
+    vi.stubGlobal('caches', { open: vi.fn().mockRejectedValue(new Error('storage')) });
+    renderImport();
+    expect(await screen.findByText(t('recipeImport.shareFailed'))).toBeTruthy();
   });
 });

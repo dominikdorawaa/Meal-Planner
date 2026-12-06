@@ -17,6 +17,8 @@ import { BackendLoader } from './components/BackendLoader';
 import { DeletedRecipeSnackbar } from './components/DeletedRecipeSnackbar';
 import { startSessionRenewal } from './lib/sessionRenewal';
 import { ScrollMemory } from './lib/scrollMemory';
+import { clearShares } from './lib/sharedRecipe';
+import { SharedRecipeRedirect } from './components/SharedRecipeRedirect';
 
 function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -44,6 +46,7 @@ function App() {
 
   const handleLogout = () => {
     clearSession();
+    clearShares().catch(() => undefined);
     setUser(null);
   };
 
@@ -59,6 +62,7 @@ function App() {
         <ScrollMemory />
         <BackendLoader />
         {isLoggedIn && <DeletedRecipeSnackbar />}
+        {isLoggedIn && <SharedRecipeRedirect />}
         <Routes>
           <Route path="/login" element={!isLoggedIn ? <Login /> : <Navigate to="/" />} />
           <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to="/login" />} />
