@@ -1,4 +1,4 @@
-package com.calendories.server.recipeimport;
+package com.calendories.server.net;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

@@ -64,3 +64,9 @@ recipe-import:
     api-key: ${OPENROUTER_API_KEY:}
     model: ${RECIPE_IMPORT_MODEL:anthropic/claude-haiku-5.5}
     fallback-models: ${RECIPE_IMPORT_FALLBACK_MODELS:openai/gpt-6-luna,google/gemini-2.5-flash-lite}
+
+push:
+  vapid:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:}

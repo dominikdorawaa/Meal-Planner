@@ -64,7 +64,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        importScripts: ['share-target.js'],
+        importScripts: ['share-target.js', 'push-notifications.js'],
         navigateFallback: '/index.html',
         runtimeCaching: [
           {

@@ -62,6 +62,22 @@ heroku config:set -a calendories JWT_SECRET="$JWT_SECRET" SUPABASE_SERVICE_ROLE_
 
 Przekierowanie do `/dev/null` jest potrzebne, bo Heroku wypisuje ustawione wartości. Nie ustawiamy na Heroku `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` ani `SPRING_PROFILES_ACTIVE=dev` (profil `dev` dodaje przykładowe dane). Każda zmiana zmiennej restartuje dyno.
 
+## Powiadomienia o gotowym imporcie
+
+Powiadomienia Web Push wymagają pary kluczy VAPID. Wygeneruj ją raz:
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+Ustaw klucze na Heroku. `VAPID_SUBJECT` to adres kontaktowy dla usług push, zaczynający się od `mailto:` lub `https://`:
+
+```bash
+heroku config:set -a calendories VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" VAPID_SUBJECT=mailto:admin@example.com > /dev/null
+```
+
+Bez tych zmiennych aplikacja działa, ale nie proponuje powiadomień. Po zmianie kluczy urządzenia zapiszą się ponownie przy następnym imporcie.
+
 ## Przeniesienie danych
 
 Dane przenosimy ręcznie z własnego komputera, klientem Postgres z Dockera. Kopiujemy tylko schemat `public`: Supabase ma własne schematy (`auth`, `storage` i inne) i role, których przywrócenie na Heroku by się nie udało. Polecenia są dla Git Bash; `MSYS_NO_PATHCONV=1` chroni ścieżki kontenera przed zamianą na ścieżki Windows.

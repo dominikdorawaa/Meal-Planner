@@ -17,6 +17,8 @@ import { BackendLoader } from './components/BackendLoader';
 import { DeletedRecipeSnackbar } from './components/DeletedRecipeSnackbar';
 import { startSessionRenewal } from './lib/sessionRenewal';
 import { ScrollMemory } from './lib/scrollMemory';
+import { forgetSubscription } from './lib/pushNotifications';
+import { ImportNotificationRedirect } from './components/ImportNotificationRedirect';
 import { clearShares } from './lib/sharedRecipe';
 import { SharedRecipeRedirect } from './components/SharedRecipeRedirect';
 
@@ -34,6 +36,7 @@ function App() {
     const handleAuthChange = () => {
       const currentUser = api.auth.getUser();
       setUser(currentUser);
+      if (!currentUser) forgetSubscription().catch(() => undefined);
     };
 
     window.addEventListener('auth-change', handleAuthChange);
@@ -46,6 +49,7 @@ function App() {
 
   const handleLogout = () => {
     clearSession();
+    forgetSubscription().catch(() => undefined);
     clearShares().catch(() => undefined);
     setUser(null);
   };
@@ -62,6 +66,7 @@ function App() {
         <ScrollMemory />
         <BackendLoader />
         {isLoggedIn && <DeletedRecipeSnackbar />}
+        {isLoggedIn && <ImportNotificationRedirect />}
         {isLoggedIn && <SharedRecipeRedirect />}
         <Routes>
           <Route path="/login" element={!isLoggedIn ? <Login /> : <Navigate to="/" />} />

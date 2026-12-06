@@ -1,6 +1,8 @@
 package com.calendories.server.recipeimport;
 
 import com.calendories.server.handler.ApiException;
+import com.calendories.server.push.PushMessage;
+import com.calendories.server.push.PushNotifier;
 import com.calendories.server.recipe.Recipe;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeService;
@@ -33,6 +35,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Slf4j
@@ -50,7 +53,9 @@ public class RecipeImportJobs {
     static final String ALREADY_RESOLVED = "recipe-import.already-resolved";
     static final String NOT_FOUND = "error.not-found";
     static final String ONE_SOURCE = "recipe-import.one-source";
+    static final String READY_NOTIFICATION = "recipe-import.ready-notification";
     static final int MAX_LABEL_LENGTH = 255;
+    static final int MAX_NOTIFICATION_LENGTH = 200;
     private static final int PDF_SIGNATURE_LENGTH = 5;
 
     private static final TypeReference<List<ImportItem>> ITEMS = new TypeReference<>() {
@@ -66,6 +71,7 @@ public class RecipeImportJobs {
     private final RecipeImportWorker worker;
     private final WebRecipeSource webSource;
     private final PdfRecipeSource pdfSource;
+    private final PushNotifier notifier;
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
@@ -76,7 +82,7 @@ public class RecipeImportJobs {
     public RecipeImportJobs(UserService userService, RecipeImportQuota quota, RecipeImportService importer,
                             RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
                             RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
-                            WebRecipeSource webSource, PdfRecipeSource pdfSource,
+                            WebRecipeSource webSource, PdfRecipeSource pdfSource, PushNotifier notifier,
                             MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
                             @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
         this.userService = userService;
@@ -89,6 +95,7 @@ public class RecipeImportJobs {
         this.worker = worker;
         this.webSource = webSource;
         this.pdfSource = pdfSource;
+        this.notifier = notifier;
         this.messages = messages;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -227,9 +234,21 @@ public class RecipeImportJobs {
         }
         if (!finish(id, recipes, errorKey) && recipes != null) {
             deletePhotos(recipes, userId);
+            recipes = null;
             outcome = ImportAttemptStatus.FAILED;
         }
         finishAttempt(id, outcome);
+        if (recipes != null) {
+            notifyReady(id, recipes, userId, language);
+        }
+    }
+
+    private void notifyReady(UUID id, List<ImportedRecipe> recipes, UUID userId, Locale language) {
+        String names = recipes.stream().map(ImportedRecipe::name).filter(Objects::nonNull)
+                .collect(Collectors.joining(", "));
+        String body = names.length() > MAX_NOTIFICATION_LENGTH
+                ? names.substring(0, MAX_NOTIFICATION_LENGTH) + "..." : names;
+        notifier.send(userId, new PushMessage(messages.getMessage(READY_NOTIFICATION, null, language), body, id));
     }
 
     private boolean advance(UUID id, RecipeImportStatus from, RecipeImportStatus to) {
