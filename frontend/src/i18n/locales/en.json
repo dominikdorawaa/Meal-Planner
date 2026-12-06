@@ -761,6 +761,8 @@
   "recipeImport.clear": "Clear the field",
   "recipeImport.submit": "Import",
   "recipeImport.pickScreenshot": "Choose a screenshot",
+  "recipeImport.useLink": "Import from the link",
+  "recipeImport.useText": "Import the whole text",
   "recipeImport.kind.text": "Recipe text",
   "recipeImport.kind.instagram": "For Instagram, add a screenshot",
   "recipeImport.kind.tiktok": "TikTok video",

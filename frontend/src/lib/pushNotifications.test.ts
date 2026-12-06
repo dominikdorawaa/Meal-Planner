@@ -69,6 +69,18 @@ describe('pushNotifications', () => {
     expect(pushManager.subscribe).toHaveBeenCalledTimes(2);
   });
 
+  it('drops a new subscription the backend did not save but keeps a known one', async () => {
+    const { pushManager, subscription } = stubPush('granted');
+    vi.stubGlobal('fetch', fetchMock.mockRejectedValue(new Error('offline')));
+
+    await expect(saveSubscription('server-key')).rejects.toThrow();
+    expect(subscription.unsubscribe).not.toHaveBeenCalled();
+
+    pushManager.getSubscription.mockResolvedValue(null);
+    await expect(saveSubscription('server-key')).rejects.toThrow();
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce();
+  });
+
   it('reports when the browser refuses to subscribe', async () => {
     const { pushManager } = stubPush('granted');
     pushManager.subscribe.mockRejectedValue(new Error('refused'));

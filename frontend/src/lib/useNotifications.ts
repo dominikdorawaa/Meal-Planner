@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   forgetSubscription,
+  hasSubscription,
   loadNotificationKey,
   notificationPermission,
   notificationsTurnedOff,
@@ -16,18 +17,29 @@ interface NotificationState {
   failed: boolean;
 }
 
+async function stillSubscribed(): Promise<boolean> {
+  return !notificationsTurnedOff() && hasSubscription().catch(() => false);
+}
+
 async function readState(): Promise<NotificationState> {
   const permission = notificationPermission();
   if (permission === 'unsupported') return { status: 'unsupported', key: null, failed: false };
   if (permission === 'denied') return { status: 'blocked', key: null, failed: false };
-  const key = await loadNotificationKey().catch(() => null);
+  let key: string | null;
+  try {
+    key = await loadNotificationKey();
+  } catch {
+    const subscribed = permission === 'granted' && await stillSubscribed();
+    return { status: subscribed ? 'on' : 'unavailable', key: null, failed: false };
+  }
   if (!key) return { status: 'unavailable', key, failed: false };
   if (permission === 'default' || notificationsTurnedOff()) return { status: 'off', key, failed: false };
   try {
     await saveSubscription(key);
     return { status: 'on', key, failed: false };
   } catch {
-    return { status: 'off', key, failed: true };
+    const subscribed = await stillSubscribed();
+    return { status: subscribed ? 'on' : 'off', key, failed: !subscribed };
   }
 }
 
@@ -81,7 +93,7 @@ export function useNotifications() {
   const turnOff = () => apply(async () => {
     await forgetSubscription();
     storeNotificationsTurnedOff(true);
-    return 'off';
+    return state.key ? 'off' : 'unavailable';
   });
 
   return { status: state.status, failed: state.failed, busy, turnOn, turnOff };

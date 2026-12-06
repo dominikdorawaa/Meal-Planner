@@ -221,6 +221,21 @@ describe('ImportRecipe', () => {
     expect(mocks.start).toHaveBeenCalledWith(source);
   });
 
+  it('keeps a short recipe that mentions a link and lets the user pick the link', async () => {
+    const recipe = 'Omlet: 3 jajka, masło. Smaż 5 minut. Źródło: https://www.instagram.com/p/abc/';
+    renderImport();
+
+    enterText(recipe);
+    expect(screen.getByText(t('recipeImport.kind.text'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.useLink') }));
+    expect(screen.getByRole('button', { name: t('recipeImport.pickScreenshot') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.useText') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.submit') }));
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ text: recipe });
+  });
+
   it('asks for a screenshot instead of an Instagram link', () => {
     renderImport();
     const click = vi.spyOn(screen.getByTestId('recipe-import-gallery'), 'click');

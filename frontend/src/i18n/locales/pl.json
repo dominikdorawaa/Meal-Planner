@@ -761,6 +761,8 @@
   "recipeImport.clear": "Wyczyść pole",
   "recipeImport.submit": "Importuj",
   "recipeImport.pickScreenshot": "Wybierz screenshot",
+  "recipeImport.useLink": "Importuj z linku",
+  "recipeImport.useText": "Importuj cały tekst",
   "recipeImport.kind.text": "Tekst przepisu",
   "recipeImport.kind.instagram": "Z Instagrama dodaj screenshot",
   "recipeImport.kind.tiktok": "Film z TikToka",

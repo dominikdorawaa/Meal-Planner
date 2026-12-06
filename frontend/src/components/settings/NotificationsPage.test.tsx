@@ -72,8 +72,27 @@ describe('NotificationsPage', () => {
     expect(notificationsTurnedOff()).toBe(false);
   });
 
-  it('shows a failed renewal as off', async () => {
-    stubPush('granted');
+  it.each([
+    ['renewal', () => mocks.subscribe.mockRejectedValue(new Error('offline')), false],
+    ['key request', () => mocks.key.mockRejectedValue(new Error('offline')), true],
+  ])('can still turn off working notifications after a failed %s', async (_, fail, disabled) => {
+    const { subscription } = stubPush('granted');
+    fail();
+    renderPage();
+
+    await expectToggle(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(toggle());
+
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(toggle().disabled).toBe(disabled));
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce();
+    expect(notificationsTurnedOff()).toBe(true);
+  });
+
+  it('shows a failed first subscription as off', async () => {
+    const { pushManager } = stubPush('granted');
+    pushManager.getSubscription.mockResolvedValue(null);
     mocks.subscribe.mockRejectedValue(new Error('offline'));
     renderPage();
 

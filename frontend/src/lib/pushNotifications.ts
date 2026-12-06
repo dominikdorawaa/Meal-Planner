@@ -47,8 +47,19 @@ export async function loadNotificationKey(): Promise<string | null> {
 
 export async function saveSubscription(key: string): Promise<void> {
   const { pushManager } = await navigator.serviceWorker.ready;
+  const previous = await pushManager.getSubscription();
   const subscription = await subscribe(pushManager, key);
-  await api.push.subscribe(subscription.toJSON());
+  try {
+    await api.push.subscribe(subscription.toJSON());
+  } catch (error) {
+    if (subscription.endpoint !== previous?.endpoint) await subscription.unsubscribe();
+    throw error;
+  }
+}
+
+export async function hasSubscription(): Promise<boolean> {
+  const registration = await navigator.serviceWorker.getRegistration();
+  return Boolean(await registration?.pushManager.getSubscription());
 }
 
 export async function forgetSubscription(): Promise<void> {

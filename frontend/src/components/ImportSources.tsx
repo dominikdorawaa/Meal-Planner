@@ -1,9 +1,11 @@
-import { useRef, type ChangeEvent, type ClipboardEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import { t } from '../i18n';
 import { IMPORT_TEXT_MAX_LENGTH } from '../lib/recipeImport';
-import { sourceHost } from '../lib/recipeSource';
+import { normalizedLink, sourceHost } from '../lib/recipeSource';
 import { textContent, type ImportContent, type TextContent } from '../lib/sharedRecipe';
 import { SheetSubmit } from './FormSheet';
+
+const RECIPE_SIGNS = /\d|\n/;
 
 interface ImportSourcesProps {
   layout: 'page' | 'sheet';
@@ -12,6 +14,14 @@ interface ImportSourcesProps {
   busy?: boolean;
   onTextChange: (text: string) => void;
   onImport: (content: ImportContent) => void;
+}
+
+function linkWithText(text: string): { link: TextContent; whole: TextContent; preferred: TextContent['kind'] } | null {
+  const link = textContent(text);
+  if (link?.kind !== 'link' || normalizedLink(text)) return null;
+  const whole = text.trim();
+  const rest = whole.replace(link.url, '').trim();
+  return { link, whole: { kind: 'text', text: whole }, preferred: RECIPE_SIGNS.test(rest) ? 'text' : 'link' };
 }
 
 function isOn(host: string, platform: string): boolean {
@@ -38,8 +48,16 @@ export function ImportSources({ layout, text, disabled, busy = false, onTextChan
   const galleryInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
   const page = layout === 'page';
-  const content = textContent(text);
+  const [chosenKind, setChosenKind] = useState<TextContent['kind'] | null>(null);
+  const mixed = linkWithText(text);
+  const kind = chosenKind ?? mixed?.preferred;
+  const content = mixed ? (kind === 'text' ? mixed.whole : mixed.link) : textContent(text);
   const recognized = content && describeContent(content);
+
+  const changeText = (value: string) => {
+    setChosenKind(null);
+    onTextChange(value);
+  };
 
   const handlePhotos = (event: ChangeEvent<HTMLInputElement>) => {
     const photos = pickedFiles(event);
@@ -76,7 +94,7 @@ export function ImportSources({ layout, text, disabled, busy = false, onTextChan
           value={text}
           maxLength={IMPORT_TEXT_MAX_LENGTH}
           readOnly={busy}
-          onChange={event => onTextChange(event.target.value)}
+          onChange={event => changeText(event.target.value)}
           onPaste={handlePaste}
           aria-label={t('recipeImport.field')}
           placeholder={t('recipeImport.field')}
@@ -89,13 +107,23 @@ export function ImportSources({ layout, text, disabled, busy = false, onTextChan
             <button
               type="button"
               disabled={busy}
-              onClick={() => onTextChange('')}
+              onClick={() => changeText('')}
               aria-label={t('recipeImport.clear')}
               className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant active:scale-90 transition-transform"
             >
               <span aria-hidden="true" className="material-symbols-outlined text-[20px]">close</span>
             </button>
           </div>
+        )}
+        {mixed && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setChosenKind(kind === 'text' ? 'link' : 'text')}
+            className="self-start h-11 -mb-2 text-sm font-bold text-primary active:opacity-60 transition-opacity"
+          >
+            {t(kind === 'text' ? 'recipeImport.useLink' : 'recipeImport.useText')}
+          </button>
         )}
         {page && !recognized && <p className="text-sm leading-relaxed text-on-surface-variant">{t('recipeImport.hint')}</p>}
       </div>
