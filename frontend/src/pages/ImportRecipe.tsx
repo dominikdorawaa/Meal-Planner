@@ -15,6 +15,7 @@ import {
 } from '../lib/recipeImport';
 import { notifyRecipeImportsChanged, useRecipeImportJob } from '../lib/recipeImportJobs';
 import { FIELD_CLASS, LABEL_CLASS } from '../lib/formStyles';
+import { normalizedLink, RECIPE_SOURCE_MAX_LENGTH } from '../lib/recipeSource';
 
 const COUNTDOWN_TICK_MS = 30_000;
 
@@ -70,6 +71,7 @@ export default function ImportRecipe() {
   const galleryInput = useRef<HTMLInputElement>(null);
   const [quota, setQuota] = useState<ImportQuota | null>(null);
   const [text, setText] = useState('');
+  const [link, setLink] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(() => resumedImportId(location.state));
@@ -110,7 +112,7 @@ export default function ImportRecipe() {
   const running = job !== null && isImportRunning(job);
   const found = job?.status === 'READY' ? job.recipes : [];
 
-  const runImport = async (source: { photos?: Blob[]; text?: string }) => {
+  const runImport = async (source: { photos?: Blob[]; text?: string; url?: string }) => {
     setStarting(true);
     setError(null);
     setJobId(null);
@@ -149,6 +151,18 @@ export default function ImportRecipe() {
     await runImport({ photos });
   };
 
+  const importText = () => {
+    const pastedLink = normalizedLink(text);
+    return runImport(pastedLink ? { url: pastedLink } : { text: text.trim() });
+  };
+
+  const linkToImport = normalizedLink(link);
+  const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
+
+  const pasteLink = () => navigator.clipboard.readText()
+    .then(pasted => { if (mounted.current && pasted.trim()) setLink(pasted.trim()); })
+    .catch(() => undefined);
+
   const disabled = starting || running || blocked;
   const tileClass = 'flex-1 min-h-[104px] rounded-[22px] bg-surface-container-low flex flex-col items-center justify-center gap-1.5 px-3 text-on-surface active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100';
 
@@ -179,6 +193,9 @@ export default function ImportRecipe() {
               <span className="font-headline font-bold text-[15px] text-on-surface">
                 {t(job && running ? `recipeImport.stage.${job.status}` as MessageKey : 'recipeImport.sending')}
               </span>
+              {job?.source_label && (
+                <span className="text-[13px] font-semibold text-on-surface truncate">{job.source_label}</span>
+              )}
               <span className="text-[13px] leading-snug text-on-surface-variant">{t('recipeImport.backgroundHint')}</span>
             </span>
           </section>
@@ -215,6 +232,48 @@ export default function ImportRecipe() {
         </div>
         <p className="text-xs text-on-surface-variant px-1 -mt-2">{t('recipeImport.photoHint')}</p>
 
+        <form
+          noValidate
+          className="flex flex-col gap-2.5"
+          onSubmit={event => {
+            event.preventDefault();
+            if (linkToImport && !disabled) runImport({ url: linkToImport });
+          }}
+        >
+          <label htmlFor="recipe-import-link" className={LABEL_CLASS}>{t('recipeImport.linkLabel')}</label>
+          <div className="relative">
+            <input
+              id="recipe-import-link"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={link}
+              maxLength={RECIPE_SOURCE_MAX_LENGTH}
+              onChange={event => setLink(event.target.value)}
+              placeholder={t('recipeImport.linkPlaceholder')}
+              aria-describedby="recipe-import-link-hint"
+              className={`${FIELD_CLASS} ${canPaste ? 'pr-24' : ''}`}
+            />
+            {canPaste && (
+              <button
+                type="button"
+                onClick={pasteLink}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-10 px-4 rounded-full text-sm font-bold text-primary hover:bg-primary/10 active:scale-95 transition-transform"
+              >
+                {t('recipeImport.paste')}
+              </button>
+            )}
+          </div>
+          <p id="recipe-import-link-hint" className="text-xs text-on-surface-variant px-1">{t('recipeImport.linkHint')}</p>
+          <button
+            type="submit"
+            disabled={disabled || !linkToImport}
+            className="w-full h-[52px] rounded-full bg-primary text-on-primary font-bold text-[15px] active:scale-[0.98] transition-transform disabled:bg-surface-container-highest disabled:text-on-surface-variant/60 disabled:active:scale-100"
+          >
+            {t('recipeImport.fromLink')}
+          </button>
+        </form>
+
         <div className="flex flex-col gap-2.5">
           <label htmlFor="recipe-import-text" className={LABEL_CLASS}>{t('recipeImport.textLabel')}</label>
           <textarea
@@ -229,7 +288,7 @@ export default function ImportRecipe() {
           <button
             type="button"
             disabled={disabled || !text.trim()}
-            onClick={() => runImport({ text: text.trim() })}
+            onClick={importText}
             className="w-full h-[52px] rounded-full bg-primary text-on-primary font-bold text-[15px] active:scale-[0.98] transition-transform disabled:bg-surface-container-highest disabled:text-on-surface-variant/60 disabled:active:scale-100"
           >
             {t('recipeImport.fromText')}

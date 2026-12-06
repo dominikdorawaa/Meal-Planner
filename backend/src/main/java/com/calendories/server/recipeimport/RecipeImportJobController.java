@@ -28,8 +28,10 @@ public class RecipeImportJobController {
     @PostMapping(consumes = "multipart/form-data")
     public ResponseEntity<RecipeImportView> submit(@RequestParam(name = "files", required = false) List<MultipartFile> files,
                                                    @RequestParam(name = "text", required = false) String text,
+                                                   @RequestParam(name = "url", required = false) String url,
                                                    Authentication authentication) {
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(jobs.submit(files, text, authentication.getName()));
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(jobs.submit(files, text, url, authentication.getName()));
     }
 
     @GetMapping

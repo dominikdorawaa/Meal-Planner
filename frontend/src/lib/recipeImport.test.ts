@@ -30,6 +30,12 @@ describe('importedRecipeDraft', () => {
     expect(draft.instructions.map(({ name, text }) => [name, text])).toEqual([['Start', 'Roztrzep jajka.'], ['', 'Smaż.']]);
   });
 
+  it('keeps the source link of the imported recipe', () => {
+    expect(importedRecipeDraft(RECIPE, sectionFallback).sourceUrl).toBe('');
+    expect(importedRecipeDraft({ ...RECIPE, source_url: 'https://aniagotuje.pl/omlet' }, sectionFallback).sourceUrl)
+      .toBe('https://aniagotuje.pl/omlet');
+  });
+
   it('leaves unknown time, photo and portions at form defaults', () => {
     const draft = importedRecipeDraft({
       ...RECIPE,

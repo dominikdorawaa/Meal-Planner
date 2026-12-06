@@ -192,6 +192,25 @@ describe('RecipeDetails loading', () => {
     expect(screen.queryByRole('region', { name: t('oven.preheat.OVEN') })).toBeNull();
   });
 
+  it('links to the source page by its domain', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, source_url: 'https://www.kwestiasmaku.com/przepis/owsianka' });
+    renderDetails();
+
+    const link = await screen.findByRole('link', { name: /kwestiasmaku\.com/ });
+    expect(screen.getByRole('heading', { name: t('recipeDetails.source') })).toBeTruthy();
+    expect(link.getAttribute('href')).toBe('https://www.kwestiasmaku.com/przepis/owsianka');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+  });
+
+  it('hides the source when the recipe has none or it is not a web link', async () => {
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, source_url: 'javascript:alert(1)' });
+    renderDetails();
+
+    expect(await screen.findByRole('heading', { name: 'Owsianka bananowa' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: t('recipeDetails.source') })).toBeNull();
+  });
+
   it('shows no status message when the recipe opens', async () => {
     const { container } = renderDetails();
 

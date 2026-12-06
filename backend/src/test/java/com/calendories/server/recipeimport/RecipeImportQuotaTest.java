@@ -94,9 +94,16 @@ class RecipeImportQuotaTest {
 
     @Test
     void blocksUserAfterTooManyFailedAttempts() {
-        userAttempts(ImportAttemptStatus.FAILED, DAY_START, 10);
+        when(repository.countByUserIdAndStatusInAndCreatedAtGreaterThanEqual(USER, RecipeImportQuota.FAILURES, DAY_START))
+                .thenReturn(10L);
 
         assertThat(rejection(() -> quota.start(USER)).getMessageKey()).isEqualTo(RecipeImportQuota.TOO_MANY_FAILURES);
+    }
+
+    @Test
+    void countsUnreadableSourcesAsFailuresButNotAsProviderRequests() {
+        assertThat(RecipeImportQuota.FAILURES).contains(ImportAttemptStatus.SOURCE_FAILED);
+        assertThat(RecipeImportQuota.PROVIDER_REQUESTS).doesNotContain(ImportAttemptStatus.SOURCE_FAILED);
     }
 
     @Test

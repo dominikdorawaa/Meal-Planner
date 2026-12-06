@@ -336,6 +336,39 @@ describe('AddRecipe saving', () => {
     expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: 190, oven_mode: null }));
   });
 
+  it('loads, checks and saves the source link of an edited recipe', async () => {
+    mocks.getRecipe.mockResolvedValue({
+      id: 'r1', name: 'Zapiekanka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
+      ingredients: [], source_url: 'https://aniagotuje.pl/zapiekanka',
+    });
+    renderAddRecipe('/edit-recipe/r1');
+
+    const source = await screen.findByDisplayValue('https://aniagotuje.pl/zapiekanka');
+    const save = screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(source, { target: { value: 'aniagotuje' } });
+    expect(screen.getByText(t('recipeForm.sourceInvalid'))).toBeTruthy();
+    expect(source.getAttribute('aria-invalid')).toBe('true');
+    expect(save.disabled).toBe(true);
+    fireEvent.change(source, { target: { value: '  ' } });
+    expect(screen.queryByText(t('recipeForm.sourceInvalid'))).toBeNull();
+    fireEvent.click(save);
+
+    await screen.findByText('recipes screen');
+    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ source_url: null }));
+  });
+
+  it('saves a new recipe with a typed source link', async () => {
+    renderAddRecipe();
+
+    fireEvent.change(screen.getByLabelText(t('recipeForm.name')), { target: { value: 'Placki' } });
+    fireEvent.change(screen.getByLabelText(t('recipeForm.source')), { target: { value: ' https://aniagotuje.pl/placki ' } });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0]).toMatchObject({ source_url: 'https://aniagotuje.pl/placki' });
+  });
+
   it('drops the oven when the user switches it off and brings it back when switched on', async () => {
     mocks.getRecipe.mockResolvedValue({
       id: 'r1', name: 'Zapiekanka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
@@ -1155,6 +1188,19 @@ describe('AddRecipe imported recipe', () => {
       images: [{ url: 'https://cdn.example.com/dish.jpg' }],
       ingredients: [{ name: 'Jajka', amount: 3, unit: 'piece', product: { id: 'p3' } }],
     });
+  });
+
+  it('keeps the source link of an imported recipe', async () => {
+    renderImported({ importedRecipe: { ...imported, source_url: 'https://www.kwestiasmaku.com/przepis/omlet' } });
+
+    expect((screen.getByLabelText(t('recipeForm.source')) as HTMLInputElement).value)
+      .toBe('https://www.kwestiasmaku.com/przepis/omlet');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.removeIngredient', { name: 'Pasta gochujang' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeForm.removeIngredientConfirm') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0]).toMatchObject({ source_url: 'https://www.kwestiasmaku.com/przepis/omlet' });
   });
 
   it('saves a recipe from a background import through the import', async () => {

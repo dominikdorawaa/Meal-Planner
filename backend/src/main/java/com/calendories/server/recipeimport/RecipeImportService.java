@@ -12,11 +12,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Slf4j
 @Service
@@ -45,6 +51,7 @@ public class RecipeImportService {
     private final RecipeReader reader;
     private final IngredientMatcher matcher;
     private final RecipeImageStorage storage;
+    private final WebRecipeSource webSource;
 
     public ImportQuotaStatus quota(String email) {
         return quota.status(userService.requireUser(email).getId());
@@ -74,6 +81,7 @@ public class RecipeImportService {
 
     List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email, long deadline, Locale language,
                                     Runnable matching) {
+        CompletableFuture<Optional<ImportSource.Image>> webPhoto = download(source.photo(), deadline);
         List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
@@ -88,16 +96,41 @@ public class RecipeImportService {
                 .map(recipe -> new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
                         recipe.ovenTemperature(), recipe.ovenMode(), recipe.appliance(),
                         recipe.ingredients().stream().map(ingredient -> matched.next()).toList(),
-                        recipe.steps(), null))
+                        recipe.steps(), null, source.sourceUrl()))
                 .toList();
-        int dishPhoto = extracted.getFirst().dishPhoto();
-        if (recipes.size() != 1 || dishPhoto < 1 || dishPhoto > source.images().size()) {
+        if (recipes.size() != 1) {
             return recipes;
         }
-        ImportedRecipe recipe = recipes.getFirst();
-        return List.of(new ImportedRecipe(recipe.name(), recipe.portions(), recipe.prepTime(),
-                recipe.ovenTemperature(), recipe.ovenMode(), recipe.appliance(), recipe.ingredients(),
-                recipe.steps(), storePhoto(source.images().get(dishPhoto - 1), userId)));
+        int dishPhoto = extracted.getFirst().dishPhoto();
+        Optional<ImportSource.Image> photo = dishPhoto >= 1 && dishPhoto <= source.images().size()
+                ? Optional.of(source.images().get(dishPhoto - 1))
+                : downloaded(webPhoto, deadline);
+        return photo.map(image -> List.of(recipes.getFirst().withImageUrl(storePhoto(image, userId))))
+                .orElse(recipes);
+    }
+
+    private CompletableFuture<Optional<ImportSource.Image>> download(URI photo, long deadline) {
+        if (photo == null) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        return CompletableFuture.supplyAsync(() -> webSource.photo(photo, timeLeft(deadline)),
+                command -> Thread.ofVirtual().name("recipe-photo").start(command));
+    }
+
+    private static Optional<ImportSource.Image> downloaded(CompletableFuture<Optional<ImportSource.Image>> photo,
+                                                           long deadline) {
+        try {
+            return photo.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (ExecutionException | TimeoutException exception) {
+            return Optional.empty();
+        }
+    }
+
+    private static Duration timeLeft(long deadline) {
+        return Duration.ofNanos(deadline - System.nanoTime());
     }
 
     private ProviderRequests providerRequests(UUID userId, long deadline) {
@@ -114,7 +147,7 @@ public class RecipeImportService {
 
             @Override
             public Duration timeLeft() {
-                return Duration.ofNanos(deadline - System.nanoTime());
+                return RecipeImportService.timeLeft(deadline);
             }
         };
     }
