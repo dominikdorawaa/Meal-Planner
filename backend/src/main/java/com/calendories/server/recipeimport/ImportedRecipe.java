@@ -13,5 +13,11 @@ public record ImportedRecipe(String name, double portions, @JsonProperty("prep_t
                              @JsonProperty("oven_mode") OvenMode ovenMode,
                              CookingAppliance appliance,
                              List<ImportedIngredient> ingredients, List<RecipeStep> steps,
-                             @JsonProperty("image_url") String imageUrl) {
+                             @JsonProperty("image_url") String imageUrl,
+                             @JsonProperty("source_url") String sourceUrl) {
+
+    ImportedRecipe withImageUrl(String url) {
+        return new ImportedRecipe(name, portions, prepTime, ovenTemperature, ovenTime, ovenMode, appliance, ingredients,
+                steps, url, sourceUrl);
+    }
 }

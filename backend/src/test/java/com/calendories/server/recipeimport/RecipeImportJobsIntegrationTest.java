@@ -6,6 +6,7 @@ import com.calendories.server.off.OffLookupService;
 import com.calendories.server.recipe.CookingAppliance;
 import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeImageStorage;
+import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeRepository;
 import com.calendories.server.recipe.RecipeStep;
 import com.calendories.server.user.User;
@@ -29,9 +30,11 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -96,6 +100,9 @@ class RecipeImportJobsIntegrationTest {
 
     @MockitoBean
     private OffLookupService offLookupService;
+
+    @MockitoBean
+    private WebRecipeSource webSource;
 
     @AfterEach
     void clear() {
@@ -321,7 +328,7 @@ class RecipeImportJobsIntegrationTest {
         doAnswer(invocation -> {
             RecipeImport saved = imports.findById(expired.getId()).orElseThrow();
             ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, null, List.of(), List.of(),
-                    "https://cdn.example.com/raced.png");
+                    "https://cdn.example.com/raced.png", null);
             saved.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, ImportItemState.SAVED))));
             imports.save(saved);
             return found;
@@ -371,6 +378,102 @@ class RecipeImportJobsIntegrationTest {
     }
 
     @Test
+    void importsARecipeFromAWebLinkWithItsSourceAndPhoto() throws Exception {
+        User user = saveUser();
+        String link = "https://www.kwestiasmaku.com/przepis/omlet";
+        URI photo = URI.create("https://cdn.example.com/omlet.png");
+        when(webSource.read(eq(URI.create(link)), any()))
+                .thenReturn(new ImportSource("Name: Omlet", List.of(), link, photo));
+        when(webSource.photo(eq(photo), any()))
+                .thenReturn(Optional.of(new ImportSource.Image(PNG, RecipeImageType.PNG)));
+        when(storage.store(anyString(), any(), eq("image/png"))).thenReturn("https://cdn.example.com/stored.png");
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+
+        MvcResult result = mockMvc.perform(submitLink(user, " " + link + " "))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.source_label").value("kwestiasmaku.com"))
+                .andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.source_label").value("kwestiasmaku.com"))
+                .andExpect(jsonPath("$.recipes[0].recipe.source_url").value(link))
+                .andExpect(jsonPath("$.recipes[0].recipe.image_url").value("https://cdn.example.com/stored.png"));
+        verify(reader).read(argThat(source -> "Name: Omlet".equals(source.text())), any());
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.SUCCEEDED);
+    }
+
+    @Test
+    void keepsTheRecipeWhenItsPhotoCannotBeDownloaded() throws Exception {
+        User user = saveUser();
+        String link = "https://aniagotuje.pl/przepis/omlet";
+        URI photo = URI.create("https://cdn.example.com/omlet.png");
+        when(webSource.read(any(), any())).thenReturn(new ImportSource("Name: Omlet", List.of(), link, photo));
+        when(webSource.photo(any(), any())).thenThrow(new IllegalStateException("broken"));
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+
+        MvcResult result = mockMvc.perform(submitLink(user, link)).andExpect(status().isAccepted()).andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.recipes[0].recipe.source_url").value(link))
+                .andExpect(jsonPath("$.recipes[0].recipe.image_url").doesNotExist());
+        verify(storage, never()).store(anyString(), any(), anyString());
+    }
+
+    @Test
+    void doesNotUseTheDailyLimitWhenThePageCannotBeRead() throws Exception {
+        User user = saveUser();
+        when(webSource.read(any(), any())).thenThrow(new ImportSourceException(PageFetcher.PAGE_BLOCKED));
+
+        MvcResult result = mockMvc.perform(submitLink(user, "https://blocked.example.com/przepis"))
+                .andExpect(status().isAccepted()).andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS), user))
+                .andExpect(jsonPath("$.imports[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.imports[0].source_label").value("blocked.example.com"))
+                .andExpect(jsonPath("$.imports[0].error")
+                        .value("Ta strona nie pozwala pobrać przepisu. Zrób zrzut ekranu albo wklej tekst."))
+                .andExpect(jsonPath("$.quota.remaining").value(5));
+        verify(reader, never()).read(any(), any());
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.SOURCE_FAILED);
+    }
+
+    @Test
+    void rejectsLinksThatCannotBeImportedBeforeUsingTheLimit() throws Exception {
+        User user = saveUser();
+
+        mockMvc.perform(submitLink(user, "https://www.tiktok.com/@cook/video/1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Import z tej platformy będzie wkrótce. Na razie zrób zrzut ekranu z przepisem."));
+        mockMvc.perform(submitLink(user, "przepis na omlet"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("To nie wygląda na link do strony."));
+        mockMvc.perform(submitLink(user, "https://example.com:8080/omlet"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Ten adres nie jest obsługiwany."));
+        mockMvc.perform(submitLink(user, "https://example.com/omlet").param("text", "Omlet"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Wybierz jedno źródło: zdjęcia, tekst albo link."));
+        mockMvc.perform(submitLink(user, "https://example.com/omlet")
+                        .file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+                .andExpect(status().isBadRequest());
+
+        assertThat(imports.findAll()).isEmpty();
+        assertThat(attempts.findAll()).isEmpty();
+        verify(webSource, never()).read(any(), any());
+    }
+
+    @Test
     void rejectsImportsWithoutSource() throws Exception {
         User user = saveUser();
 
@@ -382,7 +485,7 @@ class RecipeImportJobsIntegrationTest {
     private RecipeImport ready(User user, Instant createdAt, ImportItemState state, String photo) {
         RecipeImport recipeImport = new RecipeImport(user.getId(), null, "pl", createdAt);
         recipeImport.setStatus(RecipeImportStatus.READY);
-        ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, null, List.of(), List.of(), photo);
+        ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, null, List.of(), List.of(), photo, null);
         recipeImport.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, state))));
         return imports.save(recipeImport);
     }
@@ -409,6 +512,12 @@ class RecipeImportJobsIntegrationTest {
     private MockMultipartHttpServletRequestBuilder submit(User user, String text) {
         MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
         request.param("text", text).header(HttpHeaders.AUTHORIZATION, bearer(user));
+        return request;
+    }
+
+    private MockMultipartHttpServletRequestBuilder submitLink(User user, String link) {
+        MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
+        request.param("url", link).header(HttpHeaders.AUTHORIZATION, bearer(user));
         return request;
     }
 

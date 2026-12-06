@@ -485,6 +485,21 @@ describe('Recipes imports waiting for review', () => {
     vi.useRealTimers();
   });
 
+  it('names the page each running or failed import comes from', async () => {
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [
+      job('a', 'READING', { source_label: 'kwestiasmaku.com' }),
+      job('b', 'FAILED', { source_label: 'aniagotuje.pl', error: 'Nie udało się otworzyć strony.' }),
+    ], quota: null });
+    renderRecipes();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
+
+    const running = screen.getByRole('button', { name: /kwestiasmaku\.com/ });
+    expect(running.textContent).toContain(t('recipeImport.stage.READING'));
+    expect(screen.getByText('aniagotuje.pl')).toBeTruthy();
+    expect(screen.getByText('Nie udało się otworzyć strony.')).toBeTruthy();
+  });
+
   it('dismisses a failed import and lets the user undo it', async () => {
     api.recipeImports.list = vi.fn()
       .mockResolvedValueOnce({ imports: [job('a', 'FAILED', { error: 'Nie znaleźliśmy tu przepisu.' })], quota: null })

@@ -74,6 +74,10 @@ public class Recipe {
     @Column(name = "instructions")
     private List<RecipeStep> steps;
 
+    @Column(name = "source_url", length = 2048)
+    @JsonProperty("source_url")
+    private String sourceUrl;
+
     @Column(name = "is_archived", nullable = false)
     private Boolean isArchived = false;
 

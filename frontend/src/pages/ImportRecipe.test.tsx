@@ -167,6 +167,82 @@ describe('ImportRecipe', () => {
     expect(mocks.start).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
   });
 
+  it('imports a recipe from a link', async () => {
+    renderImport();
+
+    const importButton = screen.getByRole('button', { name: t('recipeImport.fromLink') }) as HTMLButtonElement;
+    expect(importButton.disabled).toBe(true);
+    const field = screen.getByLabelText(t('recipeImport.linkLabel'));
+    fireEvent.change(field, { target: { value: 'not a link' } });
+    expect(importButton.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: ' www.kwestiasmaku.com/przepis/omlet ' } });
+    fireEvent.click(importButton);
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://www.kwestiasmaku.com/przepis/omlet' });
+  });
+
+  it('imports a link when it is submitted with the keyboard', async () => {
+    renderImport();
+
+    const field = screen.getByLabelText(t('recipeImport.linkLabel'));
+    fireEvent.submit(field.closest('form') as HTMLFormElement);
+    expect(mocks.start).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'https://aniagotuje.pl/przepis/omlet' } });
+    fireEvent.submit(field.closest('form') as HTMLFormElement);
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/przepis/omlet' });
+  });
+
+  it('pastes a link from the clipboard', async () => {
+    const readText = vi.fn().mockResolvedValueOnce('  https://aniagotuje.pl/zurek  ').mockResolvedValueOnce(' ')
+      .mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { readText }, configurable: true });
+    try {
+      renderImport();
+      const field = screen.getByLabelText(t('recipeImport.linkLabel')) as HTMLInputElement;
+      const paste = screen.getByRole('button', { name: t('recipeImport.paste') });
+
+      fireEvent.click(paste);
+      await waitFor(() => expect(field.value).toBe('https://aniagotuje.pl/zurek'));
+      fireEvent.click(paste);
+      fireEvent.click(paste);
+      await waitFor(() => expect(readText).toHaveBeenCalledTimes(3));
+
+      expect(field.value).toBe('https://aniagotuje.pl/zurek');
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('hides the paste button when the clipboard cannot be read', () => {
+    renderImport();
+
+    expect(screen.queryByRole('button', { name: t('recipeImport.paste') })).toBeNull();
+  });
+
+  it('imports a link pasted into the text field as a link', async () => {
+    renderImport();
+
+    fireEvent.change(screen.getByLabelText(t('recipeImport.textLabel')), { target: { value: ' https://aniagotuje.pl/omlet ' } });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.fromText') }));
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/omlet' });
+  });
+
+  it('shows which page is being read', async () => {
+    mocks.start.mockResolvedValue({ ...QUEUED, source_label: 'kwestiasmaku.com' });
+    mocks.get.mockResolvedValue({ ...QUEUED, status: 'READING', source_label: 'kwestiasmaku.com' });
+    renderImport();
+
+    fireEvent.change(screen.getByLabelText(t('recipeImport.linkLabel')), { target: { value: 'https://kwestiasmaku.com/omlet' } });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.fromLink') }));
+
+    expect(await screen.findByText('kwestiasmaku.com')).toBeTruthy();
+  });
+
   it('shows each stage while the import runs in the background', async () => {
     mocks.get
       .mockResolvedValueOnce({ ...QUEUED, status: 'READING' })

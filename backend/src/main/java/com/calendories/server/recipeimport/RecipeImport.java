@@ -41,6 +41,9 @@ public class RecipeImport {
     @JdbcTypeCode(SqlTypes.JSON)
     private String items;
 
+    @Column(name = "source_label")
+    private String sourceLabel;
+
     @Column(name = "error_key", length = 100)
     private String errorKey;
 

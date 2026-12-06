@@ -40,6 +40,7 @@ export interface ImportedRecipe {
   ingredients: ImportedIngredient[];
   steps: { name: string | null; text: string }[];
   image_url: string | null;
+  source_url?: string | null;
 }
 
 export type RecipeImportStatus = 'QUEUED' | 'READING' | 'MATCHING' | 'READY' | 'FAILED';
@@ -50,6 +51,7 @@ export interface RecipeImportJob {
   recipes: { index: number; recipe: ImportedRecipe }[];
   error: string | null;
   created_at: string;
+  source_label?: string | null;
 }
 
 export interface RecipeImportJobs {
@@ -85,6 +87,7 @@ export interface ImportedRecipeDraft {
   images: RecipeImage[];
   ingredients: IngredientDraft[];
   instructions: RecipeStepDraft[];
+  sourceUrl: string;
 }
 
 function importedSections(ingredients: ImportedIngredient[], fallback: (number: number) => string): string[] {
@@ -121,6 +124,7 @@ export function importedRecipeDraft(recipe: ImportedRecipe, sectionFallback: (nu
         : undefined,
     })),
     instructions: recipe.steps.map(step => newStepDraft({ name: step.name ?? '', text: step.text })),
+    sourceUrl: recipe.source_url ?? '',
   };
 }
 

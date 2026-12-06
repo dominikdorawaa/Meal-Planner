@@ -22,6 +22,7 @@ import { AMOUNT_LIMITS } from '../lib/inputLimits';
 import { formatCompactNumber } from '../lib/compactNumber';
 import { scaleMacros } from '../lib/macros';
 import { stepsOfRecipe } from '../lib/recipeSteps';
+import { sourceHost } from '../lib/recipeSource';
 import { AmountField } from '../components/AmountField';
 import { DayBalanceCard } from '../components/DayBalanceCard';
 import { DetailsTopBar } from '../components/DetailsTopBar';
@@ -304,6 +305,7 @@ export function RecipeDetails() {
   const images = recipeImages(recipe);
   const prepTime = Number(recipe.prep_time) || 0;
   const oven = ovenOfRecipe(recipe);
+  const source = typeof recipe.source_url === 'string' ? sourceHost(recipe.source_url) : null;
   const consumedGrams = consumedPortions * gramsPerPortion;
   const fieldPortions = inputType === 'quick-pick' ? (quickPickPortions ?? '') : portionInput;
   const amountLabel = inputType === 'grams'
@@ -562,6 +564,21 @@ export function RecipeDetails() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {source && (
+          <section className="px-4 mt-8 flex flex-col">
+            <h2 className="font-headline font-extrabold text-lg tracking-tight text-on-surface mb-3">{t('recipeDetails.source')}</h2>
+            <a
+              href={recipe.source_url}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="self-start min-h-[44px] inline-flex items-center gap-1.5 text-[15px] font-semibold text-primary [overflow-wrap:anywhere]"
+            >
+              {source}
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">open_in_new</span>
+            </a>
           </section>
         )}
       </main>

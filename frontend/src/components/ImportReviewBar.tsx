@@ -55,8 +55,13 @@ export function ImportReviewBar({ jobs, onOpenRecipe, onOpenRunning, onDismissFa
               return [(
                 <li key={job.id}>
                   <button type="button" onClick={() => onOpenRunning(job)} className={rowClass}>
-                    <span className="flex-1 min-w-0 text-[15px] font-semibold text-on-surface-variant truncate">
-                      {t(`recipeImport.stage.${job.status}` as MessageKey)}
+                    <span className="flex-1 min-w-0 flex flex-col py-1.5">
+                      {job.source_label && (
+                        <span className="text-[13px] font-semibold text-on-surface truncate">{job.source_label}</span>
+                      )}
+                      <span className="text-[15px] font-semibold text-on-surface-variant truncate">
+                        {t(`recipeImport.stage.${job.status}` as MessageKey)}
+                      </span>
                     </span>
                     <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant">chevron_right</span>
                   </button>
@@ -65,7 +70,12 @@ export function ImportReviewBar({ jobs, onOpenRecipe, onOpenRunning, onDismissFa
             }
             return [(
               <li key={job.id} className="min-h-[52px] rounded-2xl bg-surface pl-3.5 pr-1.5 py-1.5 flex items-center gap-3">
-                <span className="flex-1 min-w-0 text-[13.5px] leading-snug font-semibold text-error">{job.error ?? t('recipeImports.failed')}</span>
+                <span className="flex-1 min-w-0 flex flex-col">
+                  {job.source_label && (
+                    <span className="text-[13px] font-semibold text-on-surface truncate">{job.source_label}</span>
+                  )}
+                  <span className="text-[13.5px] leading-snug font-semibold text-error">{job.error ?? t('recipeImports.failed')}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => onDismissFailed(job)}
