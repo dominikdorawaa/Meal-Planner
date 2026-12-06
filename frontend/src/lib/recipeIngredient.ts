@@ -34,6 +34,7 @@ export interface IngredientVariant {
   amount: number;
   unit: string;
   product: Product;
+  name?: string | null;
 }
 
 export interface IngredientDraft extends IngredientAmount<Product> {

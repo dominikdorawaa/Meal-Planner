@@ -254,7 +254,7 @@ export default function AddRecipe() {
 
   const swapVariant = (index: number, variant: IngredientVariant) => {
     setIngredients(previous => previous.map((ingredient, i) => (i === index
-      ? { ...ingredient, ...swappedQuantity(ingredient, variant), product: variant.product, estimated: false }
+      ? { ...ingredient, ...swappedQuantity(ingredient, variant), name: variant.name || ingredient.name, product: variant.product, estimated: false }
       : ingredient)));
   };
 

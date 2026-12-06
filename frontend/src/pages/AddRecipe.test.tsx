@@ -1253,6 +1253,36 @@ describe('AddRecipe imported recipe', () => {
     });
   });
 
+  it('swaps an ingredient for another food the recipe allows and renames it', async () => {
+    const RICE = { id: 'r1', name: 'Ryż biały', kcal: 350, protein: 7, fat: 1, carbs: 78, unit: '100g' };
+    const MILLET = { id: 'k1', name: 'Kasza jaglana', kcal: 360, protein: 10, fat: 3, carbs: 70, unit: '100g' };
+    renderImported({
+      importedRecipe: {
+        ...imported,
+        ingredients: [
+          imported.ingredients[0],
+          {
+            name: 'Ryż', amount: 100, unit: 'g', product: RICE,
+            variants: [
+              { label: 'Ryż', amount: 100, unit: 'g', product: RICE, name: 'Ryż' },
+              { label: 'Kasza jaglana', amount: 100, unit: 'g', product: MILLET, name: 'Kasza jaglana' },
+            ],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Ryż', variant: 'Kasza jaglana' }) }));
+
+    expect(screen.getByRole('button', { name: t('recipeForm.swapVariantFor', { name: 'Kasza jaglana', variant: 'Ryż' }) })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+
+    await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
+    expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toEqual({
+      name: 'Kasza jaglana', amount: 100, unit: 'g', product: { id: 'k1' },
+    });
+  });
+
   it('marks estimated products and creates them as own products when saving', async () => {
     mocks.createProduct.mockResolvedValue({ ...PASTE, id: 'p9' });
     renderImported({ importedRecipe: withEstimate });

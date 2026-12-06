@@ -175,6 +175,11 @@ class OpenRouterRecipeReaderTest {
     }
 
     @Test
+    void asksForOtherFoodsTheSourceAllows() {
+        assertThat(OpenRouterRecipeReader.PROMPT).contains("\"alternatives\"").contains("rice or");
+    }
+
+    @Test
     void treatsLongErrorBodyAsFailureWithoutLoggingItWhole() {
         OpenRouterRecipeReader reader = reader(500, "x".repeat(OpenRouterChat.MAX_LOGGED_BODY_LENGTH * 2), "key");
 

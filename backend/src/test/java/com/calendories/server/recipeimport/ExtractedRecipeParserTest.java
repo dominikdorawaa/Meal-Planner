@@ -319,4 +319,38 @@ class ExtractedRecipeParserTest {
         assertThat(ExtractedRecipeParser.parse(content).getFirst().ingredients().getFirst().section())
                 .hasSize(IngredientSections.MAX_LENGTH).startsWith("Aaa");
     }
+
+    @Test
+    void keepsOtherFoodsTheSourceAllowsForAnIngredient() {
+        String content = """
+                {"recipes": [{"name": "Bowl", "ingredients": [
+                  {"name": "Ryż", "search": "ryż", "amount": 100, "unit": "g", "alternatives": [
+                    {"name": "kasza jaglana", "search": "kasza jaglana"}, "Komosa ryżowa", {"name": "ryż"},
+                    {"name": " "}, {"name": "Kasza Jaglana"}, {"name": "Bulgur"}]},
+                  {"name": "Sól", "amount": 1, "unit": "pinch"}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients.getFirst().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana"),
+                new ExtractedIngredient.Alternative("Komosa ryżowa", "Komosa ryżowa"));
+        assertThat(ingredients.getLast().alternatives()).isEmpty();
+    }
+
+    @Test
+    void keepsAlternativesWhenGroupingIntoSections() {
+        String content = """
+                {"recipes": [{"name": "Bowl", "ingredients": [
+                  {"name": "Ryż", "amount": 100, "unit": "g", "section": "Baza", "alternatives": [{"name": "Kasza"}]},
+                  {"name": "Sos sojowy", "amount": 20, "unit": "ml", "section": "Sos"}
+                ]}]}
+                """;
+
+        ExtractedIngredient rice = ExtractedRecipeParser.parse(content).getFirst().ingredients().getFirst();
+
+        assertThat(rice.section()).isEqualTo("Baza");
+        assertThat(rice.alternatives()).containsExactly(new ExtractedIngredient.Alternative("Kasza", "Kasza"));
+    }
 }

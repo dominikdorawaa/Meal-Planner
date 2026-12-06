@@ -94,11 +94,21 @@ public class IngredientMatcher {
 
     public List<ImportedIngredient> match(List<ExtractedIngredient> ingredients, String email, Locale language,
                                           ProviderRequests aiRequests) {
-        List<List<Product>> candidates = ingredients.stream().map(ingredient -> candidates(ingredient, email)).toList();
+        List<ExtractedIngredient> asked = new ArrayList<>(ingredients);
+        List<List<Integer>> foods = new ArrayList<>();
+        for (ExtractedIngredient ingredient : ingredients) {
+            List<Integer> indexes = new ArrayList<>();
+            for (ExtractedIngredient.Alternative alternative : ingredient.alternatives()) {
+                indexes.add(asked.size());
+                asked.add(ingredient.as(alternative));
+            }
+            foods.add(indexes);
+        }
+        List<List<Product>> candidates = asked.stream().map(ingredient -> candidates(ingredient, email)).toList();
         Map<Integer, IngredientChoice> choices = ask(
                 CHOOSE_PROMPT.formatted(language.getDisplayLanguage(Locale.ENGLISH),
                         language.getDisplayLanguage(Locale.ENGLISH)),
-                chooseRequest(ingredients, candidates), aiRequests);
+                chooseRequest(asked, candidates), aiRequests);
         List<ImportedIngredient> matched = new ArrayList<>();
         List<Integer> unmatched = new ArrayList<>();
         for (int index = 0; index < ingredients.size(); index++) {
@@ -111,12 +121,12 @@ public class IngredientMatcher {
                     unmatched.add(index);
                 }
             } else {
-                if (choice == null) {
-                    matched.add(withProduct(ingredient, product, null, null, false));
-                } else {
-                    ImportedIngredient chosen = withProduct(ingredient, product, choice.amount(), choice.unit(), false);
-                    matched.add(chosen.withVariants(variants(ingredient, chosen, choice, candidates.get(index))));
-                }
+                ImportedIngredient chosen = choice == null ? withProduct(ingredient, product, null, null, false)
+                        : withProduct(ingredient, product, choice.amount(), choice.unit(), false);
+                List<ImportedVariant> variants = choice == null ? List.of()
+                        : variants(ingredient, chosen, choice, candidates.get(index));
+                matched.add(chosen.withVariants(withFoods(chosen, variants,
+                        foods(asked, foods.get(index), choices, candidates, product))));
             }
         }
         Map<Integer, Product> fromOff = searchOff(ingredients, unmatched, aiRequests);
@@ -152,6 +162,41 @@ public class IngredientMatcher {
         variants.addFirst(new ImportedVariant(label(choice.label(), chosen.product()), chosen.amount(), chosen.unit(),
                 chosen.product()));
         return variants;
+    }
+
+    private static List<ImportedVariant> foods(List<ExtractedIngredient> asked, List<Integer> indexes,
+                                               Map<Integer, IngredientChoice> choices, List<List<Product>> candidates,
+                                               Product chosen) {
+        List<ImportedVariant> foods = new ArrayList<>();
+        Set<Product> seen = new HashSet<>(List.of(chosen));
+        for (int index : indexes) {
+            ExtractedIngredient food = asked.get(index);
+            IngredientChoice choice = choices == null ? null : choices.get(index);
+            Product product = choices == null ? first(candidates.get(index))
+                    : choice == null ? null : candidate(candidates.get(index), choice.product());
+            if (product != null && seen.add(product)) {
+                ImportedIngredient converted = choice == null ? withProduct(food, product, null, null, false)
+                        : withProduct(food, product, choice.amount(), choice.unit(), false);
+                foods.add(new ImportedVariant(food.name(), converted.amount(), converted.unit(), product, food.name()));
+            }
+        }
+        return foods;
+    }
+
+    private static List<ImportedVariant> withFoods(ImportedIngredient chosen, List<ImportedVariant> variants,
+                                                   List<ImportedVariant> foods) {
+        if (foods.isEmpty()) {
+            return variants;
+        }
+        List<ImportedVariant> all = new ArrayList<>();
+        all.add(new ImportedVariant(chosen.name(), chosen.amount(), chosen.unit(), chosen.product(), chosen.name()));
+        all.addAll(foods);
+        List<Product> foodProducts = foods.stream().map(ImportedVariant::product).toList();
+        variants.stream().skip(1).filter(variant -> !foodProducts.contains(variant.product()))
+                .limit(Math.max(0, MAX_VARIANTS - foods.size()))
+                .map(variant -> variant.named(chosen.name()))
+                .forEach(all::add);
+        return all;
     }
 
     private static String label(String label, Product product) {

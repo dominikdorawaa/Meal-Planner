@@ -360,6 +360,65 @@ class IngredientMatcherTest {
     }
 
     @Test
+    void offersOtherFoodsTheRecipeAllowsBeforeVariantsOfTheChosenOne() {
+        Product white = basic("Ryż biały", "100g");
+        Product brown = product("Ryż brązowy", "100g");
+        Product parboiled = product("Ryż parboiled", "100g");
+        Product millet = basic("Kasza jaglana", "100g");
+        found("ryż", white, brown, parboiled);
+        found("kasza jaglana", millet);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"label\": \"biały\", \"amount\": 100, \"unit\": \"g\","
+                + " \"alternatives\": [{\"product\": 2, \"label\": \"brązowy\"}, {\"product\": 3, \"label\": \"parboiled\"}]},"
+                + " {\"id\": 1, \"product\": 1, \"amount\": 120, \"unit\": \"g\"}]}");
+        ExtractedIngredient rice = new ExtractedIngredient("Ryż", "ryż", 100, "g", 100.0, "Baza",
+                List.of(new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana")));
+
+        List<ImportedIngredient> ingredients = match(ALLOWED, rice);
+
+        assertThat(ingredients).hasSize(1);
+        assertThat(ingredients.getFirst().product()).isSameAs(white);
+        assertThat(ingredients.getFirst().variants()).containsExactly(
+                new ImportedVariant("Ryż", 100, "g", white, "Ryż"),
+                new ImportedVariant("Kasza jaglana", 120, "g", millet, "Kasza jaglana"),
+                new ImportedVariant("Brązowy", 100, "g", brown, "Ryż"),
+                new ImportedVariant("Parboiled", 100, "g", parboiled, "Ryż"));
+        JsonNode asked = sentRequest(0).path("ingredients");
+        assertThat(asked).hasSize(2);
+        assertThat(asked.get(1).path("id").asInt()).isEqualTo(1);
+        assertThat(asked.get(1).path("name").asString()).isEqualTo("Kasza jaglana");
+        assertThat(asked.get(1).path("amount").asDouble()).isEqualTo(100);
+    }
+
+    @Test
+    void skipsOtherFoodsWithoutAProductOrWithTheChosenOne() {
+        Product rice = basic("Ryż", "100g");
+        found("ryż", rice);
+        found("komosa", rice);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 100, \"unit\": \"g\"},"
+                + " {\"id\": 1, \"product\": null}, {\"id\": 2, \"product\": 1}]}");
+        ExtractedIngredient ingredient = new ExtractedIngredient("Ryż", "ryż", 100, "g", 100.0, null,
+                List.of(new ExtractedIngredient.Alternative("Kasza", "kasza"),
+                        new ExtractedIngredient.Alternative("Komosa", "komosa"),
+                        new ExtractedIngredient.Alternative("Bulgur", "bulgur")));
+
+        assertThat(matchOne(ingredient).variants()).isEmpty();
+    }
+
+    @Test
+    void offersTheFirstProductOfOtherFoodsWithoutAi() {
+        Product rice = basic("Ryż", "100g");
+        Product millet = basic("Kasza jaglana", "100g");
+        found("ryż", rice);
+        found("kasza jaglana", millet);
+        ExtractedIngredient ingredient = new ExtractedIngredient("Ryż", "ryż", 100, "g", 100.0, null,
+                List.of(new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana")));
+
+        assertThat(match(requests(() -> false), ingredient).getFirst().variants()).containsExactly(
+                new ImportedVariant("Ryż", 100, "g", rice, "Ryż"),
+                new ImportedVariant("Kasza jaglana", 100, "g", millet, "Kasza jaglana"));
+    }
+
+    @Test
     void describesPieceProductsForAi() {
         found("bułka", product("Bułka", "pc"));
         answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"piece\"}]}");

@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,7 @@ final class ExtractedRecipeParser {
             "liters", new Measure(1000, "ml"));
     static final int MAX_RECIPES = 5;
     static final int MAX_INGREDIENTS = 50;
+    static final int MAX_ALTERNATIVES = 2;
     static final int MAX_STEPS = 30;
     static final int MAX_NAME_LENGTH = 255;
     static final int MAX_STEP_TEXT_LENGTH = 2000;
@@ -107,9 +109,23 @@ final class ExtractedRecipeParser {
             Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
             Measure measure = measure(unit, amount, grams);
             ingredients.add(new ExtractedIngredient(name, search.isEmpty() ? name : search, measure.amount(),
-                    measure.unit(), grams, section(node.path("section"))));
+                    measure.unit(), grams, section(node.path("section")), alternatives(node.path("alternatives"), name)));
         }
         return grouped(ingredients);
+    }
+
+    private static List<ExtractedIngredient.Alternative> alternatives(JsonNode nodes, String ingredientName) {
+        Set<String> seen = new HashSet<>(Set.of(ingredientName.toLowerCase(Locale.ROOT)));
+        List<ExtractedIngredient.Alternative> alternatives = new ArrayList<>();
+        for (JsonNode node : nodes) {
+            String name = IngredientNames.capitalize(node.isString() ? limited(node.asString(), MAX_NAME_LENGTH)
+                    : text(node, "name", MAX_NAME_LENGTH));
+            String search = node.isString() ? "" : text(node, "search", MAX_NAME_LENGTH);
+            if (!name.isEmpty() && alternatives.size() < MAX_ALTERNATIVES && seen.add(name.toLowerCase(Locale.ROOT))) {
+                alternatives.add(new ExtractedIngredient.Alternative(name, search.isEmpty() ? name : search));
+            }
+        }
+        return alternatives;
     }
 
     private static List<ExtractedIngredient> grouped(List<ExtractedIngredient> ingredients) {
