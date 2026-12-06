@@ -154,7 +154,7 @@ public class RecipeImportJobs {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
         }
         byte[] content = content(file);
-        return new Source(timeLeft -> pdfSource.read(content, null), fileLabel(file.getOriginalFilename()));
+        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()));
     }
 
     private static boolean isPdf(MultipartFile file) {

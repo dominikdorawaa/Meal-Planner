@@ -42,7 +42,7 @@ class WebRecipeSourceTest {
         byte[] pdf = "%PDF-1.7".getBytes(StandardCharsets.US_ASCII);
         ImportSource fromPdf = new ImportSource("Pancakes", List.of(), LINK.toString(), null, true);
         respond(WebRecipeSource.PDF_TYPE, pdf);
-        when(pdfSource.read(pdf, LINK.toString())).thenReturn(fromPdf);
+        when(pdfSource.read(eq(pdf), eq(LINK.toString()), any())).thenReturn(fromPdf);
 
         assertThat(source.read(LINK, TIME)).isSameAs(fromPdf);
     }

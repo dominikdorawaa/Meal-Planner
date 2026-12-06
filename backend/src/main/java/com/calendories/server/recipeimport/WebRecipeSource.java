@@ -26,9 +26,10 @@ public class WebRecipeSource {
     private final PdfRecipeSource pdfSource;
 
     ImportSource read(URI link, Duration timeLeft) {
+        long deadline = System.nanoTime() + timeLeft.toNanos();
         PageFetcher.FetchedPage page = fetcher.fetch(link, LINK_TYPES, PdfRecipeSource.MAX_PDF_BYTES, timeLeft);
         if (PDF_TYPE.equals(page.mediaType())) {
-            return pdfSource.read(page.body(), link.toString());
+            return pdfSource.read(page.body(), link.toString(), Duration.ofNanos(deadline - System.nanoTime()));
         }
         if (page.body().length > MAX_PAGE_BYTES) {
             throw new ImportSourceException(PageFetcher.PAGE_TOO_LARGE);

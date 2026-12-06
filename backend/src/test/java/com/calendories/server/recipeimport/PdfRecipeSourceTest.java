@@ -9,14 +9,17 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PdfRecipeSourceTest {
 
     private static final String LINK = "https://example.com/pancakes.pdf";
+    private static final Duration TIME = Duration.ofSeconds(30);
     private static final String PANCAKES = """
             Pancakes for four people
             Ingredients: 500 ml milk, 2 eggs, 250 g wheat flour, a pinch of salt and 2 tbsp of oil.
@@ -38,7 +41,7 @@ class PdfRecipeSourceTest {
     void readsTheTextOfEveryPage() {
         byte[] pdf = TestPdfs.withText(List.of(PANCAKES, "Serve with jam."));
 
-        ImportSource imported = source.read(pdf, LINK);
+        ImportSource imported = source.read(pdf, LINK, TIME);
 
         assertThat(imported.text()).startsWith("Pancakes for four people\nIngredients: 500 ml milk")
                 .endsWith("Serve with jam.");
@@ -51,22 +54,22 @@ class PdfRecipeSourceTest {
     @Test
     void readsTextOnlyFromTheFirstPagesAndCutsItToTheLimit() {
         List<String> pages = IntStream.rangeClosed(1, 25)
-                .mapToObj(page -> "Page " + page + " " + "flour and milk ".repeat(70))
+                .mapToObj(page -> "Page " + page + " " + "flour and milk ".repeat(170))
                 .toList();
 
-        String text = source.read(TestPdfs.withText(pages), null).text();
+        String text = source.read(TestPdfs.withText(pages), null, TIME).text();
 
         assertThat(text).hasSizeLessThanOrEqualTo(RecipeImportService.MAX_TEXT_LENGTH).contains("Page 1 ");
         List<String> shortPages = IntStream.rangeClosed(1, 25).mapToObj(page -> "Page " + page).toList();
         String shortText = source.read(TestPdfs.withText(shortPages.stream()
-                .map(page -> page + " " + "x".repeat(20)).toList()), null).text();
+                .map(page -> page + " " + "x".repeat(20)).toList()), null, TIME).text();
         assertThat(shortText).contains("Page " + PdfRecipeSource.MAX_TEXT_PAGES + " ")
                 .doesNotContain("Page " + (PdfRecipeSource.MAX_TEXT_PAGES + 1) + " ");
     }
 
     @Test
     void sendsScannedPagesAsImages() throws IOException {
-        ImportSource imported = source.read(TestPdfs.scanned(7, PDRectangle.A4), null);
+        ImportSource imported = source.read(TestPdfs.scanned(7, PDRectangle.A4), null, TIME);
 
         assertThat(imported.images()).hasSize(PdfRecipeSource.MAX_IMAGE_PAGES);
         assertThat(imported.images()).allSatisfy(image -> {
@@ -81,10 +84,38 @@ class PdfRecipeSourceTest {
 
     @Test
     void shrinksHugePagesBeforeSendingThem() throws IOException {
-        ImportSource imported = source.read(TestPdfs.scanned(1, new PDRectangle(5000, 3000)), null);
+        ImportSource imported = source.read(TestPdfs.scanned(1, new PDRectangle(5000, 3000)), null, TIME);
 
         BufferedImage page = ImageIO.read(new ByteArrayInputStream(imported.images().getFirst().content()));
         assertThat(Math.max(page.getWidth(), page.getHeight())).isLessThanOrEqualTo(PdfRecipeSource.MAX_IMAGE_SIDE);
+    }
+
+    @Test
+    void stopsReadingWhenTheImportRunsOutOfTime() {
+        byte[] text = TestPdfs.withText(List.of(PANCAKES));
+        byte[] scan = TestPdfs.scanned(2, PDRectangle.A4);
+
+        assertThat(failure(() -> source.read(text, null, Duration.ZERO))).isEqualTo(RecipeImportJobs.TIMED_OUT);
+        assertThat(failure(() -> source.read(scan, null, Duration.ZERO))).isEqualTo(RecipeImportJobs.TIMED_OUT);
+    }
+
+    @Test
+    void readsScansOfLargePhotosWithoutDecodingThemInFull() throws IOException {
+        ImportSource imported = source.read(TestPdfs.photographed(6000, 8000), null, TIME);
+
+        assertThat(imported.images()).hasSize(1);
+        BufferedImage page = ImageIO.read(new ByteArrayInputStream(imported.images().getFirst().content()));
+        assertThat(Math.max(page.getWidth(), page.getHeight())).isLessThanOrEqualTo(PdfRecipeSource.MAX_IMAGE_SIDE);
+    }
+
+    @Test
+    void keepsTextUpToTheLimitWhenTheWriterIsFull() {
+        PdfRecipeSource.LimitedText output = new PdfRecipeSource.LimitedText(5, Long.MAX_VALUE);
+
+        assertThatThrownBy(() -> output.write("flour".toCharArray(), 0, 5)).isInstanceOf(IOException.class);
+        output.flush();
+        output.close();
+        assertThat(output.text()).isEqualTo("flour");
     }
 
     @Test
@@ -92,17 +123,17 @@ class PdfRecipeSourceTest {
         byte[] pdf = new byte[(int) PdfRecipeSource.MAX_PDF_BYTES + 1];
         System.arraycopy("%PDF-".getBytes(StandardCharsets.US_ASCII), 0, pdf, 0, 5);
 
-        assertThat(failure(() -> source.read(pdf, null))).isEqualTo(PdfRecipeSource.PDF_TOO_LARGE);
+        assertThat(failure(() -> source.read(pdf, null, TIME))).isEqualTo(PdfRecipeSource.PDF_TOO_LARGE);
     }
 
     @Test
     void rejectsFilesThatCannotBeRead() {
-        assertThat(failure(() -> source.read("<html></html>".getBytes(StandardCharsets.UTF_8), null)))
+        assertThat(failure(() -> source.read("<html></html>".getBytes(StandardCharsets.UTF_8), null, TIME)))
                 .isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
-        assertThat(failure(() -> source.read("%PDF-1.7 broken".getBytes(StandardCharsets.US_ASCII), null)))
+        assertThat(failure(() -> source.read("%PDF-1.7 broken".getBytes(StandardCharsets.US_ASCII), null, TIME)))
                 .isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
-        assertThat(failure(() -> source.read(TestPdfs.locked(), null))).isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
-        assertThat(failure(() -> source.read(TestPdfs.empty(), null))).isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
+        assertThat(failure(() -> source.read(TestPdfs.locked(), null, TIME))).isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
+        assertThat(failure(() -> source.read(TestPdfs.empty(), null, TIME))).isEqualTo(PdfRecipeSource.PDF_UNREADABLE);
     }
 
     @Test
