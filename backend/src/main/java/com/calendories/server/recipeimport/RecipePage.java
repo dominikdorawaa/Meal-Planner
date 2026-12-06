@@ -35,6 +35,7 @@ final class RecipePage {
 
     static final int MIN_TEXT_LENGTH = 200;
     static final String RECIPES_SEPARATOR = "\n\n---\n\n";
+    static final String PAGE_TEXT_HEADER = "\n\n---\n\nPage text:\n";
 
     private static final int MAX_DEPTH = 20;
     private static final String RECIPE_TYPE = "recipe";
@@ -53,6 +54,10 @@ final class RecipePage {
         List<JsonNode> recipes = structuredRecipes(document);
         if (!recipes.isEmpty()) {
             String text = recipes.stream().map(RecipePage::describe).collect(Collectors.joining(RECIPES_SEPARATOR));
+            String pageText = recipes.stream().anyMatch(recipe -> steps(recipe).isEmpty()) ? pageText(document) : "";
+            if (!pageText.isBlank()) {
+                text = text + PAGE_TEXT_HEADER + pageText;
+            }
             URI photo = recipes.size() == 1
                     ? image(recipes.getFirst().get("image"), uri).or(() -> openGraphImage(document, uri)).orElse(null)
                     : null;
@@ -137,13 +142,18 @@ final class RecipePage {
         line(text, "Cooking time", time(recipe.get("cookTime")));
         text.append("\nIngredients:\n");
         ingredients(recipe).forEach(ingredient -> text.append("- ").append(ingredient).append('\n'));
-        List<String> steps = new ArrayList<>();
-        instructions(recipe.get("recipeInstructions"), steps, 0);
+        List<String> steps = steps(recipe);
         if (!steps.isEmpty()) {
             text.append("\nInstructions:\n");
             steps.forEach(step -> text.append(step).append('\n'));
         }
         return text.toString().trim();
+    }
+
+    private static List<String> steps(JsonNode recipe) {
+        List<String> steps = new ArrayList<>();
+        instructions(recipe.get("recipeInstructions"), steps, 0);
+        return steps;
     }
 
     private static void line(StringBuilder text, String label, String value) {

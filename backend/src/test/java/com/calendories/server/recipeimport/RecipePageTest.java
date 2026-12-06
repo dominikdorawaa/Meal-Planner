@@ -130,6 +130,24 @@ class RecipePageTest {
     }
 
     @Test
+    void addsThePageTextWhenTheRecipeDataHasNoSteps() {
+        String head = jsonLd("{\"@type\": \"Recipe\", \"name\": \"Zupa\", \"recipeIngredient\": [\"woda\"]}");
+        String body = "<nav>Menu</nav><article><p>Zagotuj wodę i dopraw do smaku.</p></article>";
+
+        assertThat(read(page(head, body)).orElseThrow().text()).isEqualTo("Name: Zupa\n\nIngredients:\n- woda"
+                + RecipePage.PAGE_TEXT_HEADER + "Zagotuj wodę i dopraw do smaku.");
+    }
+
+    @Test
+    void leavesOutThePageTextWhenEveryRecipeHasSteps() {
+        String head = jsonLd("{\"@type\": \"Recipe\", \"name\": \"Zupa\", \"recipeIngredient\": [\"woda\"],"
+                + " \"recipeInstructions\": \"Zagotuj wodę.\"}");
+
+        assertThat(read(page(head, "<article><p>Komentarze czytelników.</p></article>")).orElseThrow().text())
+                .doesNotContain("Page text", "Komentarze");
+    }
+
+    @Test
     void usesTheOpenGraphPhotoWhenTheRecipeHasNone() {
         String head = "<meta property=\"og:image\" content=\"//cdn.example.com/og.jpg\">"
                 + jsonLd("{\"@type\": \"Recipe\", \"name\": \"Zupa\", \"recipeIngredient\": [\"woda\"]}");

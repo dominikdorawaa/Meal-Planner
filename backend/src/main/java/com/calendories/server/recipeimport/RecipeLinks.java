@@ -32,7 +32,8 @@ final class RecipeLinks {
             if (uri.getScheme() == null || uri.getHost() == null) {
                 return Optional.empty();
             }
-            return Optional.of(URI.create(uri.toASCIIString()));
+            String encoded = uri.toASCIIString();
+            return encoded.length() > MAX_LENGTH ? Optional.empty() : Optional.of(URI.create(encoded));
         } catch (URISyntaxException | IllegalArgumentException exception) {
             return Optional.empty();
         }

@@ -270,6 +270,44 @@ class PageFetcherTest {
                 Duration.ofMillis(300)))).isEqualTo(PageFetcher.PAGE_UNREACHABLE);
     }
 
+    @Test
+    void stopsAtTheDeadlineWhenThePageStallsHalfway() {
+        pages.put("/stalled", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/html");
+            exchange.sendResponseHeaders(200, 0);
+            OutputStream output = exchange.getResponseBody();
+            output.write("<p>start".getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        long start = System.nanoTime();
+
+        assertThat(failure(() -> openFetcher().fetch(page("recipes.test", "/stalled"), HTML, 1000,
+                Duration.ofMillis(300)))).isEqualTo(PageFetcher.PAGE_UNREACHABLE);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1500));
+    }
+
+    @Test
+    void stopsAtTheDeadlineWhenTheAddressLookupHangs() {
+        PageFetcher fetcher = new PageFetcher(address -> true, host -> {
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            return new InetAddress[]{SERVER};
+        }, Set.of(port));
+        long start = System.nanoTime();
+
+        assertThat(failure(() -> fetcher.fetch(page("slow-dns.test", "/"), HTML, 1000, Duration.ofMillis(300))))
+                .isEqualTo(PageFetcher.PAGE_UNREACHABLE);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1500));
+    }
+
     private static InetAddress address(String literal) {
         try {
             return InetAddress.getByName(literal);

@@ -31,6 +31,8 @@ class RecipeLinksTest {
     void rejectsMissingAndTooLongLinks() {
         assertThat(RecipeLinks.parse(null)).isEmpty();
         assertThat(RecipeLinks.parse("https://example.com/" + "a".repeat(RecipeLinks.MAX_LENGTH))).isEmpty();
+        assertThat(RecipeLinks.parse("https://example.com/" + "ż".repeat(400))).isEmpty();
+        assertThat(RecipeLinks.parse("https://example.com/" + "ż".repeat(300))).isPresent();
     }
 
     @Test

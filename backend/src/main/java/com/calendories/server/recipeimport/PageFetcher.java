@@ -27,6 +27,12 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
 @Slf4j
@@ -49,6 +55,7 @@ public class PageFetcher {
     private static final int BUFFER_SIZE = 8192;
 
     private final CloseableHttpClient client;
+    private final ExecutorService exchanges = Executors.newVirtualThreadPerTaskExecutor();
     private final Set<Integer> ports;
 
     @Autowired
@@ -106,6 +113,26 @@ public class PageFetcher {
                 .setResponseTimeout(Timeout.of(left))
                 .setConnectionRequestTimeout(Timeout.of(left))
                 .build());
+        Future<Response> exchange = exchanges.submit(() -> exchange(get, uri, mediaTypes, maxBytes, deadline));
+        try {
+            return exchange.get(left.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException exception) {
+            throw new ImportSourceException(PAGE_UNREACHABLE, exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new ImportSourceException(PAGE_UNREACHABLE, exception);
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw new ImportSourceException(PAGE_UNREACHABLE, exception.getCause());
+        } finally {
+            get.cancel();
+            exchange.cancel(true);
+        }
+    }
+
+    private Response exchange(HttpGet get, URI uri, Set<String> mediaTypes, long maxBytes, long deadline) {
         ClassicHttpResponse response = null;
         try {
             response = client.executeOpen(null, get, null);
@@ -188,6 +215,7 @@ public class PageFetcher {
 
     @PreDestroy
     void close() throws IOException {
+        exchanges.shutdownNow();
         client.close();
     }
 }
