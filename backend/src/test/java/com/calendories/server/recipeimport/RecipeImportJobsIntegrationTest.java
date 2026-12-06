@@ -3,6 +3,8 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
 import com.calendories.server.off.OffLookupService;
+import com.calendories.server.push.PushMessage;
+import com.calendories.server.push.PushNotifier;
 import com.calendories.server.recipe.CookingAppliance;
 import com.calendories.server.recipe.OvenMode;
 import com.calendories.server.recipe.RecipeImageStorage;
@@ -44,9 +46,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -104,6 +108,9 @@ class RecipeImportJobsIntegrationTest {
     @MockitoBean
     private WebRecipeSource webSource;
 
+    @MockitoBean
+    private PushNotifier notifier;
+
     @AfterEach
     void clear() {
         imports.deleteAll();
@@ -135,6 +142,27 @@ class RecipeImportJobsIntegrationTest {
                 .andExpect(jsonPath("$.quota.remaining").value(4));
         assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
                 .containsExactly(ImportAttemptStatus.SUCCEEDED);
+    }
+
+    @Test
+    void notifiesTheUserWhenTheImportIsReady() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0), pancakes()));
+
+        UUID id = start(user, "Omlet i naleśniki");
+
+        verify(notifier, timeout(5000)).send(user.getId(),
+                new PushMessage("Przepis gotowy do sprawdzenia", "Omlet, Naleśniki", id));
+    }
+
+    @Test
+    void doesNotNotifyAboutAFailedImport() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of());
+
+        awaitFinished(user, start(user, "Lista zakupów"));
+
+        verify(notifier, after(300).never()).send(any(), any());
     }
 
     @Test

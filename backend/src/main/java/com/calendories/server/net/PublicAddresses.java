@@ -1,4 +1,4 @@
-package com.calendories.server.recipeimport;
+package com.calendories.server.net;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -7,7 +7,7 @@ import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.List;
 
-final class PublicAddresses {
+public final class PublicAddresses {
 
     private record Range(byte[] prefix, int bits) {
 
@@ -65,7 +65,7 @@ final class PublicAddresses {
     private PublicAddresses() {
     }
 
-    static boolean allowed(InetAddress address) {
+    public static boolean allowed(InetAddress address) {
         byte[] bytes = address.getAddress();
         if (address instanceof Inet4Address) {
             return allowedIpv4(bytes);

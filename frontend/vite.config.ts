@@ -53,6 +53,7 @@ export default defineConfig({
         ]
       },
       workbox: {
+        importScripts: ['push-notifications.js'],
         navigateFallback: '/index.html',
         runtimeCaching: [
           {

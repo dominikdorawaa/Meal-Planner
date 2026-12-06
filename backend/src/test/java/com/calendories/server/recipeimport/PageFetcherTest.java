@@ -1,5 +1,6 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.net.PublicAddresses;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;

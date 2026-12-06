@@ -1,13 +1,13 @@
 package com.calendories.server.recipeimport;
 
+import com.calendories.server.net.PublicAddresses;
+import com.calendories.server.net.PublicDnsResolver;
+import com.calendories.server.net.PublicHttpClient;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.Header;
@@ -65,20 +65,7 @@ public class PageFetcher {
 
     PageFetcher(Predicate<InetAddress> allowed, PublicDnsResolver.Lookup lookup, Set<Integer> ports) {
         this.ports = ports;
-        this.client = HttpClients.custom()
-                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                        .setDnsResolver(new PublicDnsResolver(allowed, lookup))
-                        .setDefaultConnectionConfig(ConnectionConfig.custom()
-                                .setConnectTimeout(Timeout.of(CONNECT_TIMEOUT))
-                                .setSocketTimeout(Timeout.of(TOTAL_TIMEOUT))
-                                .build())
-                        .build())
-                .disableRedirectHandling()
-                .disableCookieManagement()
-                .disableAuthCaching()
-                .disableAutomaticRetries()
-                .setUserAgent(USER_AGENT)
-                .build();
+        this.client = PublicHttpClient.create(allowed, lookup, CONNECT_TIMEOUT, TOTAL_TIMEOUT, USER_AGENT);
     }
 
     FetchedPage fetch(URI start, Set<String> mediaTypes, long maxBytes, Duration timeLeft) {

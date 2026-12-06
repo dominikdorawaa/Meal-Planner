@@ -1,4 +1,4 @@
-package com.calendories.server.recipeimport;
+package com.calendories.server.net;
 
 import org.apache.hc.client5.http.DnsResolver;
 
@@ -9,16 +9,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
 
-class PublicDnsResolver implements DnsResolver {
+public class PublicDnsResolver implements DnsResolver {
 
-    static class BlockedAddressException extends UnknownHostException {
+    public static class BlockedAddressException extends UnknownHostException {
 
         BlockedAddressException(String host) {
             super(host);
         }
     }
 
-    interface Lookup {
+    public interface Lookup {
 
         InetAddress[] all(String host) throws UnknownHostException;
     }

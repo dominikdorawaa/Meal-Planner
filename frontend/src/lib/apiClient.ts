@@ -373,6 +373,15 @@ export const api = {
     }
   },
 
+  push: {
+    async key(): Promise<{ public_key?: string | null }> {
+      return request<{ public_key?: string | null }>('GET', '/api/push/key', undefined, true, false);
+    },
+    async subscribe({ endpoint, keys }: PushSubscriptionJSON): Promise<void> {
+      return request<void>('PUT', '/api/push/subscription', { endpoint, keys }, true, false);
+    }
+  },
+
   // ─── Meals API ───────────────────────────────────────────────────────────────
   meals: {
     async getAll(): Promise<any[]> {

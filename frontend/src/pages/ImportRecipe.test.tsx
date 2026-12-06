@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import ImportRecipe from './ImportRecipe';
 import { t } from '../i18n';
 import { ApiError } from '../lib/apiClient';
@@ -78,6 +78,36 @@ afterEach(() => {
 });
 
 describe('ImportRecipe', () => {
+  it('opens another import requested while the screen is open', async () => {
+    mocks.get.mockImplementation(async (id: string) => ({ ...READY, id, status: id === 'job-2' ? 'READY' : 'READING' }));
+    function Notification() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/import-recipe', { state: { importId: 'job-2' } })}>tap notification</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/import-recipe', state: { importId: 'job-1' } }]}>
+        <Notification />
+        <Routes>
+          <Route path="/import-recipe" element={<ImportRecipe />} />
+          <Route path="/add-recipe" element={<FormScreen />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('job-1'));
+
+    fireEvent.click(screen.getByText('tap notification'));
+
+    expect(await screen.findByText('form with Omlet from job-2 #0')).toBeTruthy();
+  });
+
+  it('goes to the recipe list when the opened import was already reviewed', async () => {
+    mocks.get.mockResolvedValue({ ...READY, recipes: [] });
+
+    renderImport({ importId: 'job-1' });
+
+    expect(await screen.findByText('recipes screen')).toBeTruthy();
+  });
+
   it('shows how many imports are left today and when the limit renews', async () => {
     renderImport();
 

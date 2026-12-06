@@ -15,6 +15,7 @@ import {
   type RecipeImportJob,
 } from '../lib/recipeImport';
 import { notifyRecipeImportsChanged, useRecipeImportJob } from '../lib/recipeImportJobs';
+import { ImportNotifications } from '../components/ImportNotifications';
 import { FIELD_CLASS, LABEL_CLASS } from '../lib/formStyles';
 import { normalizedLink, RECIPE_SOURCE_MAX_LENGTH } from '../lib/recipeSource';
 
@@ -76,7 +77,13 @@ export default function ImportRecipe() {
   const [link, setLink] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [jobId, setJobId] = useState<string | null>(() => resumedImportId(location.state));
+  const requestedId = resumedImportId(location.state);
+  const [openedId, setOpenedId] = useState(requestedId);
+  const [jobId, setJobId] = useState<string | null>(requestedId);
+  if (requestedId !== openedId) {
+    setOpenedId(requestedId);
+    if (requestedId) setJobId(requestedId);
+  }
   const mounted = useRef(true);
   const blocked = quota !== null && (!quota.available || quota.remaining === 0);
   const now = useNow(quota !== null);
@@ -108,6 +115,8 @@ export default function ImportRecipe() {
       api.recipeImports.dismiss(finished.id).catch(() => undefined);
     } else if (finished.recipes.length === 1) {
       openRecipe(finished, finished.recipes[0].index);
+    } else if (finished.recipes.length === 0) {
+      navigate('/recipes', { replace: true });
     }
     api.recipeImports.quota().then(setQuota).catch(() => undefined);
   });
@@ -213,6 +222,7 @@ export default function ImportRecipe() {
             </span>
           </section>
         )}
+        {(starting || running) && <ImportNotifications />}
 
         {job && found.length > 1 && (
           <section className="flex flex-col gap-2" aria-labelledby="import-found-title">
