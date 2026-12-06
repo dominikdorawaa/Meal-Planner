@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface RecipeImportAttemptRepository extends JpaRepository<RecipeImportAttempt, UUID> {
@@ -13,4 +14,6 @@ public interface RecipeImportAttemptRepository extends JpaRepository<RecipeImpor
     long countByUserIdAndStatusAndCreatedAtGreaterThanEqual(UUID userId, ImportAttemptStatus status, Instant since);
 
     boolean existsByStatusAndCreatedAtGreaterThanEqual(ImportAttemptStatus status, Instant since);
+
+    List<RecipeImportAttempt> findByStatusAndCreatedAtLessThan(ImportAttemptStatus status, Instant before);
 }

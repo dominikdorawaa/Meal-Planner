@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { RECIPES_VIEW_STORAGE_KEY, Recipes } from './Recipes';
 import { t } from '../i18n';
 
@@ -14,6 +14,7 @@ const data = vi.hoisted(() => ({
 
 const api = vi.hoisted(() => ({
   recipes: { save: vi.fn(), unsave: vi.fn() },
+  recipeImports: { list: vi.fn(), dismiss: vi.fn(), restore: vi.fn(), restoreRecipe: vi.fn() },
 }));
 
 vi.mock('../lib/AppDataContext', () => ({
@@ -30,19 +31,25 @@ const OATMEAL = { id: 'r1', name: 'Oatmeal', kcal: 412.6, protein: 12.34, fat: 8
 const SALMON = { id: 'r2', name: 'Baked salmon', kcal: 650, protein: 45, fat: 30, carbs: 10, prep_time: 0, own: false, saved: true };
 const PASTA = { id: 'r3', name: 'Pasta', kcal: 380, protein: 14, fat: 9, carbs: 55, prep_time: 75, own: false, saved: false };
 
-function renderRecipes(recipes: unknown[] = [OATMEAL, SALMON, PASTA], loading = false) {
+function renderRecipes(recipes: unknown[] = [OATMEAL, SALMON, PASTA], loading = false, state?: unknown) {
   data.recipes = recipes;
   data.loading = loading;
   return render(
-    <MemoryRouter initialEntries={['/recipes']}>
+    <MemoryRouter initialEntries={[{ pathname: '/recipes', state }]}>
       <Routes>
         <Route path="/recipes" element={<Recipes />} />
         <Route path="/recipe/:id" element={<p>details screen</p>} />
-        <Route path="/add-recipe" element={<p>new recipe screen</p>} />
-        <Route path="/import-recipe" element={<p>import recipe screen</p>} />
+        <Route path="/add-recipe" element={<ImportStateScreen name="new recipe screen" />} />
+        <Route path="/import-recipe" element={<ImportStateScreen name="import recipe screen" />} />
       </Routes>
     </MemoryRouter>
   );
+}
+
+function ImportStateScreen({ name }: { name: string }) {
+  const state = useLocation().state as { importJob?: { id: string; index: number }; importId?: string } | null;
+  const detail = state?.importJob ? ` ${state.importJob.id} #${state.importJob.index}` : state?.importId ? ` ${state.importId}` : '';
+  return <p>{name}{detail}</p>;
 }
 
 function names() {
@@ -74,6 +81,10 @@ beforeEach(() => {
   data.refreshRecipes = vi.fn().mockResolvedValue(undefined);
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
   api.recipes.unsave = vi.fn().mockResolvedValue(undefined);
+  api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [], quota: null });
+  api.recipeImports.dismiss = vi.fn().mockResolvedValue(undefined);
+  api.recipeImports.restore = vi.fn().mockResolvedValue(undefined);
+  api.recipeImports.restoreRecipe = vi.fn().mockResolvedValue(undefined);
   localStorage.clear();
 });
 
@@ -433,5 +444,111 @@ describe('Recipes search and filters', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipes.noResults.clearAll')) }));
     expect(names()).toHaveLength(2);
     expect(screen.getByRole('button', { name: new RegExp(t('recipes.filters.quick.quick')) }).getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('Recipes imports waiting for review', () => {
+  const OMELETTE = { name: 'Omlet', portions: 2, prep_time: 10, image_url: null, steps: [], ingredients: [] };
+  const job = (id: string, status: string, extra: object = {}) => ({ id, status, recipes: [], error: null, created_at: '2026-12-05T10:00:00Z', ...extra });
+
+  it('shows how many imported recipes wait and opens one in the form', async () => {
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [
+      job('a', 'READY', { recipes: [{ index: 0, recipe: OMELETTE }, { index: 2, recipe: { ...OMELETTE, name: 'Naleśniki' } }] }),
+      job('b', 'READING'),
+      job('c', 'READY'),
+    ], quota: null });
+    renderRecipes();
+
+    const toggle = await screen.findByRole('button', { name: t('recipeImports.show') });
+    expect(screen.getByText('2 przepisy do sprawdzenia')).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: t('recipeImports.hide') }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Naleśniki/ }));
+
+    expect(await screen.findByText('new recipe screen a #2')).toBeTruthy();
+  });
+
+  it('checks running imports again until they finish and opens their progress', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.recipeImports.list = vi.fn()
+      .mockResolvedValueOnce({ imports: [job('a', 'QUEUED')], quota: null })
+      .mockResolvedValue({ imports: [job('a', 'MATCHING')], quota: null });
+    renderRecipes();
+
+    expect(await screen.findByText(t('recipeImports.running'))).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.show') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.stage.MATCHING') }));
+
+    expect(await screen.findByText('import recipe screen a')).toBeTruthy();
+    expect(api.recipeImports.list).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('dismisses a failed import and lets the user undo it', async () => {
+    api.recipeImports.list = vi.fn()
+      .mockResolvedValueOnce({ imports: [job('a', 'FAILED', { error: 'Nie znaleźliśmy tu przepisu.' })], quota: null })
+      .mockResolvedValue({ imports: [job('a', 'FAILED', { error: null })], quota: null });
+    renderRecipes();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
+    expect(screen.getByText(t('recipeImports.failed'))).toBeTruthy();
+    expect(screen.getByText('Nie znaleźliśmy tu przepisu.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.dismiss') }));
+
+    expect(await screen.findByText(t('recipeImports.dismissed'))).toBeTruthy();
+    expect(screen.queryByText('Nie znaleźliśmy tu przepisu.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('plan.snackbar.undo') }));
+
+    await waitFor(() => expect(api.recipeImports.restore).toHaveBeenCalledWith('a'));
+    expect(await screen.findByText(t('recipeImports.failed'), { selector: 'li span' })).toBeTruthy();
+  });
+
+  it('reloads the imports when dismissing or restoring fails', async () => {
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [job('a', 'FAILED', { error: 'Błąd' })], quota: null });
+    api.recipeImports.dismiss = vi.fn().mockRejectedValue(new Error('offline'));
+    renderRecipes();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.dismiss') }));
+
+    await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(t('recipeImports.dismissed'))).toBeNull();
+
+    api.recipeImports.dismiss = vi.fn().mockResolvedValue(undefined);
+    api.recipeImports.restore = vi.fn().mockRejectedValue(new Error('offline'));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.dismiss') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('plan.snackbar.undo') }));
+
+    expect(await screen.findByText(t('recipeImports.restoreFailed'))).toBeTruthy();
+  });
+
+  it('offers to undo a recipe dismissed from the import form', async () => {
+    renderRecipes(undefined, false, { dismissedImport: { id: 'a', index: 1 } });
+
+    expect(screen.getByText(t('recipeForm.importDismissed'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('plan.snackbar.undo') }));
+
+    await waitFor(() => expect(api.recipeImports.restoreRecipe).toHaveBeenCalledWith('a', 1));
+    expect(screen.queryByText(t('recipeForm.importDismissed'))).toBeNull();
+    await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('tells the user when an undone dismissal cannot be restored', async () => {
+    api.recipeImports.restoreRecipe = vi.fn().mockRejectedValue(new Error('offline'));
+    renderRecipes(undefined, false, { dismissedImport: { id: 'a', index: 1 } });
+
+    fireEvent.click(screen.getByRole('button', { name: t('plan.snackbar.undo') }));
+
+    expect(await screen.findByText(t('recipeImports.restoreFailed'))).toBeTruthy();
+  });
+
+  it('ignores unknown navigation state and keeps the list without imports', async () => {
+    api.recipeImports.list = vi.fn().mockRejectedValue(new Error('offline'));
+    renderRecipes(undefined, false, { dismissedImport: { id: 5 } });
+
+    await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalled());
+    expect(screen.queryByText(t('recipeForm.importDismissed'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('recipeImports.show') })).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import type { RecipeImageInput } from './recipeImage';
 import type { MeasureKind, ProductMeasure } from './measures';
 import { getLanguage, t } from '../i18n';
 import type { ShoppingDepartments } from './shoppingCategories';
-import type { ImportQuota, RecipeImportResult } from './recipeImport';
+import type { ImportQuota, RecipeImportJob, RecipeImportJobs } from './recipeImport';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || (
   import.meta.env.MODE === 'development'
@@ -342,11 +342,32 @@ export const api = {
     async quota(): Promise<ImportQuota> {
       return request<ImportQuota>('GET', '/api/recipe-imports/quota');
     },
-    async importRecipe({ photos, text }: { photos?: Blob[]; text?: string }): Promise<RecipeImportResult> {
+    async start({ photos, text }: { photos?: Blob[]; text?: string }): Promise<RecipeImportJob> {
       const form = new FormData();
       photos?.forEach((photo, index) => form.append('files', photo, `recipe-import-${index + 1}.jpg`));
       if (text) form.append('text', text);
-      return request<RecipeImportResult>('POST', '/api/recipe-imports', form, true, false);
+      return request<RecipeImportJob>('POST', '/api/recipe-imports/jobs', form, true, false);
+    },
+    async list(): Promise<RecipeImportJobs> {
+      return request<RecipeImportJobs>('GET', '/api/recipe-imports/jobs', undefined, true, false);
+    },
+    async get(id: string): Promise<RecipeImportJob> {
+      return request<RecipeImportJob>('GET', `/api/recipe-imports/jobs/${id}`, undefined, true, false);
+    },
+    async saveRecipe(id: string, index: number, recipe: unknown): Promise<RecipeSummary> {
+      return request<RecipeSummary>('POST', `/api/recipe-imports/jobs/${id}/recipes/${index}`, recipe);
+    },
+    async dismissRecipe(id: string, index: number): Promise<void> {
+      return request<void>('DELETE', `/api/recipe-imports/jobs/${id}/recipes/${index}`);
+    },
+    async restoreRecipe(id: string, index: number): Promise<void> {
+      return request<void>('POST', `/api/recipe-imports/jobs/${id}/recipes/${index}/restore`);
+    },
+    async dismiss(id: string): Promise<void> {
+      return request<void>('DELETE', `/api/recipe-imports/jobs/${id}`);
+    },
+    async restore(id: string): Promise<void> {
+      return request<void>('POST', `/api/recipe-imports/jobs/${id}/restore`);
     }
   },
 

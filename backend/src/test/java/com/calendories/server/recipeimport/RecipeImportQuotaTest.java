@@ -25,7 +25,6 @@ class RecipeImportQuotaTest {
     private static final Instant NOW = Instant.parse("2026-11-29T21:30:00Z");
     private static final Instant DAY_START = Instant.parse("2026-11-29T00:00:00Z");
     private static final Instant NEXT_DAY = Instant.parse("2026-11-30T00:00:00Z");
-    private static final Instant PENDING_SINCE = NOW.minus(RecipeImportQuota.PENDING_TIMEOUT);
     private static final UUID USER = UUID.randomUUID();
 
     private final RecipeImportAttemptRepository repository = mock(RecipeImportAttemptRepository.class);
@@ -50,9 +49,9 @@ class RecipeImportQuotaTest {
     }
 
     @Test
-    void countsSuccessfulAndRecentPendingImportsOfTheCurrentUtcDay() {
+    void countsSuccessfulAndUnfinishedImportsOfTheCurrentUtcDay() {
         userAttempts(ImportAttemptStatus.SUCCEEDED, DAY_START, 2);
-        userAttempts(ImportAttemptStatus.PENDING, PENDING_SINCE, 1);
+        userAttempts(ImportAttemptStatus.PENDING, DAY_START, 1);
         when(repository.countByStatusInAndCreatedAtGreaterThanEqual(RecipeImportQuota.PROVIDER_REQUESTS, DAY_START)).thenReturn(10L);
 
         assertThat(quota.status(USER)).isEqualTo(new ImportQuotaStatus(2, 5, NEXT_DAY, true));
@@ -80,7 +79,7 @@ class RecipeImportQuotaTest {
     @Test
     void blocksUserWhenImportsInProgressFillTheLimit() {
         userAttempts(ImportAttemptStatus.SUCCEEDED, DAY_START, 3);
-        userAttempts(ImportAttemptStatus.PENDING, PENDING_SINCE, 2);
+        userAttempts(ImportAttemptStatus.PENDING, DAY_START, 2);
 
         assertThat(rejection(() -> quota.start(USER)).getMessageKey()).isEqualTo(RecipeImportQuota.USER_LIMIT_REACHED);
         verify(repository, never()).save(any());

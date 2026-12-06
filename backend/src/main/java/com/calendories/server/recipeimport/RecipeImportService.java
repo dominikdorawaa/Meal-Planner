@@ -37,7 +37,7 @@ public class RecipeImportService {
     static final String FAILED = "recipe-import.failed";
     static final String NOT_CONFIGURED = "recipe-import.not-configured";
 
-    private record Failure(ImportAttemptStatus outcome, HttpStatus status, String messageKey) {
+    record Failure(ImportAttemptStatus outcome, HttpStatus status, String messageKey) {
     }
 
     private final UserService userService;
@@ -58,7 +58,8 @@ public class RecipeImportService {
         ImportAttemptStatus outcome = ImportAttemptStatus.FAILED;
         List<ImportedRecipe> recipes;
         try {
-            recipes = importWith(source, userId, email, deadline);
+            recipes = importWith(source, userId, email, deadline, LocaleContextHolder.getLocale(), () -> {
+            });
             outcome = ImportAttemptStatus.SUCCEEDED;
         } catch (RecipeReaderException exception) {
             log.warn("Recipe import failed: {}", exception.reason(), exception);
@@ -71,12 +72,13 @@ public class RecipeImportService {
         return new RecipeImportResult(recipes, quota.status(userId));
     }
 
-    private List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email, long deadline) {
-        Locale language = LocaleContextHolder.getLocale();
+    List<ImportedRecipe> importWith(ImportSource source, UUID userId, String email, long deadline, Locale language,
+                                    Runnable matching) {
         List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
         }
+        matching.run();
         List<ExtractedIngredient> allIngredients = extracted.stream()
                 .flatMap(recipe -> recipe.ingredients().stream())
                 .toList();
@@ -117,7 +119,7 @@ public class RecipeImportService {
         };
     }
 
-    private static Failure failure(RecipeReaderException.Reason reason) {
+    static Failure failure(RecipeReaderException.Reason reason) {
         return switch (reason) {
             case NOT_CONFIGURED -> new Failure(ImportAttemptStatus.PROVIDER_REJECTED, HttpStatus.SERVICE_UNAVAILABLE,
                     NOT_CONFIGURED);
@@ -128,7 +130,7 @@ public class RecipeImportService {
         };
     }
 
-    private static ImportSource source(List<MultipartFile> files, String text) {
+    static ImportSource source(List<MultipartFile> files, String text) {
         String trimmed = text == null ? "" : text.trim();
         if (trimmed.length() > MAX_TEXT_LENGTH) {
             throw new ApiException(HttpStatus.BAD_REQUEST, TEXT_TOO_LONG);

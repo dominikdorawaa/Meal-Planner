@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -20,7 +19,6 @@ public class RecipeImportQuota {
     static final String USER_LIMIT_REACHED = "recipe-import.user-limit-reached";
     static final String TOO_MANY_FAILURES = "recipe-import.too-many-failures";
     static final String UNAVAILABLE_TODAY = "recipe-import.unavailable-today";
-    static final Duration PENDING_TIMEOUT = Duration.ofMinutes(2);
     static final List<ImportAttemptStatus> PROVIDER_REQUESTS =
             List.of(ImportAttemptStatus.PENDING, ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.FAILED,
                     ImportAttemptStatus.EXTRA_REQUEST);
@@ -87,9 +85,8 @@ public class RecipeImportQuota {
     }
 
     private int remaining(UUID userId, Instant dayStart) {
-        Instant pendingSince = later(dayStart, clock.instant().minus(PENDING_TIMEOUT));
         long used = repository.countByUserIdAndStatusAndCreatedAtGreaterThanEqual(userId, ImportAttemptStatus.SUCCEEDED, dayStart)
-                + repository.countByUserIdAndStatusAndCreatedAtGreaterThanEqual(userId, ImportAttemptStatus.PENDING, pendingSince);
+                + repository.countByUserIdAndStatusAndCreatedAtGreaterThanEqual(userId, ImportAttemptStatus.PENDING, dayStart);
         return (int) Math.max(0, userDailyLimit - used);
     }
 
@@ -100,9 +97,5 @@ public class RecipeImportQuota {
 
     private Instant dayStart() {
         return clock.instant().atZone(ZoneOffset.UTC).truncatedTo(ChronoUnit.DAYS).toInstant();
-    }
-
-    private static Instant later(Instant first, Instant second) {
-        return first.isAfter(second) ? first : second;
     }
 }
