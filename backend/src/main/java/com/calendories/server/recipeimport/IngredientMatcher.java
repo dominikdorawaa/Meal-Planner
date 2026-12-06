@@ -369,12 +369,12 @@ public class IngredientMatcher {
 
     private static ImportedIngredient withProduct(ExtractedIngredient ingredient, Product product, Double amount,
                                                   String unit, boolean estimated) {
+        if (product.nutritionFactor(ingredient.unit(), ingredient.amount()) != null) {
+            return imported(ingredient, ingredient.amount(), ingredient.unit(), product, estimated);
+        }
         if (amount != null && amount > 0 && unit != null && product.nutritionFactor(unit, amount) != null) {
             double rounded = Math.round(Math.min(amount, ExtractedRecipeParser.MAX_AMOUNT) * 10) / 10.0;
             return imported(ingredient, Math.max(0.1, rounded), unit, product, estimated);
-        }
-        if (product.nutritionFactor(ingredient.unit(), ingredient.amount()) != null) {
-            return imported(ingredient, ingredient.amount(), ingredient.unit(), product, estimated);
         }
         String baseCode = ProductMeasures.baseCode(product.getUnit());
         double baseAmount = PIECE.equals(baseCode) ? 1 : baseAmount(ingredient);

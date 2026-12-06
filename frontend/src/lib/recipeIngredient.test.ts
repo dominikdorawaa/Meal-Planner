@@ -237,6 +237,14 @@ describe('ingredient variants', () => {
       .toEqual({ amount: 150, unit: 'g' });
   });
 
+  it('keeps millilitres from the recipe for a product measured in grams', () => {
+    const juice = { id: 'j1', name: 'Sok', kcal: 50, protein: 0, fat: 0, carbs: 12, unit: '100g' };
+
+    expect(supportedIngredientUnit(juice, 'ml')).toBe('ml');
+    expect(supportedIngredientUnit({ ...juice, unit: 'pc' }, 'ml')).toBeNull();
+    expect(ingredientAmountLabel({ amount: 100, unit: 'ml', product: juice })).toBe('100 ml');
+  });
+
   it('names the chosen product only when it differs from the ingredient name', () => {
     expect(chosenProductName({ name: 'Mleko', amount: 1, unit: 'ml', product: semi })).toBe('Mleko 2%');
     expect(chosenProductName({ name: ' mleko 2% ', amount: 1, unit: 'ml', product: semi })).toBeNull();

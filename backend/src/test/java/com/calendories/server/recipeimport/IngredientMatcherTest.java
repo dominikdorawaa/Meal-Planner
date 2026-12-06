@@ -262,7 +262,7 @@ class IngredientMatcherTest {
     }
 
     @Test
-    void letsAiChooseTheCandidateAndConvertTheAmount() {
+    void letsAiChooseTheCandidateAndKeepsTheRecipeUnit() {
         Product branded = product("Oliwa z oliwek Monini", "100ml");
         Product oil = basic("Oliwa z oliwek", "100ml");
         oil.addMeasure(kind("tbsp", 100), 14);
@@ -271,7 +271,7 @@ class IngredientMatcherTest {
 
         ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Oliwa", "oliwa", 30, "ml", 30.0));
 
-        assertThat(ingredient).isEqualTo(imported("Oliwa", 2.0, "tbsp", oil, "oliwa"));
+        assertThat(ingredient).isEqualTo(imported("Oliwa", 30, "ml", oil, "oliwa"));
         JsonNode sent = sentRequest(0).path("ingredients").path(0);
         assertThat(sent.path("candidates").path(0).path("name").asString()).isEqualTo("Oliwa z oliwek");
         assertThat(sent.path("candidates").path(0).path("measures").path("tbsp").asDouble()).isEqualTo(14);
@@ -315,7 +315,7 @@ class IngredientMatcherTest {
     }
 
     @Test
-    void convertsEveryVariantFromTheRecipeAmountAndNotFromTheChosenMeasure() {
+    void keepsTheRecipeAmountForEveryVariant() {
         Product flour = basic("Mąka pszenna", "100g");
         flour.addMeasure(kind("cup", 1000), 250);
         Product spelt = product("Mąka orkiszowa", "100g");
@@ -327,7 +327,7 @@ class IngredientMatcherTest {
         ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mąka", "mąka", 500, "g", 500.0));
 
         assertThat(ingredient.variants()).containsExactly(
-                new ImportedVariant("Mąka pszenna", 2, "cup", flour),
+                new ImportedVariant("Mąka pszenna", 500, "g", flour),
                 new ImportedVariant("Orkiszowa", 500, "g", spelt));
     }
 
@@ -371,7 +371,7 @@ class IngredientMatcherTest {
                 + " \"alternatives\": [{\"product\": 2, \"label\": \"brązowy\"}, {\"product\": 3, \"label\": \"parboiled\"}]},"
                 + " {\"id\": 1, \"product\": 1, \"amount\": 120, \"unit\": \"g\"}]}");
         ExtractedIngredient rice = new ExtractedIngredient("Ryż", "ryż", 100, "g", 100.0, "Baza",
-                List.of(new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana")));
+                List.of(new ExtractedIngredient.Alternative("Kasza jaglana", "kasza jaglana", 120.0, "g", 120.0)));
 
         List<ImportedIngredient> ingredients = match(ALLOWED, rice);
 
@@ -386,7 +386,7 @@ class IngredientMatcherTest {
         assertThat(asked).hasSize(2);
         assertThat(asked.get(1).path("id").asInt()).isEqualTo(1);
         assertThat(asked.get(1).path("name").asString()).isEqualTo("Kasza jaglana");
-        assertThat(asked.get(1).path("amount").asDouble()).isEqualTo(100);
+        assertThat(asked.get(1).path("amount").asDouble()).isEqualTo(120);
     }
 
     @Test
@@ -419,6 +419,29 @@ class IngredientMatcherTest {
     }
 
     @Test
+    void convertsTheRecipeAmountOnlyWhenTheProductHasNoSuchUnit() {
+        Product oil = basic("Oliwa z oliwek", "100ml");
+        oil.addMeasure(kind("tbsp", 100), 14);
+        found("oliwa", oil);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2.04, \"unit\": \"tbsp\"}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Oliwa", "oliwa", 2, "clove", 30.0));
+
+        assertThat(ingredient).isEqualTo(imported("Oliwa", 2.0, "tbsp", oil, "oliwa"));
+    }
+
+    @Test
+    void keepsMillilitresFromTheRecipeForAProductMeasuredInGrams() {
+        Product milk = product("Mleko UHT", "100g");
+        found("mleko", milk);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 103, \"unit\": \"g\"}]}");
+
+        ImportedIngredient ingredient = matchOne(new ExtractedIngredient("Mleko", "mleko", 100, "ml", 103.0));
+
+        assertThat(ingredient).isEqualTo(imported("Mleko", 100, "ml", milk, "mleko"));
+    }
+
+    @Test
     void describesPieceProductsForAi() {
         found("bułka", product("Bułka", "pc"));
         answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 2, \"unit\": \"piece\"}]}");
@@ -448,8 +471,8 @@ class IngredientMatcherTest {
         answers("{\"ingredients\": [{\"id\": 0, \"product\": 1, \"amount\": 0.01, \"unit\": \"g\"},"
                 + "{\"id\": 1, \"product\": 1, \"amount\": 99999, \"unit\": \"g\"}]}");
 
-        List<ImportedIngredient> ingredients = match(ALLOWED, new ExtractedIngredient("Mąka", "mąka", 1, "g", 1.0),
-                new ExtractedIngredient("Cukier", "cukier", 1, "g", 1.0));
+        List<ImportedIngredient> ingredients = match(ALLOWED, new ExtractedIngredient("Mąka", "mąka", 1, "clove", 1.0),
+                new ExtractedIngredient("Cukier", "cukier", 1, "clove", 1.0));
 
         assertThat(ingredients).extracting(ImportedIngredient::amount).containsExactly(0.1, 5000.0);
     }

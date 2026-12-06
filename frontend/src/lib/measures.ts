@@ -44,6 +44,17 @@ export function baseMeasureCode(product: MeasuredProduct): string {
   return product.unit === PER_100_ML_UNIT ? 'ml' : 'g';
 }
 
+export function isBaseUnit(product: MeasuredProduct, unit: string): boolean {
+  return !isPerPiece(product) && (unit === 'g' || unit === 'ml');
+}
+
+export function withBaseUnit<P extends MeasuredProduct>(product: P, unit: string): P {
+  const base = baseMeasureCode(product);
+  if (!isBaseUnit(product, unit) || unit === base) return product;
+  const measures = product.measures?.map(measure => (measure.code === base ? { ...measure, code: unit } : measure));
+  return { ...product, unit: unit === 'ml' ? PER_100_ML_UNIT : '100g', measures: measures ?? product.measures };
+}
+
 export function isBaseMeasure(product: MeasuredProduct, code: string): boolean {
   return baseMeasureCode(product) === code;
 }
@@ -113,6 +124,7 @@ export function measureLabel(measure: Pick<ProductMeasure, 'code' | 'names'>, am
 }
 
 export function unitLabel(unit: string, amount: number, product?: MeasuredProduct | null): string {
+  if (product && isBaseUnit(product, unit)) return unit;
   const measure = product ? findMeasure(product, unit) : null;
   return measure ? measureLabel(measure, amount) : fallbackLabel(unit, amount);
 }

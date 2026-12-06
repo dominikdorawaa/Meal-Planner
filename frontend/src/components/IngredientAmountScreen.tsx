@@ -10,7 +10,7 @@ import {
   type IngredientQuantity,
   type IngredientUnit,
 } from '../lib/recipeIngredient';
-import { findMeasure, initialMeasureValues, isPerPiece } from '../lib/measures';
+import { findMeasure, initialMeasureValues, isPerPiece, withBaseUnit } from '../lib/measures';
 import { t } from '../i18n';
 import { isPositiveWithinLimit } from '../lib/inputLimits';
 import { scaleMacros } from '../lib/macros';
@@ -30,7 +30,8 @@ function savedQuantity(product: Product, initial?: { amount: number; unit: strin
   return initial && unit ? { amount: initial.amount, unit } : null;
 }
 
-export function IngredientAmountScreen({ product, initial, submitLabel, onSubmit, onBack }: IngredientAmountScreenProps) {
+export function IngredientAmountScreen({ product: chosen, initial, submitLabel, onSubmit, onBack }: IngredientAmountScreenProps) {
+  const product = initial ? withBaseUnit(chosen, initial.unit) : chosen;
   const saved = savedQuantity(product, initial);
   const [values, setValues] = useState(() => initialMeasureValues(product, saved));
   const [activeUnit, setActiveUnit] = useState<IngredientUnit>(() => saved?.unit ?? defaultIngredientAmount(product).unit);

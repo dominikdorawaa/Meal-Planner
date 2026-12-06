@@ -13,6 +13,7 @@ import {
   productMeasures,
   shoppingUnit,
   unitLabel,
+  withBaseUnit,
 } from './measures';
 import { measure, withGenericMeasures, withMeasures } from './measureFixtures';
 import { setLanguage, t } from '../i18n';
@@ -160,5 +161,24 @@ describe('genericMeasures', () => {
   it('starts every generic measure at one and restores a saved one', () => {
     const values = initialMeasureValues(genericMilk, { amount: 3, unit: 'tbsp' });
     expect(values).toMatchObject({ ml: 100, cup: 1, tbsp: 3, tsp: 1, pinch: 1 });
+  });
+});
+
+describe('withBaseUnit', () => {
+  it('shows a product measured in grams in millilitres and leaves other cases alone', () => {
+    const inMillilitres = withBaseUnit(banana, 'ml');
+
+    expect(inMillilitres.unit).toBe('100ml');
+    expect(inMillilitres.measures.map(item => item.code)).toEqual(['piece', 'package', 'ml']);
+    expect(withBaseUnit({ unit: '100g' }, 'ml')).toEqual({ unit: '100ml', measures: undefined });
+    expect(withBaseUnit(milk, 'g').unit).toBe('100g');
+    expect(withBaseUnit(milk, 'ml')).toBe(milk);
+    expect(withBaseUnit(banana, 'piece')).toBe(banana);
+    expect(withBaseUnit(egg, 'ml')).toBe(egg);
+  });
+
+  it('labels grams and millilitres as written', () => {
+    expect(unitLabel('ml', 100, banana)).toBe('ml');
+    expect(unitLabel('g', 100, milk)).toBe('g');
   });
 });

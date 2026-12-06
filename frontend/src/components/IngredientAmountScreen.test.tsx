@@ -30,6 +30,18 @@ describe('IngredientAmountScreen', () => {
     expect(onSubmit).toHaveBeenCalledWith({ amount: 2, unit: 'tbsp' });
   });
 
+  it('keeps millilitres for a product measured in grams', () => {
+    const juice = withMeasures({ id: 'p3', name: 'Sok', kcal: 50, protein: 0, fat: 0, carbs: 12, unit: '100g' }) as unknown as Product;
+    const onSubmit = vi.fn();
+    render(<IngredientAmountScreen product={juice} initial={{ amount: 200, unit: 'ml' }} submitLabel="Zapisz" onSubmit={onSubmit} onBack={() => {}} />);
+
+    expect(screen.getByText(t('product.nutritionFor', { amount: '200 ml' }))).toBeTruthy();
+    expect(screen.getByTestId('kcal-value').textContent).toBe('100');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+    expect(onSubmit).toHaveBeenCalledWith({ amount: 200, unit: 'ml' });
+  });
+
   it('saves an ingredient in a kitchen measure the product does not have', () => {
     const flour = withGenericMeasures(withMeasures({ id: 'p2', name: 'Mąka', kcal: 340, protein: 10, fat: 1, carbs: 72, unit: '100g' })) as unknown as Product;
     const onSubmit = vi.fn();
