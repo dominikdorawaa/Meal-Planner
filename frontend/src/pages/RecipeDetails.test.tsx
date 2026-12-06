@@ -259,13 +259,13 @@ describe('RecipeDetails loading', () => {
       ...OWN_RECIPE,
       ingredients: [
         { id: 'i1', name: 'Banan', amount: 300, unit: 'g', section: 'Marynata', product: BANANA },
-        { id: 'i2', name: 'Banan', amount: 100, unit: 'g', section: 'Sos', product: BANANA },
+        { id: 'i2', name: 'Banan', amount: 100, unit: 'g', section: 'Sos:', product: BANANA },
       ],
     });
     renderDetails();
 
-    expect(await screen.findByRole('heading', { name: 'Marynata' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Sos' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Marynata:' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sos:' })).toBeTruthy();
     const [marinade, sauce] = screen.getAllByTestId('recipe-ingredient');
     expect(within(marinade).getByText(/^300 g/)).toBeTruthy();
     expect(within(sauce).getByText(/^100 g/)).toBeTruthy();

@@ -8,6 +8,7 @@ import {
   moveIngredient,
   newSection,
   removeSection,
+  sectionHeading,
   sectionsFromIngredients,
   splitIntoSections,
   withIngredientKey,
@@ -21,6 +22,13 @@ interface Item {
 }
 
 const names = (items: Item[]) => items.map(item => item.name);
+
+describe('sectionHeading', () => {
+  it('ends every section name with exactly one colon', () => {
+    expect(sectionHeading(' Mokra panierka ')).toBe('Mokra panierka:');
+    expect(sectionHeading('Sos:')).toBe('Sos:');
+  });
+});
 
 describe('sectionsFromIngredients', () => {
   it('builds sections from the saved section names in order of first use', () => {

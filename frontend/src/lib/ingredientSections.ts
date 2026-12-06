@@ -31,6 +31,11 @@ function nextId(prefix: string): string {
   return `${prefix}-${nextDraftId}`;
 }
 
+export function sectionHeading(name: string): string {
+  const trimmed = name.trim();
+  return trimmed.endsWith(':') ? trimmed : `${trimmed}:`;
+}
+
 export function newSection(name = ''): IngredientSection {
   return { id: nextId('section'), name };
 }
