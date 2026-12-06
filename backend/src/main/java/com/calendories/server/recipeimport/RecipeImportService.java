@@ -102,7 +102,8 @@ public class RecipeImportService {
             return recipes;
         }
         int dishPhoto = extracted.getFirst().dishPhoto();
-        Optional<ImportSource.Image> photo = dishPhoto >= 1 && dishPhoto <= source.images().size()
+        Optional<ImportSource.Image> photo = !source.documentPages() && dishPhoto >= 1
+                && dishPhoto <= source.images().size()
                 ? Optional.of(source.images().get(dishPhoto - 1))
                 : downloaded(webPhoto, deadline);
         return photo.map(image -> List.of(recipes.getFirst().withImageUrl(storePhoto(image, userId))))

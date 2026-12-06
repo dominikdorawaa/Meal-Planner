@@ -28,7 +28,7 @@ spring:
     property-naming-strategy: SNAKE_CASE
   servlet:
     multipart:
-      max-file-size: 6MB
+      max-file-size: 11MB
       max-request-size: 26MB
   messages:
     basename: messages

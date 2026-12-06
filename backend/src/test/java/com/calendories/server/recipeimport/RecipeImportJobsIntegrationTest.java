@@ -474,6 +474,75 @@ class RecipeImportJobsIntegrationTest {
     }
 
     @Test
+    void importsARecipeFromAnUploadedPdfWithoutTakingAPageAsThePhoto() throws Exception {
+        User user = saveUser();
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));
+        byte[] pdf = TestPdfs.withText(List.of("Omelette\n" + "Whisk three eggs with salt and fry them on butter. ".repeat(6)));
+
+        MvcResult result = mockMvc.perform(submitPdf(user, "C:\\fakepath\\omlet.pdf", pdf))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.source_label").value("omlet.pdf"))
+                .andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS + "/" + id), user))
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.recipes[0].recipe.image_url").doesNotExist())
+                .andExpect(jsonPath("$.recipes[0].recipe.source_url").doesNotExist());
+        verify(reader).read(argThat(source -> source.text().startsWith("Omelette") && source.documentPages()), any());
+        verify(storage, never()).store(anyString(), any(), anyString());
+    }
+
+    @Test
+    void reportsPdfFilesThatCannotBeReadWithoutUsingTheLimit() throws Exception {
+        User user = saveUser();
+
+        MvcResult result = mockMvc.perform(submitPdf(user, "broken.pdf", "%PDF-1.7 broken".getBytes()))
+                .andExpect(status().isAccepted()).andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS), user))
+                .andExpect(jsonPath("$.imports[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.imports[0].error").value("Nie udało się odczytać pliku PDF."))
+                .andExpect(jsonPath("$.quota.remaining").value(5));
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.SOURCE_FAILED);
+        verify(reader, never()).read(any(), any());
+    }
+
+    @Test
+    void rejectsPdfFilesThatAreTooLargeOrMixedWithOtherSources() throws Exception {
+        User user = saveUser();
+        byte[] large = new byte[(int) PdfRecipeSource.MAX_PDF_BYTES + 1];
+        System.arraycopy("%PDF-".getBytes(), 0, large, 0, 5);
+        byte[] pdf = TestPdfs.withText(List.of("Omelette"));
+
+        mockMvc.perform(submitPdf(user, "large.pdf", large))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error").value("Plik PDF jest za duży. Maksymalny rozmiar to 10 MB."));
+        mockMvc.perform(submitPdf(user, "omlet.pdf", pdf).param("text", "Omlet"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Wybierz jedno źródło: zdjęcia, tekst albo link."));
+        mockMvc.perform(submitPdf(user, "omlet.pdf", pdf).file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(submitPdf(user, "omlet.pdf", pdf).param("url", "https://example.com/omlet"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(imports.findAll()).isEmpty();
+        assertThat(attempts.findAll()).isEmpty();
+    }
+
+    @Test
+    void labelsUploadedFilesWithTheirNameOnly() {
+        assertThat(RecipeImportJobs.fileLabel(null)).isNull();
+        assertThat(RecipeImportJobs.fileLabel("  ")).isNull();
+        assertThat(RecipeImportJobs.fileLabel("recipes/zupa.pdf")).isEqualTo("zupa.pdf");
+        assertThat(RecipeImportJobs.fileLabel("a".repeat(300) + ".pdf")).hasSize(RecipeImportJobs.MAX_LABEL_LENGTH);
+    }
+
+    @Test
     void rejectsImportsWithoutSource() throws Exception {
         User user = saveUser();
 
@@ -512,6 +581,13 @@ class RecipeImportJobsIntegrationTest {
     private MockMultipartHttpServletRequestBuilder submit(User user, String text) {
         MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
         request.param("text", text).header(HttpHeaders.AUTHORIZATION, bearer(user));
+        return request;
+    }
+
+    private MockMultipartHttpServletRequestBuilder submitPdf(User user, String name, byte[] pdf) {
+        MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
+        request.file(new MockMultipartFile("files", name, "application/pdf", pdf))
+                .header(HttpHeaders.AUTHORIZATION, bearer(user));
         return request;
     }
 

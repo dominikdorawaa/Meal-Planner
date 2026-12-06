@@ -8,6 +8,7 @@ import {
   IMPORT_MAX_PHOTOS,
   IMPORT_PHOTO_MAX_SIZE,
   IMPORT_PHOTO_QUALITY,
+  IMPORT_PDF_MAX_BYTES,
   IMPORT_TEXT_MAX_LENGTH,
   isImportRunning,
   type ImportQuota,
@@ -69,6 +70,7 @@ export default function ImportRecipe() {
   const location = useLocation();
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
   const [quota, setQuota] = useState<ImportQuota | null>(null);
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
@@ -112,7 +114,7 @@ export default function ImportRecipe() {
   const running = job !== null && isImportRunning(job);
   const found = job?.status === 'READY' ? job.recipes : [];
 
-  const runImport = async (source: { photos?: Blob[]; text?: string; url?: string }) => {
+  const runImport = async (source: { photos?: Blob[]; pdf?: File; text?: string; url?: string }) => {
     setStarting(true);
     setError(null);
     setJobId(null);
@@ -151,6 +153,17 @@ export default function ImportRecipe() {
     await runImport({ photos });
   };
 
+  const handlePdf = async (event: ChangeEvent<HTMLInputElement>) => {
+    const pdf = event.target.files?.[0];
+    event.target.value = '';
+    if (!pdf) return;
+    if (pdf.size > IMPORT_PDF_MAX_BYTES) {
+      setError(t('recipeImport.pdfTooLarge'));
+      return;
+    }
+    await runImport({ pdf });
+  };
+
   const importText = () => {
     const pastedLink = normalizedLink(text);
     return runImport(pastedLink ? { url: pastedLink } : { text: text.trim() });
@@ -164,7 +177,7 @@ export default function ImportRecipe() {
     .catch(() => undefined);
 
   const disabled = starting || running || blocked;
-  const tileClass = 'flex-1 min-h-[104px] rounded-[22px] bg-surface-container-low flex flex-col items-center justify-center gap-1.5 px-3 text-on-surface active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100';
+  const tileClass = 'flex-1 min-h-[104px] rounded-[22px] bg-surface-container-low flex flex-col items-center justify-center gap-1.5 px-2 text-center text-on-surface active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100';
 
   return (
     <div className="bg-surface font-body text-on-surface min-h-screen pb-10 flex flex-col">
@@ -228,6 +241,10 @@ export default function ImportRecipe() {
           <button type="button" disabled={disabled} onClick={() => galleryInput.current?.click()} className={tileClass}>
             <span aria-hidden="true" className="material-symbols-outlined text-primary text-[26px]">photo_library</span>
             <span className="font-bold text-sm">{t('recipeImport.gallery')}</span>
+          </button>
+          <button type="button" disabled={disabled} onClick={() => pdfInput.current?.click()} className={tileClass}>
+            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[26px]">picture_as_pdf</span>
+            <span className="font-bold text-sm">{t('recipeImport.pdf')}</span>
           </button>
         </div>
         <p className="text-xs text-on-surface-variant px-1 -mt-2">{t('recipeImport.photoHint')}</p>
@@ -297,6 +314,7 @@ export default function ImportRecipe() {
 
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" data-testid="recipe-import-camera" onChange={handlePhoto} />
         <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" data-testid="recipe-import-gallery" onChange={handlePhoto} />
+        <input ref={pdfInput} type="file" accept="application/pdf,.pdf" className="hidden" data-testid="recipe-import-pdf" onChange={handlePdf} />
       </main>
 
     </div>
