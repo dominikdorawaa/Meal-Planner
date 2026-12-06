@@ -515,6 +515,28 @@ class IngredientMatcherTest {
     }
 
     @Test
+    void keepsOtherFoodsWhenTheFirstOneComesFromOpenFoodFacts() {
+        OffProduct paste = offProduct("5900000000015", "Pasta gochujang");
+        when(offLookupService.search("gochujang")).thenReturn(List.of(paste));
+        Product saved = product("Pasta gochujang", "100g");
+        when(offLookupService.keep(paste)).thenReturn(saved);
+        Product sriracha = basic("Sos sriracha", "100g");
+        found("sriracha", sriracha);
+        answers("{\"ingredients\": [{\"id\": 0, \"product\": null}, {\"id\": 1, \"product\": 1}]}",
+                "{\"ingredients\": [{\"id\": 0, \"product\": 1}]}");
+        ExtractedIngredient ingredient = new ExtractedIngredient("Pasta gochujang", "gochujang", 50, "g", 50.0, null,
+                List.of(new ExtractedIngredient.Alternative("Sos sriracha", "sriracha", 30.0, "g", 30.0)));
+
+        assertThat(matchOne(ingredient).variants()).containsExactly(
+                new ImportedVariant("Pasta gochujang", 50, "g", saved, "Pasta gochujang"),
+                new ImportedVariant("Sos sriracha", 30, "g", sriracha, "Sos sriracha"));
+        ArgumentCaptor<Object> request = ArgumentCaptor.forClass(Object.class);
+        verify(chat, times(2)).complete(anyString(), request.capture(), any());
+        assertThat(MAPPER.readTree((String) request.getAllValues().getFirst()).path("ingredients").path(1)
+                .path("amount").asDouble()).isEqualTo(30);
+    }
+
+    @Test
     void searchesOpenFoodFactsForAtMostThreeIngredients() {
         answers("{\"ingredients\": [{\"id\": 0}, {\"id\": 1}, {\"id\": 2}, {\"id\": 3}]}");
 

@@ -342,6 +342,26 @@ class ExtractedRecipeParserTest {
     }
 
     @Test
+    void keepsTheOwnAmountOfAnotherFood() {
+        String content = """
+                {"recipes": [{"name": "Ciasto", "ingredients": [
+                  {"name": "Masło", "amount": 100, "unit": "g", "grams": 100, "alternatives": [
+                    {"name": "Olej kokosowy", "amount": 80, "unit": "gram", "grams": 80},
+                    {"name": "Margaryna", "amount": "0,1", "unit": "kg"}]},
+                  {"name": "Mleko", "amount": 200, "unit": "ml", "alternatives": [{"name": "Woda", "grams": 150}]}
+                ]}]}
+                """;
+
+        List<ExtractedIngredient> ingredients = ExtractedRecipeParser.parse(content).getFirst().ingredients();
+
+        assertThat(ingredients.getFirst().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Olej kokosowy", "Olej kokosowy", 80.0, "g", 80.0),
+                new ExtractedIngredient.Alternative("Margaryna", "Margaryna", 100.0, "g", null));
+        assertThat(ingredients.getLast().alternatives()).containsExactly(
+                new ExtractedIngredient.Alternative("Woda", "Woda", 150.0, "g", 150.0));
+    }
+
+    @Test
     void keepsAlternativesWhenGroupingIntoSections() {
         String content = """
                 {"recipes": [{"name": "Bowl", "ingredients": [

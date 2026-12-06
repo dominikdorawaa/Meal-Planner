@@ -135,10 +135,15 @@ public class IngredientMatcher {
             Product offProduct = fromOff.get(index);
             IngredientChoice.Estimate estimate = choices.get(index).estimate();
             Product estimated = offProduct != null || estimate == null ? null : estimatedProduct(estimate, ingredient);
+            ImportedIngredient fallback = null;
             if (offProduct != null) {
-                matched.set(index, withProduct(ingredient, offProduct, null, null, false));
+                fallback = withProduct(ingredient, offProduct, null, null, false);
             } else if (estimated != null) {
-                matched.set(index, withProduct(ingredient, estimated, estimate.amount(), estimate.unit(), true));
+                fallback = withProduct(ingredient, estimated, estimate.amount(), estimate.unit(), true);
+            }
+            if (fallback != null) {
+                matched.set(index, fallback.withVariants(withFoods(fallback, List.of(),
+                        foods(asked, foods.get(index), choices, candidates, fallback.product()))));
             }
         }
         return matched;

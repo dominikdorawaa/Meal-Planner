@@ -17,7 +17,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
             {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_time": 0, "oven_mode": "", "appliance": "",
               "dish_photo": 0,
               "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0, "section": "",
-                "alternatives": [{"name": "", "search": ""}]}],
+                "alternatives": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0}]}],
               "steps": [{"name": "", "text": ""}]}]}
             Rules:
             - Write every name, ingredient and step in %s, translating when the source uses another language.
@@ -42,8 +42,10 @@ public class OpenRouterRecipeReader implements RecipeReader {
               group ingredients yourself when the source does not.
             - When the source lets the cook pick one of several foods for one ingredient, for example "rice or
               millet", "name" and "search" describe the first food and "alternatives" lists the other foods with
-              their own "name" and "search" in %s. Otherwise "alternatives" is an empty list. Never list brands,
-              optional extras or other variants of the same food there.
+              their own "name" and "search" in %s. Give each of them "amount", "unit" and "grams" like for an
+              ingredient, using its own amount when the source gives one, for example "100 g butter or 80 g
+              coconut oil", and the amount of the first food otherwise. Otherwise "alternatives" is an empty list.
+              Never list brands, optional extras or other variants of the same food there.
             - "portions" is the number of servings, "prep_time" the total time in minutes, 0 when unknown.
             - "appliance" is "AIR_FRYER" when the recipe cooks in an air fryer, "OVEN" when it uses an oven, or ""
               when it uses neither.

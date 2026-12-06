@@ -1328,7 +1328,7 @@ describe('AddRecipe imported recipe', () => {
             name: 'Ryż', amount: 100, unit: 'g', product: RICE,
             variants: [
               { label: 'Ryż', amount: 100, unit: 'g', product: RICE, name: 'Ryż' },
-              { label: 'Kasza jaglana', amount: 100, unit: 'g', product: MILLET, name: 'Kasza jaglana' },
+              { label: 'Kasza jaglana', amount: 120, unit: 'g', product: MILLET, name: 'Kasza jaglana' },
             ],
           },
         ],
@@ -1342,7 +1342,7 @@ describe('AddRecipe imported recipe', () => {
 
     await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalled());
     expect(mocks.createRecipe.mock.calls[0][0].ingredients[1]).toEqual({
-      name: 'Kasza jaglana', amount: 100, unit: 'g', product: { id: 'k1' },
+      name: 'Kasza jaglana', amount: 120, unit: 'g', product: { id: 'k1' },
     });
   });
 

@@ -59,6 +59,7 @@ export function otherVariants(ingredient: IngredientDraft): IngredientVariant[] 
 }
 
 export function swappedQuantity(ingredient: IngredientDraft, variant: IngredientVariant): IngredientQuantity {
+  if (variant.name && variant.name !== ingredient.name) return { amount: variant.amount, unit: variant.unit };
   const unit = supportedIngredientUnit(variant.product, ingredient.unit);
   if (unit) return { amount: ingredient.amount, unit };
   if (isPerPiece(variant.product)) return { amount: variant.amount, unit: variant.unit };

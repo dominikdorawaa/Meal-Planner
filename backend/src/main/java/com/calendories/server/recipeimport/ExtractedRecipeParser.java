@@ -122,7 +122,7 @@ final class ExtractedRecipeParser {
                     : text(node, "name", MAX_NAME_LENGTH));
             String search = node.isString() ? "" : text(node, "search", MAX_NAME_LENGTH);
             if (!name.isEmpty() && alternatives.size() < MAX_ALTERNATIVES && seen.add(name.toLowerCase(Locale.ROOT))) {
-                alternatives.add(new ExtractedIngredient.Alternative(name, search.isEmpty() ? name : search));
+                alternatives.add(alternative(node, name, search.isEmpty() ? name : search));
             }
         }
         return alternatives;
@@ -219,6 +219,17 @@ final class ExtractedRecipeParser {
     private static Integer ovenTemperature(JsonNode node) {
         Double degrees = positive(node.path("oven_temperature"), MAX_OVEN_TEMPERATURE);
         return degrees == null ? null : (int) Math.round(degrees);
+    }
+
+    private static ExtractedIngredient.Alternative alternative(JsonNode node, String name, String search) {
+        Double grams = positive(node.path("grams"), MAX_AMOUNT);
+        Double amount = exact(node.path("amount"), MAX_AMOUNT * 1000);
+        if (amount == null && grams == null) {
+            return new ExtractedIngredient.Alternative(name, search);
+        }
+        String unit = node.path("unit").asString("").trim().toLowerCase(Locale.ROOT);
+        Measure measure = measure(unit, amount, grams);
+        return new ExtractedIngredient.Alternative(name, search, measure.amount(), measure.unit(), grams);
     }
 
     private static Integer ovenTime(JsonNode node) {

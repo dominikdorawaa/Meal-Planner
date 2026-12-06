@@ -226,6 +226,17 @@ describe('ingredient variants', () => {
       .toEqual({ amount: 1, unit: 'piece' });
   });
 
+  it('takes the amount of another food and keeps it for a variant of the same food', () => {
+    const rice = { id: 'r1', name: 'Ryż', kcal: 350, protein: 7, fat: 1, carbs: 78, unit: '100g' };
+    const millet = { id: 'k1', name: 'Kasza jaglana', kcal: 360, protein: 10, fat: 3, carbs: 70, unit: '100g' };
+    const edited = { name: 'Ryż', amount: 150, unit: 'g', product: rice };
+
+    expect(swappedQuantity(edited, { label: 'Kasza jaglana', amount: 120, unit: 'g', product: millet, name: 'Kasza jaglana' }))
+      .toEqual({ amount: 120, unit: 'g' });
+    expect(swappedQuantity(edited, { label: 'Brązowy', amount: 100, unit: 'g', product: { ...rice, id: 'r2' }, name: 'Ryż' }))
+      .toEqual({ amount: 150, unit: 'g' });
+  });
+
   it('names the chosen product only when it differs from the ingredient name', () => {
     expect(chosenProductName({ name: 'Mleko', amount: 1, unit: 'ml', product: semi })).toBe('Mleko 2%');
     expect(chosenProductName({ name: ' mleko 2% ', amount: 1, unit: 'ml', product: semi })).toBeNull();

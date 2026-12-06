@@ -23,9 +23,17 @@ public record ExtractedIngredient(String name, String search, double amount, Str
     }
 
     ExtractedIngredient as(Alternative alternative) {
-        return new ExtractedIngredient(alternative.name(), alternative.search(), amount, unit, grams, section);
+        if (alternative.amount() == null) {
+            return new ExtractedIngredient(alternative.name(), alternative.search(), amount, unit, grams, section);
+        }
+        return new ExtractedIngredient(alternative.name(), alternative.search(), alternative.amount(),
+                alternative.unit(), alternative.grams(), section);
     }
 
-    public record Alternative(String name, String search) {
+    public record Alternative(String name, String search, Double amount, String unit, Double grams) {
+
+        public Alternative(String name, String search) {
+            this(name, search, null, null, null);
+        }
     }
 }
