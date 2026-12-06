@@ -1,8 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import type { ProfileStatus } from '../lib/AppDataContext';
 import { installShareCache, storeShare } from '../lib/shareFixtures';
 import { SharedRecipeRedirect } from './SharedRecipeRedirect';
+
+const appData = vi.hoisted(() => ({ profileStatus: 'ready' as ProfileStatus }));
+vi.mock('../lib/AppDataContext', () => ({ useAppData: () => appData }));
 
 function Screen() {
   const { pathname, search, state } = useLocation();
@@ -21,7 +25,10 @@ async function open(path: string) {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 }
 
-beforeEach(installShareCache);
+beforeEach(() => {
+  appData.profileStatus = 'ready';
+  installShareCache();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -41,6 +48,24 @@ it('waits until onboarding is finished', async () => {
   expect(screen.getByText('at /onboarding null')).toBeTruthy();
   fireEvent.click(screen.getByText('home'));
   expect(await screen.findByText('at /import-recipe null')).toBeTruthy();
+});
+
+it.each(['loading', 'needsOnboarding'] as const)('waits while the profile is %s', async status => {
+  appData.profileStatus = status;
+  await storeShare({ text: '3 eggs' });
+  await open('/');
+  expect(screen.getByText('at / null')).toBeTruthy();
+
+  appData.profileStatus = 'ready';
+  fireEvent.click(screen.getByText('home'));
+  expect(await screen.findByText('at /import-recipe null')).toBeTruthy();
+});
+
+it('opens the import when the profile cannot be loaded', async () => {
+  appData.profileStatus = 'failed';
+  await storeShare({ text: '3 eggs' });
+  await open('/');
+  expect(screen.getByText('at /import-recipe null')).toBeTruthy();
 });
 
 it('stays put without a share, on storage errors and on the import screen', async () => {

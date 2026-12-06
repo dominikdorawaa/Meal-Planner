@@ -26,6 +26,15 @@ export function shareRequestInit(fields: Record<string, string>, files: SharedFi
 
 export function installShareCache() {
   const stores = new Map<string, Map<string, Response>>();
+  let lastLock: Promise<unknown> = Promise.resolve();
+  const locks = {
+    request: (_: string, action: () => Promise<unknown>) => {
+      const result = lastLock.then(action);
+      lastLock = result.catch(() => undefined);
+      return result;
+    },
+  };
+  vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: locks } }));
   vi.stubGlobal('File', NodeFile);
   vi.stubGlobal('caches', {
     open: async (name: string) => {

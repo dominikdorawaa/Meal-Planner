@@ -7,6 +7,7 @@ import {
   hasNewShare,
   loadSharedRecipe,
   releaseShare,
+  SHARE_LOCK,
   SHARE_MAX_AGE_MS,
   textContent,
 } from './sharedRecipe';
@@ -62,8 +63,7 @@ describe('shared recipe storage', () => {
   it('lets each share start by itself only once', async () => {
     const id = await storeShare({ text: '3 eggs' });
     expect(await hasNewShare()).toBe(true);
-    expect(claimShare(id)).toBe(true);
-    expect(claimShare(id)).toBe(false);
+    expect(await Promise.all([claimShare(id), claimShare(id)])).toEqual(['claimed', 'alreadyClaimed']);
     expect(await hasNewShare()).toBe(false);
     releaseShare('other');
     expect(await hasNewShare()).toBe(false);
@@ -78,6 +78,16 @@ describe('shared recipe storage', () => {
     expect((await loadSharedRecipe())?.id).toBe(current);
     await discardShare(current);
     expect(await loadSharedRecipe()).toBeNull();
+  });
+
+  it('keeps a share that arrives while the previous one is being discarded', async () => {
+    const old = await storeShare({ text: 'old' });
+    const discarding = discardShare(old);
+    const arriving = navigator.locks.request(SHARE_LOCK, () => storeShare({ text: 'new' }));
+    await discarding;
+
+    expect((await loadSharedRecipe())?.id).toBe(await arriving);
+    expect(await claimShare(old)).toBe('gone');
   });
 
   it('clears everything on request and works without cache support', async () => {

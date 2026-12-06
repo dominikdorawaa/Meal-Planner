@@ -204,11 +204,11 @@ export default function ImportRecipe() {
     if (content.kind === 'invalid') {
       setError(shareProblemMessage(content.problem));
       await discardShare(id);
-    } else if (claimShare(id)) {
-      await sendShare({ id, content });
-    } else {
-      setShare(current => current ?? { id, content, status: 'waiting' });
+      return;
     }
+    const claim = await claimShare(id);
+    if (claim === 'claimed') await sendShare({ id, content });
+    else if (claim === 'alreadyClaimed') setShare(current => current ?? { id, content, status: 'waiting' });
   });
 
   useEffect(() => {

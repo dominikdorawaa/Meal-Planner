@@ -3,6 +3,7 @@ import { normalizedLink } from './recipeSource';
 
 export const SHARE_CACHE = 'shared-recipe';
 export const SHARE_ENTRY = '/shared-recipe-content';
+export const SHARE_LOCK = 'shared-recipe';
 export const SHARE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const LINK_CAPTION_MAX_LENGTH = 200;
 
@@ -69,8 +70,15 @@ export function sharedContent(form: FormData): SharedRecipe['content'] {
   return content;
 }
 
+function sharesSupported(): boolean {
+  return 'caches' in globalThis && Boolean(navigator.locks);
+}
+
+async function withShareLock<T>(action: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(SHARE_LOCK, action);
+}
+
 async function storedShare(): Promise<{ id: string; response: Response } | null> {
-  if (!('caches' in globalThis)) return null;
   const cache = await caches.open(SHARE_CACHE);
   const response = await cache.match(SHARE_ENTRY);
   if (!response) return null;
@@ -82,19 +90,24 @@ async function storedShare(): Promise<{ id: string; response: Response } | null>
 }
 
 export async function loadSharedRecipe(): Promise<SharedRecipe | null> {
-  const stored = await storedShare();
+  if (!sharesSupported()) return null;
+  const stored = await withShareLock(storedShare);
   return stored && { id: stored.id, content: sharedContent(await stored.response.formData()) };
 }
 
 export async function hasNewShare(): Promise<boolean> {
-  const stored = await storedShare();
+  if (!sharesSupported()) return false;
+  const stored = await withShareLock(storedShare);
   return stored !== null && localStorage.getItem(CLAIM_KEY) !== stored.id;
 }
 
-export function claimShare(id: string): boolean {
-  if (localStorage.getItem(CLAIM_KEY) === id) return false;
-  localStorage.setItem(CLAIM_KEY, id);
-  return true;
+export async function claimShare(id: string): Promise<'claimed' | 'alreadyClaimed' | 'gone'> {
+  return withShareLock(async () => {
+    if ((await storedShare())?.id !== id) return 'gone';
+    if (localStorage.getItem(CLAIM_KEY) === id) return 'alreadyClaimed';
+    localStorage.setItem(CLAIM_KEY, id);
+    return 'claimed';
+  });
 }
 
 export function releaseShare(id: string) {
@@ -102,10 +115,11 @@ export function releaseShare(id: string) {
 }
 
 export async function discardShare(id: string): Promise<void> {
-  const stored = await storedShare();
-  if (stored?.id === id) await (await caches.open(SHARE_CACHE)).delete(SHARE_ENTRY);
+  await withShareLock(async () => {
+    if ((await storedShare())?.id === id) await (await caches.open(SHARE_CACHE)).delete(SHARE_ENTRY);
+  });
 }
 
 export async function clearShares(): Promise<void> {
-  if ('caches' in globalThis) await caches.delete(SHARE_CACHE);
+  if (sharesSupported()) await withShareLock(() => caches.delete(SHARE_CACHE));
 }
