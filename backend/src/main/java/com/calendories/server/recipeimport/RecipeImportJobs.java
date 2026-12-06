@@ -21,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,6 +50,8 @@ public class RecipeImportJobs {
     static final String ALREADY_RESOLVED = "recipe-import.already-resolved";
     static final String NOT_FOUND = "error.not-found";
     static final String ONE_SOURCE = "recipe-import.one-source";
+    static final int MAX_LABEL_LENGTH = 255;
+    private static final int PDF_SIGNATURE_LENGTH = 5;
 
     private static final TypeReference<List<ImportItem>> ITEMS = new TypeReference<>() {
     };
@@ -61,6 +65,7 @@ public class RecipeImportJobs {
     private final RecipeImageStorage storage;
     private final RecipeImportWorker worker;
     private final WebRecipeSource webSource;
+    private final PdfRecipeSource pdfSource;
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
@@ -71,7 +76,7 @@ public class RecipeImportJobs {
     public RecipeImportJobs(UserService userService, RecipeImportQuota quota, RecipeImportService importer,
                             RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
                             RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
-                            WebRecipeSource webSource,
+                            WebRecipeSource webSource, PdfRecipeSource pdfSource,
                             MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
                             @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
         this.userService = userService;
@@ -83,6 +88,7 @@ public class RecipeImportJobs {
         this.storage = storage;
         this.worker = worker;
         this.webSource = webSource;
+        this.pdfSource = pdfSource;
         this.messages = messages;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -114,12 +120,22 @@ public class RecipeImportJobs {
     }
 
     private Source source(List<MultipartFile> files, String text, String link) {
-        if (link == null || link.isBlank()) {
+        List<MultipartFile> uploaded = files == null ? List.of()
+                : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+        boolean hasText = text != null && !text.isBlank();
+        boolean hasLink = link != null && !link.isBlank();
+        List<MultipartFile> pdfs = uploaded.stream().filter(RecipeImportJobs::isPdf).toList();
+        if (!pdfs.isEmpty()) {
+            if (uploaded.size() > 1 || hasText || hasLink) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
+            }
+            return pdf(pdfs.getFirst());
+        }
+        if (!hasLink) {
             ImportSource source = RecipeImportService.source(files, text);
             return new Source(timeLeft -> source, null);
         }
-        boolean hasFiles = files != null && files.stream().anyMatch(file -> file != null && !file.isEmpty());
-        if (hasFiles || text != null && !text.isBlank()) {
+        if (!uploaded.isEmpty() || hasText) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
         }
         URI uri = RecipeLinks.parse(link)
@@ -131,6 +147,38 @@ public class RecipeImportJobs {
             throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.PLATFORM_NOT_SUPPORTED_YET);
         }
         return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri));
+    }
+
+    private Source pdf(MultipartFile file) {
+        if (file.getSize() > PdfRecipeSource.MAX_PDF_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
+        }
+        byte[] content = content(file);
+        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()));
+    }
+
+    private static boolean isPdf(MultipartFile file) {
+        try (InputStream content = file.getInputStream()) {
+            return PdfRecipeSource.isPdf(content.readNBytes(PDF_SIGNATURE_LENGTH));
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private static byte[] content(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, RecipeImportService.SOURCE_MISSING);
+        }
+    }
+
+    static String fileLabel(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        String name = fileName.substring(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1).trim();
+        return name.length() > MAX_LABEL_LENGTH ? name.substring(0, MAX_LABEL_LENGTH) : name;
     }
 
     private synchronized RecipeImport reserve(UUID userId, Locale language, String sourceLabel) {
