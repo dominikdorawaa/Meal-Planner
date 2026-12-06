@@ -150,8 +150,8 @@ public class RecipeImportJobs {
         RecipeLinks.problem(uri, RecipeLinks.WEB_PORTS).ifPresent(problem -> {
             throw new ApiException(HttpStatus.BAD_REQUEST, problem);
         });
-        if (RecipeLinks.platformNotSupportedYet(uri)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.PLATFORM_NOT_SUPPORTED_YET);
+        if (RecipeLinks.needsScreenshot(uri)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.SCREENSHOT_NEEDED);
         }
         return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri));
     }

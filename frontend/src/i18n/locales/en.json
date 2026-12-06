@@ -777,7 +777,7 @@
   "recipeImport.shareEmpty": "The shared content has no link, text or file.",
   "recipeImport.shareMixedFiles": "Share one PDF file or photos only.",
   "recipeImport.fromLink": "Import from link",
-  "recipeImport.linkHint": "Works with blogs and recipe websites. TikTok, YouTube and Instagram links are coming soon.",
+  "recipeImport.linkHint": "Works with blogs, recipe websites and TikTok or YouTube videos with the recipe in the description. For Instagram, add a screenshot.",
   "recipeImport.failed": "We could not read the recipe. Try again.",
   "recipeImport.photoUnreadable": "Could not open the photo. Choose another one.",
   "recipeImport.found.one": "We found {count} recipe. Choose one.",
