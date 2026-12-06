@@ -139,11 +139,12 @@ describe('RecipeDetails loading', () => {
   });
 
   it('shows the oven preheat above the steps', async () => {
-    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_temperature: 180, oven_mode: 'FAN' });
+    mocks.getRecipe.mockResolvedValue({ ...OWN_RECIPE, oven_temperature: 180, oven_time: 40, oven_mode: 'FAN' });
     renderDetails();
 
     const oven = await screen.findByRole('region', { name: t('oven.preheat.OVEN') });
     expect(oven.textContent).toContain('180°C');
+    expect(oven.textContent).toContain(t('recipes.minutes', { count: 40 }));
     expect(oven.textContent).toContain(t('oven.mode.FAN'));
     const heading = screen.getByRole('heading', { name: t('recipeDetails.steps') });
     expect(heading.compareDocumentPosition(oven) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

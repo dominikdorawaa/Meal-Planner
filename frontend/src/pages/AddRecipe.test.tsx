@@ -321,19 +321,20 @@ describe('AddRecipe saving', () => {
   it('keeps the oven of an edited recipe and lets the user turn its mode off', async () => {
     mocks.getRecipe.mockResolvedValue({
       id: 'r1', name: 'Zapiekanka', kcal: 500, protein: 20, fat: 10, carbs: 80, portions: 1, instructions: [],
-      oven_temperature: 190, oven_mode: 'FAN', ingredients: [],
+      oven_temperature: 190, oven_time: 50, oven_mode: 'FAN', ingredients: [],
     });
     renderAddRecipe('/edit-recipe/r1');
 
     const fan = await screen.findByRole('button', { name: t('oven.mode.FAN') });
     expect((screen.getByLabelText(t('recipeForm.ovenTemperature')) as HTMLInputElement).value).toBe('190');
+    expect((screen.getByLabelText(t('recipeForm.ovenMinutes')) as HTMLInputElement).value).toBe('50');
     expect(fan.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(fan);
     expect(fan.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
 
     await screen.findByText('recipes screen');
-    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: 190, oven_mode: null }));
+    expect(mocks.updateRecipe).toHaveBeenCalledWith('r1', expect.objectContaining({ appliance: 'OVEN', oven_temperature: 190, oven_time: 50, oven_mode: null }));
   });
 
   it('drops the oven when the user switches it off and brings it back when switched on', async () => {
@@ -913,6 +914,7 @@ describe('AddRecipe portions and errors', () => {
     expect(screen.queryByLabelText(t('recipeForm.ovenTemperature'))).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: t('recipeForm.oven') }));
     fireEvent.change(screen.getByLabelText(t('recipeForm.ovenTemperature')), { target: { value: '180' } });
+    fireEvent.change(screen.getByLabelText(t('recipeForm.ovenMinutes')), { target: { value: '35' } });
     fireEvent.click(screen.getByRole('button', { name: t('oven.mode.GRILL') }));
     fireEvent.click(screen.getByRole('button', { name: t('oven.mode.FAN') }));
     await pickSkyr();
@@ -928,6 +930,7 @@ describe('AddRecipe portions and errors', () => {
       prep_time: 15,
       appliance: 'OVEN',
       oven_temperature: 180,
+      oven_time: 35,
       oven_mode: 'FAN',
       kcal: 65,
       protein: 12,
@@ -1099,6 +1102,7 @@ describe('AddRecipe imported recipe', () => {
     portions: 2,
     prep_time: 15,
     oven_temperature: 200,
+    oven_time: 20,
     oven_mode: 'TOP_BOTTOM',
     image_url: 'https://cdn.example.com/dish.jpg',
     steps: [{ name: null, text: 'Roztrzep jajka.' }],
@@ -1129,6 +1133,7 @@ describe('AddRecipe imported recipe', () => {
     expect(value(t('recipeForm.prepTime'))).toBe('15');
     expect(value(t('recipeForm.portions'))).toBe('2');
     expect(value(t('recipeForm.ovenTemperature'))).toBe('200');
+    expect(value(t('recipeForm.ovenMinutes'))).toBe('20');
     expect(screen.getByRole('button', { name: t('oven.mode.TOP_BOTTOM') }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByDisplayValue('Roztrzep jajka.')).toBeTruthy();
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/dish.jpg');
@@ -1150,6 +1155,7 @@ describe('AddRecipe imported recipe', () => {
       prep_time: 15,
       appliance: 'OVEN',
       oven_temperature: 200,
+      oven_time: 20,
       oven_mode: 'TOP_BOTTOM',
       portions: 2,
       images: [{ url: 'https://cdn.example.com/dish.jpg' }],

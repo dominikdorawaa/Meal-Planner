@@ -19,7 +19,7 @@ class ExtractedRecipeParserTest {
         String content = """
                 ```json
                 {"recipes": [{"name": " Omlet ", "portions": 2, "prep_time": 15, "dish_photo": 2,
-                  "oven_temperature": "180", "oven_mode": " fan ", "appliance": "oven",
+                  "oven_temperature": "180", "oven_time": "24.6", "oven_mode": " fan ", "appliance": "oven",
                   "ingredients": [{"name": "Jajka", "search": "jajko", "amount": 3, "unit": "piece", "grams": 150}],
                   "steps": [{"name": "Start", "text": "Roztrzep jajka."}, "Smaż 5 minut."]}]}
                 ```
@@ -33,6 +33,7 @@ class ExtractedRecipeParserTest {
             assertThat(recipe.prepTime()).isEqualTo(15);
             assertThat(recipe.dishPhoto()).isEqualTo(2);
             assertThat(recipe.ovenTemperature()).isEqualTo(180);
+            assertThat(recipe.ovenTime()).isEqualTo(25);
             assertThat(recipe.ovenMode()).isEqualTo(OvenMode.FAN);
             assertThat(recipe.appliance()).isEqualTo(CookingAppliance.OVEN);
             assertThat(recipe.ingredients()).containsExactly(new ExtractedIngredient("Jajka", "jajko", 3, "piece", 150.0));
@@ -142,7 +143,7 @@ class ExtractedRecipeParserTest {
     void usesDefaultsAndRoundsPortionsToHalves() {
         String content = """
                 {"recipes": [{"name": "Zupa", "portions": 2.3, "prep_time": "abc", "oven_temperature": 0,
-                  "oven_mode": "microwave",
+                  "oven_time": -5, "oven_mode": "microwave",
                   "ingredients": [{"name": "Woda", "amount": 1, "unit": "ml"}], "steps": [{"text": " "}, 5]}]}
                 """;
 
@@ -151,6 +152,7 @@ class ExtractedRecipeParserTest {
         assertThat(recipe.portions()).isEqualTo(2.5);
         assertThat(recipe.prepTime()).isZero();
         assertThat(recipe.ovenTemperature()).isNull();
+        assertThat(recipe.ovenTime()).isNull();
         assertThat(recipe.ovenMode()).isNull();
         assertThat(recipe.appliance()).isNull();
         assertThat(recipe.dishPhoto()).isZero();

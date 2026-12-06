@@ -335,6 +335,7 @@
   "recipeForm.portionsUnit": "porcji",
   "recipeForm.oven": "Piekarnik lub air fryer",
   "recipeForm.ovenTemperature": "Temperatura",
+  "recipeForm.ovenMinutes": "Czas pieczenia",
   "recipeForm.ovenMode": "Tryb piekarnika",
   "oven.mode.TOP_BOTTOM": "Góra-dół",
   "oven.mode.FAN": "Termoobieg",

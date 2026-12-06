@@ -69,7 +69,7 @@ final class ExtractedRecipeParser {
             List<ExtractedIngredient> ingredients = ingredients(node.path("ingredients"));
             if (!name.isEmpty() && !ingredients.isEmpty() && recipes.size() < MAX_RECIPES) {
                 recipes.add(new ExtractedRecipe(name, portions(node), prepTime(node),
-                        ovenTemperature(node), ovenMode(node), appliance(node), ingredients,
+                        ovenTemperature(node), ovenTime(node), ovenMode(node), appliance(node), ingredients,
                         steps(node.path("steps")), dishPhoto(node.path("dish_photo"))));
             }
         }
@@ -219,6 +219,11 @@ final class ExtractedRecipeParser {
     private static Integer ovenTemperature(JsonNode node) {
         Double degrees = positive(node.path("oven_temperature"), MAX_OVEN_TEMPERATURE);
         return degrees == null ? null : (int) Math.round(degrees);
+    }
+
+    private static Integer ovenTime(JsonNode node) {
+        Double minutes = positive(node.path("oven_time"), MAX_PREP_MINUTES);
+        return minutes == null ? null : (int) Math.round(minutes);
     }
 
     private static OvenMode ovenMode(JsonNode node) {

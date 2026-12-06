@@ -6,6 +6,7 @@ const RECIPE: ImportedRecipe = {
   portions: 2.5,
   prep_time: 15,
   oven_temperature: 180,
+  oven_time: 30,
   oven_mode: 'FAN',
   appliance: 'OVEN',
   image_url: 'https://cdn.example.com/dish.jpg',
@@ -22,6 +23,7 @@ describe('importedRecipeDraft', () => {
     expect(draft.name).toBe('Omlet');
     expect(draft.prepTime).toBe('15');
     expect(draft.ovenTemperature).toBe('180');
+    expect(draft.ovenMinutes).toBe('30');
     expect(draft.ovenMode).toBe('FAN');
     expect(draft.appliance).toBe('OVEN');
     expect(draft.portions).toBe('2.5');
@@ -35,6 +37,7 @@ describe('importedRecipeDraft', () => {
       ...RECIPE,
       prep_time: 0,
       oven_temperature: null,
+      oven_time: null,
       oven_mode: 'unknown',
       appliance: 'MICROWAVE',
       portions: 0,
@@ -44,6 +47,7 @@ describe('importedRecipeDraft', () => {
 
     expect(draft.prepTime).toBe('');
     expect(draft.ovenTemperature).toBe('');
+    expect(draft.ovenMinutes).toBe('');
     expect(draft.ovenMode).toBeNull();
     expect(draft.appliance).toBeNull();
     expect(draft.portions).toBe('1');

@@ -10,6 +10,7 @@ export type Appliance = (typeof APPLIANCES)[number];
 export interface OvenSettings {
   appliance: Appliance;
   temperature: number | null;
+  minutes: number | null;
   mode: OvenMode | null;
 }
 
@@ -26,15 +27,21 @@ export function ovenTemperature(value: unknown): number | null {
   return degrees > 0 ? Math.min(degrees, RECIPE_LIMITS.ovenTemperature) : null;
 }
 
+export function ovenMinutes(value: unknown): number | null {
+  const minutes = Math.round(Number(value));
+  return minutes > 0 ? Math.min(minutes, RECIPE_LIMITS.ovenMinutes) : null;
+}
+
 export function ovenOfRecipe(
-  recipe: { oven_temperature?: unknown; oven_mode?: unknown; appliance?: unknown } | null | undefined,
+  recipe: { oven_temperature?: unknown; oven_time?: unknown; oven_mode?: unknown; appliance?: unknown } | null | undefined,
 ): OvenSettings | null {
   const saved = appliance(recipe?.appliance);
   const device = saved ?? 'OVEN';
   const temperature = ovenTemperature(recipe?.oven_temperature);
+  const minutes = ovenMinutes(recipe?.oven_time);
   const mode = device === 'OVEN' ? ovenMode(recipe?.oven_mode) : null;
-  if (temperature === null && mode === null && saved === null) return null;
-  return { appliance: device, temperature, mode };
+  if (temperature === null && minutes === null && mode === null && saved === null) return null;
+  return { appliance: device, temperature, minutes, mode };
 }
 
 export function ovenModeLabel(mode: OvenMode): string {
@@ -49,10 +56,11 @@ export function preheatLabel(device: Appliance): string {
   return t(`oven.preheat.${device}`);
 }
 
-export function ovenPayload(temperature: string, mode: OvenMode | null, device: Appliance | null) {
+export function ovenPayload(temperature: string, minutes: string, mode: OvenMode | null, device: Appliance | null) {
   return {
     appliance: device,
     oven_temperature: ovenTemperature(temperature),
+    oven_time: ovenMinutes(minutes),
     oven_mode: device === 'AIR_FRYER' ? null : mode,
   };
 }

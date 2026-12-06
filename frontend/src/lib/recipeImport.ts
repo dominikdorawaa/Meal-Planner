@@ -1,7 +1,7 @@
 import type { Product } from './apiClient';
 import type { ProductPrefill } from './barcodeLookup';
 import { isBaseMeasure } from './measures';
-import { appliance, ovenMode, ovenTemperature, type Appliance, type OvenMode } from './oven';
+import { appliance, ovenMinutes, ovenMode, ovenTemperature, type Appliance, type OvenMode } from './oven';
 import type { IngredientDraft, IngredientVariant } from './recipeIngredient';
 import { newRecipeImage, type RecipeImage } from './recipeImage';
 import { newStepDraft, type RecipeStepDraft } from './recipeSteps';
@@ -34,6 +34,7 @@ export interface ImportedRecipe {
   portions: number;
   prep_time: number;
   oven_temperature?: number | null;
+  oven_time?: number | null;
   oven_mode?: string | null;
   appliance?: string | null;
   ingredients: ImportedIngredient[];
@@ -77,6 +78,7 @@ export interface ImportedRecipeDraft {
   name: string;
   prepTime: string;
   ovenTemperature: string;
+  ovenMinutes: string;
   ovenMode: OvenMode | null;
   appliance: Appliance | null;
   portions: string;
@@ -101,6 +103,7 @@ export function importedRecipeDraft(recipe: ImportedRecipe, sectionFallback: (nu
     name: recipe.name,
     prepTime: recipe.prep_time > 0 ? String(recipe.prep_time) : '',
     ovenTemperature: ovenTemperature(recipe.oven_temperature)?.toString() ?? '',
+    ovenMinutes: ovenMinutes(recipe.oven_time)?.toString() ?? '',
     ovenMode: ovenMode(recipe.oven_mode),
     appliance: appliance(recipe.appliance),
     portions: recipe.portions > 0 ? String(recipe.portions) : '1',

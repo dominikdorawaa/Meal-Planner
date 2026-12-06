@@ -57,6 +57,10 @@ public class Recipe {
     @JsonProperty("oven_temperature")
     private Integer ovenTemperature;
 
+    @Column(name = "oven_time")
+    @JsonProperty("oven_time")
+    private Integer ovenTime;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "oven_mode", length = 20)
     @JsonProperty("oven_mode")

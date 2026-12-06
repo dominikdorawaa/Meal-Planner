@@ -29,6 +29,7 @@ public class RecipeService {
     static final String TOO_MANY_IMAGES = "recipe.too-many-images";
     static final int MAX_IMAGES = 3;
     static final int MAX_OVEN_TEMPERATURE = 300;
+    static final int MAX_OVEN_TIME = 1440;
 
     private final RecipeRepository recipeRepository;
     private final SavedRecipeRepository savedRecipeRepository;
@@ -66,6 +67,7 @@ public class RecipeService {
         recipe.setIsArchived(false);
         recipe.setSteps(cleanSteps(recipe.getSteps()));
         recipe.setOvenTemperature(cleanOvenTemperature(recipe.getOvenTemperature()));
+        recipe.setOvenTime(cleanOvenTime(recipe.getOvenTime()));
         recipe.setOvenMode(cleanOvenMode(recipe.getAppliance(), recipe.getOvenMode()));
         recipe.setImages(cleanImages(recipe.getImages()));
         if (recipe.getIngredients() == null) {
@@ -91,6 +93,7 @@ public class RecipeService {
         recipe.setPrepTime(details.getPrepTime());
         recipe.setPortions(details.getPortions());
         recipe.setOvenTemperature(cleanOvenTemperature(details.getOvenTemperature()));
+        recipe.setOvenTime(cleanOvenTime(details.getOvenTime()));
         recipe.setAppliance(details.getAppliance());
         recipe.setOvenMode(cleanOvenMode(details.getAppliance(), details.getOvenMode()));
         recipe.setSteps(cleanSteps(details.getSteps()));
@@ -139,6 +142,13 @@ public class RecipeService {
             return null;
         }
         return Math.min(temperature, MAX_OVEN_TEMPERATURE);
+    }
+
+    static Integer cleanOvenTime(Integer minutes) {
+        if (minutes == null || minutes <= 0) {
+            return null;
+        }
+        return Math.min(minutes, MAX_OVEN_TIME);
     }
 
     static OvenMode cleanOvenMode(CookingAppliance appliance, OvenMode mode) {

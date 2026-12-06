@@ -64,28 +64,31 @@ class RecipeOvenIntegrationTest {
     @Test
     void storesOvenTemperatureAndMode() throws Exception {
         String token = bearer();
-        String id = create(token, ",\"oven_temperature\":180,\"oven_mode\":\"FAN\"");
+        String id = create(token, ",\"oven_temperature\":180,\"oven_time\":35,\"oven_mode\":\"FAN\"");
 
         mockMvc.perform(get("/api/recipes/" + id).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.oven_temperature").value(180))
+                .andExpect(jsonPath("$.oven_time").value(35))
                 .andExpect(jsonPath("$.oven_mode").value("FAN"));
     }
 
     @Test
     void capsTemperatureAndDropsNonPositiveOnes() throws Exception {
         String token = bearer();
-        String id = create(token, ",\"oven_temperature\":450,\"oven_mode\":\"GRILL\"");
+        String id = create(token, ",\"oven_temperature\":450,\"oven_time\":5000,\"oven_mode\":\"GRILL\"");
 
         mockMvc.perform(get("/api/recipes/" + id).header(HttpHeaders.AUTHORIZATION, token))
-                .andExpect(jsonPath("$.oven_temperature").value(RecipeService.MAX_OVEN_TEMPERATURE));
+                .andExpect(jsonPath("$.oven_temperature").value(RecipeService.MAX_OVEN_TEMPERATURE))
+                .andExpect(jsonPath("$.oven_time").value(RecipeService.MAX_OVEN_TIME));
 
         mockMvc.perform(put("/api/recipes/" + id)
                         .header(HttpHeaders.AUTHORIZATION, token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Casserole\",\"ingredients\":[],\"oven_temperature\":0,\"oven_mode\":null}"))
+                        .content("{\"name\":\"Casserole\",\"ingredients\":[],\"oven_temperature\":0,\"oven_time\":0,\"oven_mode\":null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.oven_temperature").value(nullValue()))
+                .andExpect(jsonPath("$.oven_time").value(nullValue()))
                 .andExpect(jsonPath("$.oven_mode").value(nullValue()));
     }
 

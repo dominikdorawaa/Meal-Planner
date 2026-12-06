@@ -1,9 +1,11 @@
+import { t } from '../i18n';
 import { ovenModeLabel, preheatLabel, type OvenSettings } from '../lib/oven';
 
 export function OvenCard({ oven, className = '' }: { oven: OvenSettings; className?: string }) {
   const mode = oven.mode ? ovenModeLabel(oven.mode) : null;
   const label = preheatLabel(oven.appliance);
-  const hasDetails = oven.temperature !== null || mode !== null;
+  const hasDetails = oven.temperature !== null || oven.minutes !== null || mode !== null;
+  const headline = oven.temperature !== null || oven.minutes !== null;
   return (
     <section aria-label={label} className={`flex items-center gap-3 rounded-2xl bg-surface-container-low pl-3 pr-4 py-3 ${className}`}>
       <span aria-hidden="true" className="w-11 h-11 shrink-0 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface">
@@ -15,8 +17,11 @@ export function OvenCard({ oven, className = '' }: { oven: OvenSettings; classNa
           {oven.temperature !== null && (
             <span className="font-headline font-extrabold text-xl tracking-tight tabular-nums leading-tight">{oven.temperature}°C</span>
           )}
+          {oven.minutes !== null && (
+            <span className="font-headline font-extrabold text-xl tracking-tight tabular-nums leading-tight">{t('recipes.minutes', { count: oven.minutes })}</span>
+          )}
           {mode && (
-            <span className={oven.temperature !== null ? 'text-[14px] font-semibold text-on-surface-variant' : 'font-headline font-extrabold text-xl tracking-tight leading-tight'}>{mode}</span>
+            <span className={headline ? 'text-[14px] font-semibold text-on-surface-variant' : 'font-headline font-extrabold text-xl tracking-tight leading-tight'}>{mode}</span>
           )}
         </span>}
       </span>

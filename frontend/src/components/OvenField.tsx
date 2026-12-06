@@ -9,13 +9,15 @@ interface OvenFieldProps {
   appliance: Appliance;
   onApplianceChange: (appliance: Appliance) => void;
   temperature: string;
+  minutes: string;
+  onMinutesChange: (value: string) => void;
   mode: OvenMode | null;
   onEnabledChange: (enabled: boolean) => void;
   onTemperatureChange: (value: string) => void;
   onModeChange: (mode: OvenMode | null) => void;
 }
 
-export function OvenField({ enabled, appliance, onApplianceChange, temperature, mode, onEnabledChange, onTemperatureChange, onModeChange }: OvenFieldProps) {
+export function OvenField({ enabled, appliance, onApplianceChange, temperature, minutes, onMinutesChange, mode, onEnabledChange, onTemperatureChange, onModeChange }: OvenFieldProps) {
   const id = useId();
   const panelId = `${id}-panel`;
   const titleId = `${id}-title`;
@@ -60,16 +62,28 @@ export function OvenField({ enabled, appliance, onApplianceChange, temperature, 
               </button>
             ))}
           </div>
-          <UnitInput
-            unit="°C"
-            value={temperature}
-            max={RECIPE_LIMITS.ovenTemperature}
-            decimals={0}
-            placeholder="180"
-            tone="raised"
-            aria-label={t('recipeForm.ovenTemperature')}
-            onValueChange={onTemperatureChange}
-          />
+          <div className="grid grid-cols-2 gap-2">
+            <UnitInput
+              unit="°C"
+              value={temperature}
+              max={RECIPE_LIMITS.ovenTemperature}
+              decimals={0}
+              placeholder="180"
+              tone="raised"
+              aria-label={t('recipeForm.ovenTemperature')}
+              onValueChange={onTemperatureChange}
+            />
+            <UnitInput
+              unit="min"
+              value={minutes}
+              max={RECIPE_LIMITS.ovenMinutes}
+              decimals={0}
+              placeholder="25"
+              tone="raised"
+              aria-label={t('recipeForm.ovenMinutes')}
+              onValueChange={onMinutesChange}
+            />
+          </div>
           {appliance === 'OVEN' && <div role="group" aria-label={t('recipeForm.ovenMode')} className="flex h-12 rounded-2xl bg-surface-container-high p-1 gap-1">
             {OVEN_MODES.map(option => (
               <button

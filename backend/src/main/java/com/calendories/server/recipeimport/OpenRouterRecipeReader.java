@@ -14,7 +14,7 @@ public class OpenRouterRecipeReader implements RecipeReader {
     static final String PROMPT = """
             You read cooking recipes from screenshots, photos and pasted text and return them as JSON.
             Answer with one JSON object and nothing else, in this shape:
-            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_mode": "", "appliance": "",
+            {"recipes": [{"name": "", "portions": 1, "prep_time": 0, "oven_temperature": 0, "oven_time": 0, "oven_mode": "", "appliance": "",
               "dish_photo": 0,
               "ingredients": [{"name": "", "search": "", "amount": 0, "unit": "", "grams": 0, "section": "",
                 "alternatives": [{"name": "", "search": ""}]}],
@@ -50,6 +50,9 @@ public class OpenRouterRecipeReader implements RecipeReader {
             - "oven_temperature" is the temperature in degrees Celsius the recipe asks to preheat or cook at in that
               appliance, converted from Fahrenheit when needed, or 0 when the recipe uses neither. When the recipe
               uses several temperatures, give the first one.
+            - "oven_time" is how many minutes the dish stays in that appliance, adding up every stage of baking or
+              air frying, or 0 when the recipe does not say or uses neither. When the source gives a range, use the
+              longer time.
             - "oven_mode" is "TOP_BOTTOM" for top and bottom heat ("góra-dół"), "FAN" for fan or convection
               ("termoobieg"), "GRILL" for the grill, or "" when the recipe does not say or uses an air fryer.
             - Each step is one instruction. Use "name" only when the source gives the step a title.
