@@ -78,6 +78,14 @@ heroku config:set -a calendories VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIV
 
 Bez tych zmiennych aplikacja działa, ale nie proponuje powiadomień. Po zmianie kluczy urządzenia zapiszą się ponownie przy następnym imporcie.
 
+Import z linków YouTube wymaga klucza API z Google Cloud z włączonym YouTube Data API v3:
+
+```bash
+heroku config:set -a calendories YOUTUBE_API_KEY="$YOUTUBE_API_KEY" > /dev/null
+```
+
+Bez tej zmiennej link z YouTube prosi o screenshot.
+
 ## Przeniesienie danych
 
 Dane przenosimy ręcznie z własnego komputera, klientem Postgres z Dockera. Kopiujemy tylko schemat `public`: Supabase ma własne schematy (`auth`, `storage` i inne) i role, których przywrócenie na Heroku by się nie udało. Polecenia są dla Git Bash; `MSYS_NO_PATHCONV=1` chroni ścieżki kontenera przed zamianą na ścieżki Windows.

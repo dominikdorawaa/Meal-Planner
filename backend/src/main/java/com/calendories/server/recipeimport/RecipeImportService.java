@@ -84,7 +84,7 @@ public class RecipeImportService {
         CompletableFuture<Optional<ImportSource.Image>> webPhoto = download(source.photo(), deadline);
         List<ExtractedRecipe> extracted = reader.read(source, language);
         if (extracted.isEmpty()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECIPE);
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, source.noRecipeKey());
         }
         matching.run();
         List<ExtractedIngredient> allIngredients = extracted.stream()

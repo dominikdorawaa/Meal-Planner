@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class WebRecipeSourceTest {
@@ -26,7 +27,8 @@ class WebRecipeSourceTest {
 
     private final PageFetcher fetcher = mock(PageFetcher.class);
     private final PdfRecipeSource pdfSource = mock(PdfRecipeSource.class);
-    private final WebRecipeSource source = new WebRecipeSource(fetcher, pdfSource);
+    private final YouTubeRecipeSource youTubeSource = mock(YouTubeRecipeSource.class);
+    private final WebRecipeSource source = new WebRecipeSource(fetcher, pdfSource, youTubeSource);
 
     private void page(String html) {
         respond("text/html", html.getBytes(StandardCharsets.UTF_8));
@@ -35,6 +37,16 @@ class WebRecipeSourceTest {
     private void respond(String mediaType, byte[] body) {
         when(fetcher.fetch(LINK, WebRecipeSource.LINK_TYPES, PdfRecipeSource.MAX_PDF_BYTES, TIME))
                 .thenReturn(new PageFetcher.FetchedPage(LINK, mediaType, StandardCharsets.UTF_8, body));
+    }
+
+    @Test
+    void readsYouTubeLinksFromTheVideoDescription() {
+        URI video = URI.create("https://youtu.be/abcdefghijk");
+        ImportSource fromVideo = new ImportSource("Pancakes", List.of());
+        when(youTubeSource.read(video, TIME)).thenReturn(fromVideo);
+
+        assertThat(source.read(video, TIME)).isSameAs(fromVideo);
+        verifyNoInteractions(fetcher);
     }
 
     @Test

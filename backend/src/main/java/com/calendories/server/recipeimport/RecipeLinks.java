@@ -12,9 +12,8 @@ final class RecipeLinks {
     static final Set<Integer> WEB_PORTS = Set.of(80, 443);
     static final String LINK_INVALID = "recipe-import.link-invalid";
     static final String ADDRESS_NOT_ALLOWED = "recipe-import.address-not-allowed";
-    static final String PLATFORM_NOT_SUPPORTED_YET = "recipe-import.platform-not-supported-yet";
-    static final Set<String> PLATFORMS_NOT_SUPPORTED_YET = Set.of("tiktok.com", "youtube.com", "youtu.be",
-            "instagram.com");
+    static final String SCREENSHOT_NEEDED = "recipe-import.screenshot-needed";
+    static final Set<String> SCREENSHOT_PLATFORMS = Set.of("tiktok.com", "instagram.com");
 
     private static final Set<String> SCHEMES = Set.of("http", "https");
     private static final String WWW = "www.";
@@ -52,9 +51,13 @@ final class RecipeLinks {
         return Optional.empty();
     }
 
-    static boolean platformNotSupportedYet(URI uri) {
+    static boolean needsScreenshot(URI uri) {
+        return isOn(uri, SCREENSHOT_PLATFORMS);
+    }
+
+    static boolean isOn(URI uri, Set<String> platforms) {
         String host = host(uri);
-        return PLATFORMS_NOT_SUPPORTED_YET.stream()
+        return platforms.stream()
                 .anyMatch(platform -> host.equals(platform) || host.endsWith("." + platform));
     }
 

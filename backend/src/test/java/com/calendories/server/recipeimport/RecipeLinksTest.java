@@ -56,16 +56,17 @@ class RecipeLinksTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://www.tiktok.com/@cook/video/1", "https://vm.tiktok.com/abc", "https://youtu.be/abc",
-            "https://m.youtube.com/watch?v=1", "https://www.instagram.com/p/abc/", "https://YouTube.com./shorts/1"})
-    void recognisesPlatformsThatAreNotSupportedYet(String link) {
-        assertThat(RecipeLinks.platformNotSupportedYet(URI.create(link))).isTrue();
+    @ValueSource(strings = {"https://www.tiktok.com/@cook/video/1", "https://vm.tiktok.com/abc",
+            "https://www.instagram.com/p/abc/", "https://Instagram.com./reel/1"})
+    void recognisesPlatformsThatNeedAScreenshot(String link) {
+        assertThat(RecipeLinks.needsScreenshot(URI.create(link))).isTrue();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://www.kwestiasmaku.com/", "https://nottiktok.com/", "https://youtube.com.example.org/"})
+    @ValueSource(strings = {"https://www.kwestiasmaku.com/", "https://nottiktok.com/", "https://youtu.be/abc",
+            "https://instagram.com.example.org/"})
     void letsOtherSitesThrough(String link) {
-        assertThat(RecipeLinks.platformNotSupportedYet(URI.create(link))).isFalse();
+        assertThat(RecipeLinks.needsScreenshot(URI.create(link))).isFalse();
     }
 
     @Test

@@ -60,6 +60,8 @@ recipe-import:
   user-daily-failure-limit: ${RECIPE_IMPORT_USER_DAILY_FAILURE_LIMIT:10}
   app-daily-limit: ${RECIPE_IMPORT_APP_DAILY_LIMIT:50}
   concurrency: ${RECIPE_IMPORT_CONCURRENCY:4}
+  youtube:
+    api-key: ${YOUTUBE_API_KEY:}
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
     model: ${RECIPE_IMPORT_MODEL:anthropic/claude-haiku-5.5}

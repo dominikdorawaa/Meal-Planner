@@ -24,8 +24,12 @@ public class WebRecipeSource {
 
     private final PageFetcher fetcher;
     private final PdfRecipeSource pdfSource;
+    private final YouTubeRecipeSource youTubeSource;
 
     ImportSource read(URI link, Duration timeLeft) {
+        if (YouTubeRecipeSource.supports(link)) {
+            return youTubeSource.read(link, timeLeft);
+        }
         long deadline = System.nanoTime() + timeLeft.toNanos();
         PageFetcher.FetchedPage page = fetcher.fetch(link, LINK_TYPES, PdfRecipeSource.MAX_PDF_BYTES, timeLeft);
         if (PDF_TYPE.equals(page.mediaType())) {

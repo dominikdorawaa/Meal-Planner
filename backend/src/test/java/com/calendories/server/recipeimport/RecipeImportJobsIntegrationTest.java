@@ -476,13 +476,32 @@ class RecipeImportJobsIntegrationTest {
     }
 
     @Test
+    void asksForAScreenshotWithoutUsingTheLimitWhenTheVideoDescriptionHasNoRecipe() throws Exception {
+        User user = saveUser();
+        when(webSource.read(any(), any())).thenReturn(new ImportSource("Title: Omelette", List.of(),
+                "https://www.youtube.com/watch?v=abcdefghijk", null, false, YouTubeRecipeSource.NO_RECIPE_IN_VIDEO));
+        when(reader.read(any(), any())).thenReturn(List.of());
+
+        MvcResult result = mockMvc.perform(submitLink(user, "https://youtu.be/abcdefghijk"))
+                .andExpect(status().isAccepted()).andReturn();
+        UUID id = UUID.fromString(JSON.readTree(result.getResponse().getContentAsString()).path("id").asString());
+        awaitFinished(user, id);
+
+        mockMvc.perform(authorized(get(JOBS), user))
+                .andExpect(jsonPath("$.imports[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.imports[0].error").value(
+                        "Ten film nie ma przepisu w opisie. Zrób screenshot i udostępnij go do Calendories."))
+                .andExpect(jsonPath("$.quota.remaining").value(5));
+    }
+
+    @Test
     void rejectsLinksThatCannotBeImportedBeforeUsingTheLimit() throws Exception {
         User user = saveUser();
 
-        mockMvc.perform(submitLink(user, "https://www.tiktok.com/@cook/video/1"))
+        mockMvc.perform(submitLink(user, "https://www.instagram.com/reel/abc/"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(
-                        "Import z tej platformy będzie wkrótce. Na razie zrób zrzut ekranu z przepisem."));
+                        "Z tej platformy nie da się pobrać przepisu. Zrób screenshot i udostępnij go do Calendories."));
         mockMvc.perform(submitLink(user, "przepis na omlet"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("To nie wygląda na link do strony."));
