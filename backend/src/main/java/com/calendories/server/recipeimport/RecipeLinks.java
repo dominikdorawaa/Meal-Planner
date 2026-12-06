@@ -13,7 +13,7 @@ final class RecipeLinks {
     static final String LINK_INVALID = "recipe-import.link-invalid";
     static final String ADDRESS_NOT_ALLOWED = "recipe-import.address-not-allowed";
     static final String SCREENSHOT_NEEDED = "recipe-import.screenshot-needed";
-    static final Set<String> SCREENSHOT_PLATFORMS = Set.of("tiktok.com", "instagram.com");
+    static final Set<String> SCREENSHOT_PLATFORMS = Set.of("instagram.com");
 
     private static final Set<String> SCHEMES = Set.of("http", "https");
     private static final String WWW = "www.";

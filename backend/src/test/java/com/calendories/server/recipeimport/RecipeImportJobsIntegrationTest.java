@@ -479,7 +479,7 @@ class RecipeImportJobsIntegrationTest {
     void asksForAScreenshotWithoutUsingTheLimitWhenTheVideoDescriptionHasNoRecipe() throws Exception {
         User user = saveUser();
         when(webSource.read(any(), any())).thenReturn(new ImportSource("Title: Omelette", List.of(),
-                "https://www.youtube.com/watch?v=abcdefghijk", null, false, YouTubeRecipeSource.NO_RECIPE_IN_VIDEO));
+                "https://www.youtube.com/watch?v=abcdefghijk", null, false, VideoDescription.NO_RECIPE_IN_VIDEO));
         when(reader.read(any(), any())).thenReturn(List.of());
 
         MvcResult result = mockMvc.perform(submitLink(user, "https://youtu.be/abcdefghijk"))
@@ -501,7 +501,7 @@ class RecipeImportJobsIntegrationTest {
         mockMvc.perform(submitLink(user, "https://www.instagram.com/reel/abc/"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(
-                        "Z tej platformy nie da się pobrać przepisu. Zrób screenshot i udostępnij go do Calendories."));
+                        "Nie da się pobrać przepisu z tego linku. Zrób screenshot i udostępnij go do Calendories."));
         mockMvc.perform(submitLink(user, "przepis na omlet"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("To nie wygląda na link do strony."));

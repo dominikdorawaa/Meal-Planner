@@ -54,7 +54,7 @@ class YouTubeRecipeSourceTest {
                 .endsWith("Title: Żurek 100%\n\nDescription:\n500 ml zakwasu");
         assertThat(imported.sourceUrl()).isEqualTo("https://www.youtube.com/watch?v=" + ID);
         assertThat(imported.photo()).isEqualTo(URI.create("https://i.ytimg.com/vi/a/hqdefault.jpg"));
-        assertThat(imported.noRecipeKey()).isEqualTo(YouTubeRecipeSource.NO_RECIPE_IN_VIDEO);
+        assertThat(imported.noRecipeKey()).isEqualTo(VideoDescription.NO_RECIPE_IN_VIDEO);
     }
 
     @Test
@@ -68,7 +68,7 @@ class YouTubeRecipeSourceTest {
     void asksForAScreenshotWhenTheDescriptionIsEmpty() {
         respond("{\"items\": [{\"snippet\": {\"title\": \"Soup\", \"description\": \" \"}}]}");
 
-        assertProblem(source, LINK, YouTubeRecipeSource.NO_RECIPE_IN_VIDEO);
+        assertProblem(source, LINK, VideoDescription.NO_RECIPE_IN_VIDEO);
     }
 
     @Test

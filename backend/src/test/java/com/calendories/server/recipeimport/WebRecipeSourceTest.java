@@ -28,7 +28,8 @@ class WebRecipeSourceTest {
     private final PageFetcher fetcher = mock(PageFetcher.class);
     private final PdfRecipeSource pdfSource = mock(PdfRecipeSource.class);
     private final YouTubeRecipeSource youTubeSource = mock(YouTubeRecipeSource.class);
-    private final WebRecipeSource source = new WebRecipeSource(fetcher, pdfSource, youTubeSource);
+    private final TikTokRecipeSource tikTokSource = mock(TikTokRecipeSource.class);
+    private final WebRecipeSource source = new WebRecipeSource(fetcher, pdfSource, youTubeSource, tikTokSource);
 
     private void page(String html) {
         respond("text/html", html.getBytes(StandardCharsets.UTF_8));
@@ -44,6 +45,16 @@ class WebRecipeSourceTest {
         URI video = URI.create("https://youtu.be/abcdefghijk");
         ImportSource fromVideo = new ImportSource("Pancakes", List.of());
         when(youTubeSource.read(video, TIME)).thenReturn(fromVideo);
+
+        assertThat(source.read(video, TIME)).isSameAs(fromVideo);
+        verifyNoInteractions(fetcher);
+    }
+
+    @Test
+    void readsTikTokLinksFromTheVideoDescription() {
+        URI video = URI.create("https://vm.tiktok.com/abc/");
+        ImportSource fromVideo = new ImportSource("Pancakes", List.of());
+        when(tikTokSource.read(video, TIME)).thenReturn(fromVideo);
 
         assertThat(source.read(video, TIME)).isSameAs(fromVideo);
         verifyNoInteractions(fetcher);

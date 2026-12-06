@@ -22,7 +22,6 @@ import java.util.regex.Pattern;
 @Component
 public class YouTubeRecipeSource {
 
-    static final String NO_RECIPE_IN_VIDEO = "recipe-import.no-recipe-in-video";
     static final long MAX_RESPONSE_BYTES = 256L * 1024;
     static final Set<String> RESPONSE_TYPES = Set.of("application/json");
 
@@ -35,14 +34,6 @@ public class YouTubeRecipeSource {
     private static final Pattern VIDEO_PATH = Pattern.compile("^/(?:shorts|live|embed|v)/" + VIDEO_ID + "/?$");
     private static final Pattern VIDEO_QUERY = Pattern.compile("(?:^|&)v=" + VIDEO_ID + "(?:&|$)");
     private static final List<String> THUMBNAILS = List.of("maxres", "standard", "high", "medium", "default");
-    private static final String TEXT = """
-            This is the title and description of a cooking video. Return no recipes when the description does not \
-            list the ingredients.
-
-            Title: %s
-
-            Description:
-            %s""";
 
     private final PageFetcher fetcher;
     private final JsonMapper mapper;
@@ -66,12 +57,8 @@ public class YouTubeRecipeSource {
             throw new ImportSourceException(RecipeLinks.SCREENSHOT_NEEDED);
         }
         JsonNode snippet = snippet(id, timeLeft);
-        String description = snippet.path("description").asString("").trim();
-        if (description.isEmpty()) {
-            throw new ImportSourceException(NO_RECIPE_IN_VIDEO);
-        }
-        return new ImportSource(TEXT.formatted(snippet.path("title").asString(""), description), List.of(),
-                VIDEO_PAGE + id, thumbnail(snippet), false, NO_RECIPE_IN_VIDEO);
+        return VideoDescription.source(snippet.path("title").asString(""), snippet.path("description").asString(""),
+                VIDEO_PAGE + id, thumbnail(snippet));
     }
 
     static Optional<String> videoId(URI link) {
