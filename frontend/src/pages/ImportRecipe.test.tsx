@@ -167,6 +167,34 @@ describe('ImportRecipe', () => {
     expect(mocks.start).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
   });
 
+  it('imports a recipe from a PDF file', async () => {
+    renderImport();
+    const input = screen.getByTestId('recipe-import-pdf') as HTMLInputElement;
+    const click = vi.spyOn(input, 'click');
+    const pdf = new File(['%PDF-1.7'], 'nalesniki.pdf', { type: 'application/pdf' });
+
+    expect(input.accept).toBe('application/pdf,.pdf');
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipeImport.pdf')) }));
+    expect(click).toHaveBeenCalled();
+    fireEvent.change(input, { target: { files: [] } });
+    expect(mocks.start).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { files: [pdf] } });
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith({ pdf });
+  });
+
+  it('refuses PDF files over the size limit before sending them', () => {
+    renderImport();
+    const pdf = new File(['%PDF'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(pdf, 'size', { value: 10 * 1024 * 1024 + 1 });
+
+    fireEvent.change(screen.getByTestId('recipe-import-pdf'), { target: { files: [pdf] } });
+
+    expect(screen.getByRole('alert').textContent).toBe(t('recipeImport.pdfTooLarge'));
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
   it('imports a recipe from a link', async () => {
     renderImport();
 

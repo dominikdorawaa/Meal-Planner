@@ -268,6 +268,21 @@ describe('recipe imports api', () => {
     expect(init.headers['Content-Type']).toBeUndefined();
   });
 
+  it('sends a PDF file with its name or a link', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(202, { id: 'job-1' })));
+    const pdf = new File(['%PDF-1.7'], 'nalesniki.pdf', { type: 'application/pdf' });
+
+    await api.recipeImports.start({ pdf });
+    await api.recipeImports.start({ url: 'https://aniagotuje.pl/omlet' });
+
+    const pdfForm = fetchMock.mock.calls[0][1].body as FormData;
+    expect((pdfForm.getAll('files') as File[]).map(file => file.name)).toEqual(['nalesniki.pdf']);
+    expect(pdfForm.has('url')).toBe(false);
+    const linkForm = fetchMock.mock.calls[1][1].body as FormData;
+    expect(linkForm.get('url')).toBe('https://aniagotuje.pl/omlet');
+    expect(linkForm.has('files')).toBe(false);
+  });
+
   it('sends only the parts that are given', async () => {
     fetchMock.mockResolvedValue(jsonResponse(202, { id: 'job-1' }));
 

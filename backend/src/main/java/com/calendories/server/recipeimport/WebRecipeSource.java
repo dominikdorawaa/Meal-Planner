@@ -18,13 +18,21 @@ public class WebRecipeSource {
 
     static final long MAX_PAGE_BYTES = 3L * 1024 * 1024;
     static final String NO_RECIPE_ON_PAGE = "recipe-import.no-recipe-on-page";
-    static final Set<String> PAGE_TYPES = Set.of("text/html", "application/xhtml+xml");
+    static final String PDF_TYPE = "application/pdf";
+    static final Set<String> LINK_TYPES = Set.of("text/html", "application/xhtml+xml", PDF_TYPE);
     static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 
     private final PageFetcher fetcher;
+    private final PdfRecipeSource pdfSource;
 
     ImportSource read(URI link, Duration timeLeft) {
-        PageFetcher.FetchedPage page = fetcher.fetch(link, PAGE_TYPES, MAX_PAGE_BYTES, timeLeft);
+        PageFetcher.FetchedPage page = fetcher.fetch(link, LINK_TYPES, PdfRecipeSource.MAX_PDF_BYTES, timeLeft);
+        if (PDF_TYPE.equals(page.mediaType())) {
+            return pdfSource.read(page.body(), link.toString());
+        }
+        if (page.body().length > MAX_PAGE_BYTES) {
+            throw new ImportSourceException(PageFetcher.PAGE_TOO_LARGE);
+        }
         RecipePage.Content content = RecipePage.read(page.body(), page.charset(), page.uri())
                 .orElseThrow(() -> new ImportSourceException(NO_RECIPE_ON_PAGE));
         return new ImportSource(content.text(), List.of(), link.toString(), content.photo());

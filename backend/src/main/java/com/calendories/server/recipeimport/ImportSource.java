@@ -5,7 +5,7 @@ import com.calendories.server.recipe.RecipeImageType;
 import java.net.URI;
 import java.util.List;
 
-public record ImportSource(String text, List<Image> images, String sourceUrl, URI photo) {
+public record ImportSource(String text, List<Image> images, String sourceUrl, URI photo, boolean documentPages) {
 
     public record Image(byte[] content, RecipeImageType type) {
     }
@@ -15,7 +15,11 @@ public record ImportSource(String text, List<Image> images, String sourceUrl, UR
     }
 
     public ImportSource(String text, List<Image> images) {
-        this(text, images, null, null);
+        this(text, images, null, null, false);
+    }
+
+    public ImportSource(String text, List<Image> images, String sourceUrl, URI photo) {
+        this(text, images, sourceUrl, photo, false);
     }
 
     public boolean hasImage() {

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,12 +25,34 @@ class WebRecipeSourceTest {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0};
 
     private final PageFetcher fetcher = mock(PageFetcher.class);
-    private final WebRecipeSource source = new WebRecipeSource(fetcher);
+    private final PdfRecipeSource pdfSource = mock(PdfRecipeSource.class);
+    private final WebRecipeSource source = new WebRecipeSource(fetcher, pdfSource);
 
     private void page(String html) {
-        when(fetcher.fetch(LINK, WebRecipeSource.PAGE_TYPES, WebRecipeSource.MAX_PAGE_BYTES, TIME))
-                .thenReturn(new PageFetcher.FetchedPage(LINK, "text/html", StandardCharsets.UTF_8,
-                        html.getBytes(StandardCharsets.UTF_8)));
+        respond("text/html", html.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void respond(String mediaType, byte[] body) {
+        when(fetcher.fetch(LINK, WebRecipeSource.LINK_TYPES, PdfRecipeSource.MAX_PDF_BYTES, TIME))
+                .thenReturn(new PageFetcher.FetchedPage(LINK, mediaType, StandardCharsets.UTF_8, body));
+    }
+
+    @Test
+    void readsLinkedPdfFilesAsPdf() {
+        byte[] pdf = "%PDF-1.7".getBytes(StandardCharsets.US_ASCII);
+        ImportSource fromPdf = new ImportSource("Pancakes", List.of(), LINK.toString(), null, true);
+        respond(WebRecipeSource.PDF_TYPE, pdf);
+        when(pdfSource.read(pdf, LINK.toString())).thenReturn(fromPdf);
+
+        assertThat(source.read(LINK, TIME)).isSameAs(fromPdf);
+    }
+
+    @Test
+    void rejectsPagesOverThePageLimitEvenThoughPdfFilesMayBeLarger() {
+        respond("text/html", new byte[(int) WebRecipeSource.MAX_PAGE_BYTES + 1]);
+
+        assertThatThrownBy(() -> source.read(LINK, TIME)).isInstanceOf(ImportSourceException.class)
+                .extracting("messageKey").isEqualTo(PageFetcher.PAGE_TOO_LARGE);
     }
 
     @Test

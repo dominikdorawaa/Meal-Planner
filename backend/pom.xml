@@ -19,6 +19,7 @@
 		<jjwt.version>0.13.0</jjwt.version>
 		<spring-dotenv.version>5.1.0</spring-dotenv.version>
 		<jsoup.version>1.23.2</jsoup.version>
+		<pdfbox.version>3.0.6</pdfbox.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<exec.mainClass>com.calendories.server.off.OffCandidatesExport</exec.mainClass>
 	</properties>
@@ -51,6 +52,11 @@
 		<dependency>
 			<groupId>org.apache.httpcomponents.client5</groupId>
 			<artifactId>httpclient5</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>${pdfbox.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.jsoup</groupId>
