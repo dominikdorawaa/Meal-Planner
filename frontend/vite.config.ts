@@ -28,6 +28,17 @@ export default defineConfig({
         orientation: 'portrait',
         theme_color: THEME_COLOR,
         background_color: THEME_COLOR,
+        share_target: {
+          action: '/share-recipe',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [{ name: 'files', accept: ['image/*', 'application/pdf', '.pdf'] }]
+          }
+        },
         icons: [
           {
             src: 'pwa-64x64.png',
@@ -53,7 +64,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        importScripts: ['push-notifications.js'],
+        importScripts: ['share-target.js', 'push-notifications.js'],
         navigateFallback: '/index.html',
         runtimeCaching: [
           {

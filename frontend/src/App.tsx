@@ -19,6 +19,8 @@ import { startSessionRenewal } from './lib/sessionRenewal';
 import { ScrollMemory } from './lib/scrollMemory';
 import { forgetSubscription } from './lib/pushNotifications';
 import { ImportNotificationRedirect } from './components/ImportNotificationRedirect';
+import { clearShares } from './lib/sharedRecipe';
+import { SharedRecipeRedirect } from './components/SharedRecipeRedirect';
 
 function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -48,6 +50,7 @@ function App() {
   const handleLogout = () => {
     clearSession();
     forgetSubscription().catch(() => undefined);
+    clearShares().catch(() => undefined);
     setUser(null);
   };
 
@@ -64,6 +67,7 @@ function App() {
         <BackendLoader />
         {isLoggedIn && <DeletedRecipeSnackbar />}
         {isLoggedIn && <ImportNotificationRedirect />}
+        {isLoggedIn && <SharedRecipeRedirect />}
         <Routes>
           <Route path="/login" element={!isLoggedIn ? <Login /> : <Navigate to="/" />} />
           <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to="/login" />} />

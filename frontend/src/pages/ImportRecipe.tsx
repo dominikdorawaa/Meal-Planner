@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api, ApiError } from '../lib/apiClient';
+import { api, ApiError, getToken } from '../lib/apiClient';
 import { pluralForm, t, type MessageKey } from '../i18n';
 import { resizeRecipePhoto } from '../lib/recipePhoto';
 import {
@@ -18,6 +18,17 @@ import { notifyRecipeImportsChanged, useRecipeImportJob } from '../lib/recipeImp
 import { ImportNotifications } from '../components/ImportNotifications';
 import { FIELD_CLASS, LABEL_CLASS } from '../lib/formStyles';
 import { normalizedLink, RECIPE_SOURCE_MAX_LENGTH } from '../lib/recipeSource';
+import { canReadClipboard, readRecipeClipboard } from '../lib/recipeClipboard';
+import {
+  claimShare,
+  discardShare,
+  loadSharedRecipe,
+  releaseShare,
+  type ImportContent,
+  type SharedRecipe,
+  type ShareProblem,
+} from '../lib/sharedRecipe';
+import { SharedRecipeCard } from '../components/SharedRecipeCard';
 
 const COUNTDOWN_TICK_MS = 30_000;
 
@@ -66,6 +77,21 @@ function resumedImportId(state: unknown): string | null {
   return typeof id === 'string' ? id : null;
 }
 
+function shareProblemMessage(problem: ShareProblem): string {
+  switch (problem) {
+    case 'tooManyPhotos': return t('recipeImport.tooManyPhotos', { count: IMPORT_MAX_PHOTOS });
+    case 'pdfTooLarge': return t('recipeImport.pdfTooLarge');
+    case 'mixedFiles': return t('recipeImport.shareMixedFiles');
+    case 'empty': return t('recipeImport.shareEmpty');
+  }
+}
+
+interface PendingShare {
+  id: string;
+  content: ImportContent;
+  status: 'sending' | 'sent' | 'waiting';
+}
+
 export default function ImportRecipe() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -76,7 +102,6 @@ export default function ImportRecipe() {
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
   const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const requestedId = resumedImportId(location.state);
   const [openedId, setOpenedId] = useState(requestedId);
   const [jobId, setJobId] = useState<string | null>(requestedId);
@@ -84,6 +109,11 @@ export default function ImportRecipe() {
     setOpenedId(requestedId);
     if (requestedId) setJobId(requestedId);
   }
+  const [error, setError] = useState<string | null>(() =>
+    (location.state as { shareFailed?: unknown } | null)?.shareFailed === true ? t('recipeImport.shareFailed') : null);
+  const [pasting, setPasting] = useState(false);
+  const [share, setShare] = useState<PendingShare | null>(null);
+  const textImportButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const blocked = quota !== null && (!quota.available || quota.remaining === 0);
   const now = useNow(quota !== null);
@@ -109,6 +139,7 @@ export default function ImportRecipe() {
   };
 
   const { job, setJob } = useRecipeImportJob(jobId, finished => {
+    setShare(current => (current?.status === 'sent' ? null : current));
     if (finished.status === 'FAILED') {
       setError(finished.error ?? t('recipeImport.failed'));
       setJobId(null);
@@ -123,32 +154,31 @@ export default function ImportRecipe() {
   const running = job !== null && isImportRunning(job);
   const found = job?.status === 'READY' ? job.recipes : [];
 
-  const runImport = async (source: { photos?: Blob[]; pdf?: File; text?: string; url?: string }) => {
+  const runImport = async (source: { photos?: Blob[]; pdf?: File; text?: string; url?: string }): Promise<boolean> => {
     setStarting(true);
     setError(null);
     setJobId(null);
     try {
       const started = await api.recipeImports.start(source);
       notifyRecipeImportsChanged();
-      if (!mounted.current) return;
+      if (!mounted.current) return true;
       setJob(started);
       setJobId(started.id);
+      return true;
     } catch (err) {
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       setError(err instanceof ApiError ? err.message : t('recipeImport.failed'));
       api.recipeImports.quota().then(setQuota).catch(() => undefined);
+      return false;
     } finally {
       if (mounted.current) setStarting(false);
     }
   };
 
-  const handlePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (files.length === 0) return;
+  const importPhotos = async (files: Blob[]): Promise<boolean> => {
     if (files.length > IMPORT_MAX_PHOTOS) {
       setError(t('recipeImport.tooManyPhotos', { count: IMPORT_MAX_PHOTOS }));
-      return;
+      return false;
     }
     const photos: Blob[] = [];
     try {
@@ -157,9 +187,55 @@ export default function ImportRecipe() {
       }
     } catch {
       setError(t('recipeImport.photoUnreadable'));
+      return false;
+    }
+    return runImport({ photos });
+  };
+
+  const importContent = (content: ImportContent): Promise<boolean> => {
+    switch (content.kind) {
+      case 'photos': return importPhotos(content.photos);
+      case 'pdf': return runImport({ pdf: content.pdf });
+      case 'link': return runImport({ url: content.url });
+      case 'text': return runImport({ text: content.text });
+    }
+  };
+
+  const sendShare = async ({ id, content }: { id: string; content: ImportContent }) => {
+    setShare({ id, content, status: 'sending' });
+    const sent = await importContent(content);
+    if (sent) await discardShare(id).catch(() => undefined);
+    else if (!getToken()) releaseShare(id);
+    if (mounted.current) setShare(current => (current?.id === id ? { ...current, status: sent ? 'sent' : 'waiting' } : current));
+  };
+
+  const openShare = useEffectEvent(async ({ id, content }: SharedRecipe) => {
+    if (content.kind === 'invalid') {
+      setError(shareProblemMessage(content.problem));
+      await discardShare(id);
       return;
     }
-    await runImport({ photos });
+    const claim = await claimShare(id);
+    if (claim === 'claimed') await sendShare({ id, content });
+    else if (claim === 'alreadyClaimed') setShare(current => current ?? { id, content, status: 'waiting' });
+  });
+
+  useEffect(() => {
+    loadSharedRecipe()
+      .then(shared => { if (shared && mounted.current) return openShare(shared); })
+      .catch(() => { if (mounted.current) setError(t('recipeImport.shareFailed')); });
+  }, []);
+
+  const dropShare = (id: string) => {
+    setShare(null);
+    setError(null);
+    discardShare(id).catch(() => undefined);
+  };
+
+  const handlePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (files.length > 0) await importPhotos(files);
   };
 
   const handlePdf = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -179,13 +255,29 @@ export default function ImportRecipe() {
   };
 
   const linkToImport = normalizedLink(link);
-  const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
 
-  const pasteLink = () => navigator.clipboard.readText()
-    .then(pasted => { if (mounted.current && pasted.trim()) setLink(pasted.trim()); })
-    .catch(() => undefined);
+  const pasteRecipe = async () => {
+    setPasting(true);
+    setError(null);
+    try {
+      const content = await readRecipeClipboard();
+      if (!mounted.current) return;
+      if (!content) {
+        setError(t('recipeImport.clipboardEmpty'));
+      } else if (content.kind === 'text') {
+        setText(content.text.slice(0, IMPORT_TEXT_MAX_LENGTH));
+        textImportButton.current?.scrollIntoView({ block: 'center' });
+      } else {
+        await importContent(content);
+      }
+    } catch {
+      if (mounted.current) setError(t('recipeImport.clipboardBlocked'));
+    } finally {
+      if (mounted.current) setPasting(false);
+    }
+  };
 
-  const disabled = starting || running || blocked;
+  const disabled = starting || running || blocked || pasting || share?.status === 'sending';
   const tileClass = 'flex-1 min-h-[104px] rounded-[22px] bg-surface-container-low flex flex-col items-center justify-center gap-1.5 px-2 text-center text-on-surface active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100';
 
   return (
@@ -208,7 +300,17 @@ export default function ImportRecipe() {
           <p role="alert" className="text-sm font-semibold text-error bg-error/10 rounded-2xl px-4 py-3">{error}</p>
         )}
 
-        {(starting || running) && (
+        {share && (
+          <SharedRecipeCard
+            content={share.content}
+            waiting={share.status === 'waiting'}
+            disabled={disabled}
+            onRetry={() => sendShare(share)}
+            onDiscard={() => dropShare(share.id)}
+          />
+        )}
+
+        {(starting || running || share?.status === 'sending') && (
           <section role="status" aria-live="polite" className="rounded-[22px] bg-surface-container-low px-4 py-4 flex items-start gap-3">
             <span aria-hidden="true" className="mt-0.5 w-6 h-6 shrink-0 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin" />
             <span className="flex-1 min-w-0 flex flex-col gap-1">
@@ -241,6 +343,18 @@ export default function ImportRecipe() {
               </button>
             ))}
           </section>
+        )}
+
+        {canReadClipboard() && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={pasteRecipe}
+            className="w-full h-[52px] rounded-full bg-surface-container-low text-on-surface font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[22px]">content_paste</span>
+            {t('recipeImport.paste')}
+          </button>
         )}
 
         <div className="flex gap-2.5">
@@ -279,17 +393,8 @@ export default function ImportRecipe() {
               onChange={event => setLink(event.target.value)}
               placeholder={t('recipeImport.linkPlaceholder')}
               aria-describedby="recipe-import-link-hint"
-              className={`${FIELD_CLASS} ${canPaste ? 'pr-24' : ''}`}
+              className={FIELD_CLASS}
             />
-            {canPaste && (
-              <button
-                type="button"
-                onClick={pasteLink}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-10 px-4 rounded-full text-sm font-bold text-primary hover:bg-primary/10 active:scale-95 transition-transform"
-              >
-                {t('recipeImport.paste')}
-              </button>
-            )}
           </div>
           <p id="recipe-import-link-hint" className="text-xs text-on-surface-variant px-1">{t('recipeImport.linkHint')}</p>
           <button
@@ -313,6 +418,7 @@ export default function ImportRecipe() {
             className={`${FIELD_CLASS} h-auto min-h-[140px] py-3 resize-none`}
           />
           <button
+            ref={textImportButton}
             type="button"
             disabled={disabled || !text.trim()}
             onClick={importText}
