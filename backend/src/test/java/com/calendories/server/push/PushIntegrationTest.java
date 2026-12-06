@@ -19,10 +19,17 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +54,9 @@ class PushIntegrationTest {
 
     @Autowired
     private PushSubscriptionRepository subscriptions;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @DynamicPropertySource
     static void vapid(DynamicPropertyRegistry registry) {
@@ -89,6 +99,31 @@ class PushIntegrationTest {
 
         assertThat(subscriptions.findByUserId(user.getId())).hasSize(PushSubscriptions.MAX_PER_USER)
                 .extracting(PushSubscription::getEndpoint).doesNotContain("https://push.example.com/0");
+    }
+
+    @Test
+    void keepsTheDeviceLimitWhenDevicesSubscribeAtTheSameTime() throws Exception {
+        User user = saveUser();
+        for (int device = 1; device < PushSubscriptions.MAX_PER_USER; device++) {
+            subscribe(user, "https://push.example.com/" + device, KEYS.publicKey(), AUTH);
+        }
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<ResultActions> second = transactions.execute(status -> {
+                try {
+                    subscribe(user, "https://push.example.com/first", KEYS.publicKey(), AUTH);
+                    Future<ResultActions> response = executor.submit(
+                            () -> subscribe(user, "https://push.example.com/second", KEYS.publicKey(), AUTH));
+                    assertThatThrownBy(() -> response.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                    return response;
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            second.get(10, TimeUnit.SECONDS).andExpect(status().isNoContent());
+        }
+
+        assertThat(subscriptions.findByUserId(user.getId())).hasSize(PushSubscriptions.MAX_PER_USER);
     }
 
     @Test

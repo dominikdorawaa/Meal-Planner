@@ -30,6 +30,7 @@ public class PushSubscriptions {
         if (!valid(request)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, INVALID);
         }
+        repository.lockUser(userId);
         repository.upsert(UUID.randomUUID(), userId, request.endpoint(), request.keys().p256dh(),
                 request.keys().auth(), Instant.now());
         repository.deleteOldest(userId, MAX_PER_USER);

@@ -13,6 +13,9 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 
     List<PushSubscription> findByUserId(UUID userId);
 
+    @Query(nativeQuery = true, value = "SELECT id FROM app_users WHERE id = :userId FOR NO KEY UPDATE")
+    UUID lockUser(UUID userId);
+
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, updated_at)
