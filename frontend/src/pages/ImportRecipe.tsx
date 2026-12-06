@@ -13,7 +13,7 @@ import {
   type ImportQuota,
   type RecipeImportJob,
 } from '../lib/recipeImport';
-import { useRecipeImportJob } from '../lib/recipeImportJobs';
+import { notifyRecipeImportsChanged, useRecipeImportJob } from '../lib/recipeImportJobs';
 import { FIELD_CLASS, LABEL_CLASS } from '../lib/formStyles';
 
 const COUNTDOWN_TICK_MS = 30_000;
@@ -116,6 +116,7 @@ export default function ImportRecipe() {
     setJobId(null);
     try {
       const started = await api.recipeImports.start(source);
+      notifyRecipeImportsChanged();
       if (!mounted.current) return;
       setJob(started);
       setJobId(started.id);

@@ -192,6 +192,8 @@ public class RecipeImportJobs {
     public void recoverInterrupted() {
         repository.findByStatusInAndCreatedAtLessThan(RecipeImportStatus.IN_PROGRESS, bootedAt)
                 .forEach(recipeImport -> fail(recipeImport.getId(), INTERRUPTED));
+        attempts.findByStatusAndCreatedAtLessThan(ImportAttemptStatus.PENDING, bootedAt)
+                .forEach(attempt -> quota.finish(attempt, ImportAttemptStatus.FAILED));
     }
 
     void expireStale() {
@@ -267,13 +269,27 @@ public class RecipeImportJobs {
     @Scheduled(cron = "${recipe-import.cleanup-cron:0 15 3 * * *}", zone = "UTC")
     public void cleanUp() {
         Instant now = clock.instant();
-        for (RecipeImport recipeImport : repository.findFinishedWith(now.minus(EXPIRY), now.minus(UNDO_WINDOW))) {
-            deletePhotos(items(recipeImport).stream()
-                    .filter(item -> item.state() != ImportItemState.SAVED)
-                    .map(ImportItem::recipe)
-                    .toList(), recipeImport.getUserId());
-            repository.delete(recipeImport);
+        Instant expiredBefore = now.minus(EXPIRY);
+        Instant resolvedBefore = now.minus(UNDO_WINDOW);
+        for (RecipeImport candidate : repository.findFinishedWith(expiredBefore, resolvedBefore)) {
+            List<ImportedRecipe> unsaved = transactions.execute(status -> repository.findLockedById(candidate.getId())
+                    .filter(recipeImport -> finished(recipeImport, expiredBefore, resolvedBefore))
+                    .map(recipeImport -> {
+                        List<ImportedRecipe> photos = items(recipeImport).stream()
+                                .filter(item -> item.state() != ImportItemState.SAVED)
+                                .map(ImportItem::recipe)
+                                .toList();
+                        repository.delete(recipeImport);
+                        return photos;
+                    })
+                    .orElse(List.of()));
+            deletePhotos(unsaved, candidate.getUserId());
         }
+    }
+
+    private static boolean finished(RecipeImport recipeImport, Instant expiredBefore, Instant resolvedBefore) {
+        return recipeImport.getCreatedAt().isBefore(expiredBefore)
+                || recipeImport.getResolvedAt() != null && recipeImport.getResolvedAt().isBefore(resolvedBefore);
     }
 
     private RecipeImport locked(UUID id, String email) {

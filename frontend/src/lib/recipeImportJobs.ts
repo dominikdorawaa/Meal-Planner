@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { api } from './apiClient';
+import { api, ApiError } from './apiClient';
 import { IMPORT_POLL_INTERVAL_MS, isImportRunning, type RecipeImportJob } from './recipeImport';
+
+export const RECIPE_IMPORTS_CHANGED = 'recipe-imports-changed';
+
+export function notifyRecipeImportsChanged() {
+  window.dispatchEvent(new Event(RECIPE_IMPORTS_CHANGED));
+}
 
 export function useRecipeImportJobs() {
   const [jobs, setJobs] = useState<RecipeImportJob[]>([]);
   const [version, setVersion] = useState(0);
+  const [checks, setChecks] = useState(0);
   const refresh = useCallback(() => setVersion(current => current + 1), []);
   const running = jobs.some(isImportRunning);
 
@@ -12,7 +19,8 @@ export function useRecipeImportJobs() {
     let active = true;
     api.recipeImports.list()
       .then(result => { if (active) setJobs(result.imports); })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => { if (active) setChecks(current => current + 1); });
     return () => { active = false; };
   }, [version]);
 
@@ -20,7 +28,12 @@ export function useRecipeImportJobs() {
     if (!running) return;
     const timer = window.setTimeout(refresh, IMPORT_POLL_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [running, jobs, refresh]);
+  }, [running, checks, refresh]);
+
+  useEffect(() => {
+    window.addEventListener(RECIPE_IMPORTS_CHANGED, refresh);
+    return () => window.removeEventListener(RECIPE_IMPORTS_CHANGED, refresh);
+  }, [refresh]);
 
   return { jobs, setJobs, refresh };
 }
@@ -28,7 +41,10 @@ export function useRecipeImportJobs() {
 export function useRecipeImportJob(id: string | null, onFinished: (job: RecipeImportJob) => void) {
   const [job, setJob] = useState<RecipeImportJob | null>(null);
   const [version, setVersion] = useState(0);
-  const running = job !== null && job.id === id && isImportRunning(job);
+  const [checks, setChecks] = useState(0);
+  const [missing, setMissing] = useState<string | null>(null);
+  const current = job && job.id === id ? job : null;
+  const running = id !== null && missing !== id && (current === null || isImportRunning(current));
   const finished = useEffectEvent(onFinished);
 
   useEffect(() => {
@@ -40,15 +56,18 @@ export function useRecipeImportJob(id: string | null, onFinished: (job: RecipeIm
         setJob(result);
         if (!isImportRunning(result)) finished(result);
       })
-      .catch(() => undefined);
+      .catch(error => {
+        if (active && error instanceof ApiError && error.status === 404) setMissing(id);
+      })
+      .finally(() => { if (active) setChecks(count => count + 1); });
     return () => { active = false; };
   }, [id, version]);
 
   useEffect(() => {
     if (!running) return;
-    const timer = window.setTimeout(() => setVersion(current => current + 1), IMPORT_POLL_INTERVAL_MS);
+    const timer = window.setTimeout(() => setVersion(count => count + 1), IMPORT_POLL_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [running, job]);
+  }, [running, checks]);
 
-  return { job: job && job.id === id ? job : null, setJob };
+  return { job: current, setJob };
 }

@@ -70,7 +70,7 @@ class RecipeImportJobsIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private RecipeImportRepository imports;
 
     @Autowired
@@ -261,11 +261,15 @@ class RecipeImportJobsIntegrationTest {
     void failsImportsInterruptedByARestart() {
         User user = saveUser();
         RecipeImportAttempt attempt = attempts.save(new RecipeImportAttempt(user.getId(), ImportAttemptStatus.PENDING,
-                Instant.now().minus(Duration.ofMinutes(5))));
+                Instant.now().minus(Duration.ofHours(2))));
         RecipeImport queued = imports.save(new RecipeImport(user.getId(), attempt.getId(), "pl",
-                Instant.now().minus(Duration.ofMinutes(5))));
+                Instant.now().minus(Duration.ofHours(2))));
+        RecipeImportAttempt orphan = attempts.save(new RecipeImportAttempt(user.getId(), ImportAttemptStatus.PENDING,
+                Instant.now().minus(Duration.ofHours(2))));
 
         jobs.recoverInterrupted();
+
+        assertThat(attempts.findById(orphan.getId()).orElseThrow().getStatus()).isEqualTo(ImportAttemptStatus.FAILED);
 
         RecipeImport recovered = imports.findById(queued.getId()).orElseThrow();
         assertThat(recovered.getStatus()).isEqualTo(RecipeImportStatus.FAILED);
@@ -306,6 +310,48 @@ class RecipeImportJobsIntegrationTest {
         assertThat(imports.findAll()).extracting(RecipeImport::getId).containsExactly(dismissedRecently.getId());
         verify(storage).delete("https://cdn.example.com/old.png", user.getId());
         verify(storage, never()).delete(eq("https://cdn.example.com/saved.png"), any());
+    }
+
+    @Test
+    void keepsThePhotoOfARecipeSavedWhileCleanupRuns() throws Exception {
+        User user = saveUser();
+        RecipeImport expired = ready(user, Instant.now().minus(Duration.ofDays(8)), ImportItemState.PENDING,
+                "https://cdn.example.com/raced.png");
+        List<RecipeImport> found = List.of(imports.findById(expired.getId()).orElseThrow());
+        doAnswer(invocation -> {
+            RecipeImport saved = imports.findById(expired.getId()).orElseThrow();
+            ImportedRecipe recipe = new ImportedRecipe("Omlet", 1, 0, null, null, null, List.of(), List.of(),
+                    "https://cdn.example.com/raced.png");
+            saved.setItems(JSON.writeValueAsString(List.of(new ImportItem(recipe, ImportItemState.SAVED))));
+            imports.save(saved);
+            return found;
+        }).when(imports).findFinishedWith(any(), any());
+
+        jobs.cleanUp();
+
+        verify(storage, never()).delete(eq("https://cdn.example.com/raced.png"), any());
+        assertThat(imports.findById(expired.getId())).isEmpty();
+    }
+
+    @Test
+    void skipsImportsThatAreNoLongerFinishedWhenCleanupReachesThem() throws Exception {
+        User user = saveUser();
+        RecipeImport dismissed = ready(user, Instant.now().minus(Duration.ofDays(1)), ImportItemState.DISMISSED,
+                "https://cdn.example.com/restored.png");
+        dismissed.setResolvedAt(Instant.now().minus(Duration.ofHours(2)));
+        imports.save(dismissed);
+        List<RecipeImport> found = List.of(imports.findById(dismissed.getId()).orElseThrow());
+        doAnswer(invocation -> {
+            RecipeImport restored = imports.findById(dismissed.getId()).orElseThrow();
+            restored.setResolvedAt(null);
+            imports.save(restored);
+            return found;
+        }).when(imports).findFinishedWith(any(), any());
+
+        jobs.cleanUp();
+
+        verify(storage, never()).delete(eq("https://cdn.example.com/restored.png"), any());
+        assertThat(imports.findById(dismissed.getId())).isPresent();
     }
 
     @Test

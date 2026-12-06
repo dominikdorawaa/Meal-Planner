@@ -356,8 +356,12 @@ describe('ImportRecipe after the limit renews or the page closes', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
     await screen.findByText('recipes screen');
+    const changed = vi.fn();
+    window.addEventListener('recipe-imports-changed', changed);
     await act(async () => started(QUEUED));
 
     expect(mocks.get).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener('recipe-imports-changed', changed);
   });
 });
