@@ -23,8 +23,10 @@ export function ImportNotificationRedirect() {
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
-    const handleMessage = ({ data }: MessageEvent) => {
-      if (data?.type === 'open-recipe-import' && typeof data.importId === 'string') openImport(data.importId);
+    const handleMessage = ({ data, ports }: MessageEvent) => {
+      if (data?.type !== 'open-recipe-import' || typeof data.importId !== 'string') return;
+      ports[0]?.postMessage('opened');
+      openImport(data.importId);
     };
     navigator.serviceWorker.addEventListener('message', handleMessage);
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);

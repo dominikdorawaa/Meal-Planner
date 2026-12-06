@@ -27,12 +27,21 @@ async function startWorker(userAgent: string, windows: unknown[]) {
   return { dispatch, showNotification, openWindow };
 }
 
+function runningApp() {
+  const client = { focus: vi.fn(), postMessage: vi.fn(), navigate: vi.fn().mockResolvedValue(null) };
+  client.focus.mockResolvedValue(client);
+  return client;
+}
+
 const push = { data: { json: () => MESSAGE } };
 const close = vi.fn();
 const tap = { notification: { close, data: { importId: 'job-1' } } };
 
 beforeEach(() => close.mockClear());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('push service worker', () => {
   it('shows a notification when the app is closed or hidden', async () => {
@@ -74,14 +83,41 @@ describe('push service worker', () => {
   });
 
   it('opens the import in the running app without reloading it', async () => {
-    const client = { focus: vi.fn(), postMessage: vi.fn() };
-    client.focus.mockResolvedValue(client);
+    const client = runningApp();
+    client.postMessage.mockImplementation((_: unknown, [port]: MessagePort[]) => port.postMessage('opened'));
     const { dispatch, openWindow } = await startWorker(CHROME, [client]);
 
     await dispatch('notificationclick', tap);
 
-    expect(client.postMessage).toHaveBeenCalledWith({ type: 'open-recipe-import', importId: 'job-1' });
+    expect(client.postMessage).toHaveBeenCalledWith({ type: 'open-recipe-import', importId: 'job-1' }, [expect.anything()]);
+    expect(client.navigate).not.toHaveBeenCalled();
     expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('loads the import link when an older version of the app does not answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const client = runningApp();
+    const { dispatch, openWindow } = await startWorker(CHROME, [client]);
+
+    const tapped = dispatch('notificationclick', tap);
+    await vi.advanceTimersByTimeAsync(2000);
+    await tapped;
+
+    expect(client.navigate).toHaveBeenCalledWith('/recipes?import=job-1');
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('opens a new window when the older app cannot be moved to the import', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const client = runningApp();
+    client.navigate.mockRejectedValue(new TypeError('not controlled'));
+    const { dispatch, openWindow } = await startWorker(CHROME, [client]);
+
+    const tapped = dispatch('notificationclick', tap);
+    await vi.advanceTimersByTimeAsync(2000);
+    await tapped;
+
+    expect(openWindow).toHaveBeenCalledWith('/recipes?import=job-1');
   });
 
   it('opens a new window when the running app cannot be focused', async () => {

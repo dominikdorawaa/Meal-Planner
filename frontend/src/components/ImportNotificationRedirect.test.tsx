@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { ImportNotificationRedirect } from './ImportNotificationRedirect';
@@ -40,9 +40,13 @@ describe('ImportNotificationRedirect', () => {
     const { sendMessage, listeners } = stubPush('granted');
     const { unmount } = renderAt('/cart');
 
-    act(() => sendMessage({ type: 'something-else', importId: 'job-2' }));
+    const port = { postMessage: vi.fn() };
+
+    act(() => sendMessage({ type: 'something-else', importId: 'job-2' }, [port]));
+    expect(port.postMessage).not.toHaveBeenCalled();
     expect(screen.getByText('/cart')).toBeTruthy();
-    act(() => sendMessage({ type: 'open-recipe-import', importId: 'job-2' }));
+    act(() => sendMessage({ type: 'open-recipe-import', importId: 'job-2' }, [port]));
+    expect(port.postMessage).toHaveBeenCalledOnce();
 
     expect(await screen.findByText('/import-recipe job-2')).toBeTruthy();
     unmount();

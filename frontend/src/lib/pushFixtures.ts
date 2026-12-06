@@ -23,7 +23,8 @@ export function stubPush(permission: NotificationPermission) {
       removeEventListener: (_: string, listener: (event: MessageEvent) => void) => listeners.delete(listener),
     },
   });
-  const sendMessage = (data: unknown) => listeners.forEach(listener => listener({ data } as MessageEvent));
+  const sendMessage = (data: unknown, ports: Pick<MessagePort, 'postMessage'>[] = []) =>
+    listeners.forEach(listener => listener({ data, ports } as unknown as MessageEvent));
   return { subscription, pushManager, getRegistration, notification, sendMessage, listeners };
 }
 
