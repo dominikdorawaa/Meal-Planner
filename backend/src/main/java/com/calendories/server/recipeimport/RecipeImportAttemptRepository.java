@@ -13,6 +13,9 @@ public interface RecipeImportAttemptRepository extends JpaRepository<RecipeImpor
 
     long countByUserIdAndStatusAndCreatedAtGreaterThanEqual(UUID userId, ImportAttemptStatus status, Instant since);
 
+    long countByUserIdAndStatusInAndCreatedAtGreaterThanEqual(UUID userId, Collection<ImportAttemptStatus> statuses,
+                                                              Instant since);
+
     boolean existsByStatusAndCreatedAtGreaterThanEqual(ImportAttemptStatus status, Instant since);
 
     List<RecipeImportAttempt> findByStatusAndCreatedAtLessThan(ImportAttemptStatus status, Instant before);

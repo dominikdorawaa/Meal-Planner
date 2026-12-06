@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +47,7 @@ public class RecipeImportJobs {
     static final String INTERRUPTED = "recipe-import.interrupted";
     static final String ALREADY_RESOLVED = "recipe-import.already-resolved";
     static final String NOT_FOUND = "error.not-found";
+    static final String ONE_SOURCE = "recipe-import.one-source";
 
     private static final TypeReference<List<ImportItem>> ITEMS = new TypeReference<>() {
     };
@@ -58,6 +60,7 @@ public class RecipeImportJobs {
     private final RecipeService recipeService;
     private final RecipeImageStorage storage;
     private final RecipeImportWorker worker;
+    private final WebRecipeSource webSource;
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
@@ -68,6 +71,7 @@ public class RecipeImportJobs {
     public RecipeImportJobs(UserService userService, RecipeImportQuota quota, RecipeImportService importer,
                             RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
                             RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
+                            WebRecipeSource webSource,
                             MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
                             @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
         this.userService = userService;
@@ -78,6 +82,7 @@ public class RecipeImportJobs {
         this.recipeService = recipeService;
         this.storage = storage;
         this.worker = worker;
+        this.webSource = webSource;
         this.messages = messages;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -86,13 +91,13 @@ public class RecipeImportJobs {
         this.bootedAt = clock.instant();
     }
 
-    public RecipeImportView submit(List<MultipartFile> files, String text, String email) {
+    public RecipeImportView submit(List<MultipartFile> files, String text, String link, String email) {
         UUID userId = userService.requireUser(email).getId();
-        ImportSource source = RecipeImportService.source(files, text);
+        Source source = source(files, text, link);
         Locale language = LocaleContextHolder.getLocale();
-        RecipeImport created = reserve(userId, language);
+        RecipeImport created = reserve(userId, language, source.label());
         try {
-            worker.execute(() -> run(created.getId(), source, userId, email, language));
+            worker.execute(() -> run(created.getId(), source.loader(), userId, email, language));
         } catch (RejectedExecutionException exception) {
             fail(created.getId(), INTERRUPTED);
             return view(repository.findById(created.getId()).orElse(created));
@@ -100,17 +105,47 @@ public class RecipeImportJobs {
         return view(created);
     }
 
-    private synchronized RecipeImport reserve(UUID userId, Locale language) {
+    interface SourceLoader {
+
+        ImportSource load(Duration timeLeft);
+    }
+
+    private record Source(SourceLoader loader, String label) {
+    }
+
+    private Source source(List<MultipartFile> files, String text, String link) {
+        if (link == null || link.isBlank()) {
+            ImportSource source = RecipeImportService.source(files, text);
+            return new Source(timeLeft -> source, null);
+        }
+        boolean hasFiles = files != null && files.stream().anyMatch(file -> file != null && !file.isEmpty());
+        if (hasFiles || text != null && !text.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
+        }
+        URI uri = RecipeLinks.parse(link)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.LINK_INVALID));
+        RecipeLinks.problem(uri, RecipeLinks.WEB_PORTS).ifPresent(problem -> {
+            throw new ApiException(HttpStatus.BAD_REQUEST, problem);
+        });
+        if (RecipeLinks.platformNotSupportedYet(uri)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.PLATFORM_NOT_SUPPORTED_YET);
+        }
+        return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri));
+    }
+
+    private synchronized RecipeImport reserve(UUID userId, Locale language, String sourceLabel) {
         Instant now = clock.instant();
         if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
                 now.minus(EXPIRY)) >= MAX_PENDING) {
             throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
         }
         RecipeImportAttempt attempt = quota.start(userId);
-        return repository.save(new RecipeImport(userId, attempt.getId(), language.toLanguageTag(), now));
+        RecipeImport recipeImport = new RecipeImport(userId, attempt.getId(), language.toLanguageTag(), now);
+        recipeImport.setSourceLabel(sourceLabel);
+        return repository.save(recipeImport);
     }
 
-    void run(UUID id, ImportSource source, UUID userId, String email, Locale language) {
+    void run(UUID id, SourceLoader source, UUID userId, String email, Locale language) {
         if (!advance(id, RecipeImportStatus.QUEUED, RecipeImportStatus.READING)) {
             return;
         }
@@ -119,9 +154,13 @@ public class RecipeImportJobs {
         String errorKey = RecipeImportService.FAILED;
         List<ImportedRecipe> recipes = null;
         try {
-            recipes = importer.importWith(source, userId, email, deadline, language,
+            ImportSource loaded = source.load(Duration.ofNanos(deadline - System.nanoTime()));
+            recipes = importer.importWith(loaded, userId, email, deadline, language,
                     () -> advance(id, RecipeImportStatus.READING, RecipeImportStatus.MATCHING));
             outcome = ImportAttemptStatus.SUCCEEDED;
+        } catch (ImportSourceException exception) {
+            outcome = ImportAttemptStatus.SOURCE_FAILED;
+            errorKey = exception.getMessageKey();
         } catch (ApiException exception) {
             errorKey = exception.getMessageKey();
         } catch (RecipeReaderException exception) {
@@ -336,7 +375,7 @@ public class RecipeImportJobs {
                 : messages.getMessage(recipeImport.getErrorKey(), null, recipeImport.getErrorKey(),
                 LocaleContextHolder.getLocale());
         return new RecipeImportView(recipeImport.getId(), recipeImport.getStatus(), pending, error,
-                recipeImport.getCreatedAt());
+                recipeImport.getCreatedAt(), recipeImport.getSourceLabel());
     }
 
     private List<ImportItem> items(RecipeImport recipeImport) {

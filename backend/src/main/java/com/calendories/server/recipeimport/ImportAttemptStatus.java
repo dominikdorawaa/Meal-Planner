@@ -6,5 +6,6 @@ public enum ImportAttemptStatus {
     FAILED,
     PROVIDER_REJECTED,
     PROVIDER_LIMIT,
-    EXTRA_REQUEST
+    EXTRA_REQUEST,
+    SOURCE_FAILED
 }

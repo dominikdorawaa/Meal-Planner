@@ -22,6 +22,8 @@ public class RecipeImportQuota {
     static final List<ImportAttemptStatus> PROVIDER_REQUESTS =
             List.of(ImportAttemptStatus.PENDING, ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.FAILED,
                     ImportAttemptStatus.EXTRA_REQUEST);
+    static final List<ImportAttemptStatus> FAILURES =
+            List.of(ImportAttemptStatus.FAILED, ImportAttemptStatus.SOURCE_FAILED);
 
     private final RecipeImportAttemptRepository repository;
     private final int userDailyLimit;
@@ -60,7 +62,7 @@ public class RecipeImportQuota {
         if (remaining(userId, dayStart) == 0) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, USER_LIMIT_REACHED);
         }
-        if (repository.countByUserIdAndStatusAndCreatedAtGreaterThanEqual(userId, ImportAttemptStatus.FAILED, dayStart)
+        if (repository.countByUserIdAndStatusInAndCreatedAtGreaterThanEqual(userId, FAILURES, dayStart)
                 >= userDailyFailureLimit) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_FAILURES);
         }

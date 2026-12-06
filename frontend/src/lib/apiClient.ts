@@ -342,10 +342,11 @@ export const api = {
     async quota(): Promise<ImportQuota> {
       return request<ImportQuota>('GET', '/api/recipe-imports/quota');
     },
-    async start({ photos, text }: { photos?: Blob[]; text?: string }): Promise<RecipeImportJob> {
+    async start({ photos, text, url }: { photos?: Blob[]; text?: string; url?: string }): Promise<RecipeImportJob> {
       const form = new FormData();
       photos?.forEach((photo, index) => form.append('files', photo, `recipe-import-${index + 1}.jpg`));
       if (text) form.append('text', text);
+      if (url) form.append('url', url);
       return request<RecipeImportJob>('POST', '/api/recipe-imports/jobs', form, true, false);
     },
     async list(): Promise<RecipeImportJobs> {

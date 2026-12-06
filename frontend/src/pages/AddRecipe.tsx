@@ -55,6 +55,7 @@ import { formatCompactNumber } from '../lib/compactNumber';
 import { AMOUNT_LIMITS, RECIPE_LIMITS, isPositiveWithinLimit } from '../lib/inputLimits';
 import { UnitInput } from '../components/FormFields';
 import { FIELD_CLASS, LABEL_CLASS, SECTION_LABEL_CLASS } from '../lib/formStyles';
+import { isWebLink, RECIPE_SOURCE_MAX_LENGTH } from '../lib/recipeSource';
 import { macroTextClass } from '../lib/macroColors';
 import {
   estimatedProductPayload,
@@ -81,6 +82,7 @@ interface RecipeDraft {
   ingredients: IngredientDraft[];
   sections?: IngredientSection[];
   instructions: RecipeStepDraft[];
+  sourceUrl: string;
 }
 
 function draftSnapshot(draft: RecipeDraft): string {
@@ -97,6 +99,7 @@ function draftSnapshot(draft: RecipeDraft): string {
     draft.ingredients.map(ingredient => [ingredient.name, ingredient.amount, ingredient.unit, ingredient.product?.id ?? null, sectionName(ingredient)]),
     sections.map(section => section.name),
     draft.instructions.map(step => [step.name, step.text]),
+    draft.sourceUrl.trim(),
   ]);
 }
 
@@ -104,7 +107,7 @@ function usesOven(draft: RecipeDraft): boolean {
   return draft.ovenTemperature !== '' || draft.ovenMode !== null || draft.appliance !== null;
 }
 
-const EMPTY_DRAFT: RecipeDraft = { name: '', prepTime: '', ovenTemperature: '', ovenMode: null, appliance: null, portions: '', images: [], ingredients: [], instructions: [] };
+const EMPTY_DRAFT: RecipeDraft = { name: '', prepTime: '', ovenTemperature: '', ovenMode: null, appliance: null, portions: '', images: [], ingredients: [], instructions: [], sourceUrl: '' };
 
 export default function AddRecipe() {
   const { id } = useParams();
@@ -143,6 +146,7 @@ export default function AddRecipe() {
   const [addSectionId, setAddSectionId] = useState<string | null>(null);
   const [sectionToDelete, setSectionToDelete] = useState<string | null>(null);
   const [instructions, setInstructions] = useState<RecipeStepDraft[]>(initial.instructions);
+  const [sourceUrl, setSourceUrl] = useState(initial.sourceUrl);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(() => (isEditMode ? null : draftSnapshot(EMPTY_DRAFT)));
 
   const [isSaving, setIsSaving] = useState(false);
@@ -166,7 +170,7 @@ export default function AddRecipe() {
   const isUploadingPhoto = uploadingCount > 0;
   const missingProducts = ingredientsWithoutProduct(ingredients).length > 0;
   const hasUnsavedChanges = savedSnapshot !== null
-    && draftSnapshot({ name, prepTime, ovenTemperature: ovenTemperatureValue, ovenMode: ovenModeValue, appliance: applianceValue, portions, images, ingredients, sections, instructions }) !== savedSnapshot;
+    && draftSnapshot({ name, prepTime, ovenTemperature: ovenTemperatureValue, ovenMode: ovenModeValue, appliance: applianceValue, portions, images, ingredients, sections, instructions, sourceUrl }) !== savedSnapshot;
 
   const closeIngredientSearch = () => {
     setShowIngredientSearch(false);
@@ -207,6 +211,7 @@ export default function AddRecipe() {
           instructions: stepsOfRecipe(recipe).map(step => newStepDraft(step)),
           ingredients: list.ingredients,
           sections: list.sections,
+          sourceUrl: recipe.source_url ?? '',
         };
         setName(loaded.name);
         setPrepTime(loaded.prepTime);
@@ -217,6 +222,7 @@ export default function AddRecipe() {
         setPortions(loaded.portions);
         setImages(loaded.images);
         setInstructions(loaded.instructions);
+        setSourceUrl(loaded.sourceUrl);
         setIngredients(list.ingredients);
         setSections(list.sections);
         setBaseMacros({ kcal: recipe.kcal, p: recipe.protein, f: recipe.fat, c: recipe.carbs });
@@ -360,6 +366,7 @@ export default function AddRecipe() {
         prep_time: parseInt(prepTime) || 0,
         ...ovenPayload(ovenTemperatureValue, ovenModeValue, applianceValue),
         portions: portionCount,
+        source_url: sourceUrl.trim() || null,
         ...stepsPayload(instructions),
         ingredients: ready.map(ing => {
           const section = ingredientSectionName(ing, sections, number => t('recipeForm.sectionFallback', { number }));
@@ -435,8 +442,9 @@ export default function AddRecipe() {
   const portionsInvalid = portions.trim() !== '' && !isPositiveWithinLimit(portions, AMOUNT_LIMITS.portion);
   const sectionFallback = (number: number) => t('recipeForm.sectionFallback', { number });
   const duplicateSections = duplicateSectionIds(ingredients, sections, sectionFallback);
+  const sourceUrlInvalid = sourceUrl.trim() !== '' && !isWebLink(sourceUrl);
   const saveDisabled = !name.trim() || !hasUnsavedChanges || isSaving || isUploadingPhoto || missingProducts || portionsInvalid
-    || duplicateSections.size > 0;
+    || duplicateSections.size > 0 || sourceUrlInvalid;
   const perPortion = recipeMacrosPerPortion(ingredients, parseFloat(portions.replace(',', '.')) || 1);
   const addFieldClass = 'w-full h-[52px] rounded-2xl border border-dashed border-outline-variant/20 bg-surface-container-low text-on-surface-variant flex items-center justify-center gap-1.5 text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-50';
 
@@ -683,6 +691,26 @@ export default function AddRecipe() {
             {t('recipeForm.addStep')}
           </button>
         </section>
+
+        <div>
+          <label htmlFor="recipe-source" className={LABEL_CLASS}>{t('recipeForm.source')}</label>
+          <input
+            autoComplete="off"
+            id="recipe-source"
+            type="url"
+            inputMode="url"
+            value={sourceUrl}
+            maxLength={RECIPE_SOURCE_MAX_LENGTH}
+            onChange={e => setSourceUrl(e.target.value)}
+            aria-invalid={sourceUrlInvalid}
+            aria-describedby={sourceUrlInvalid ? 'recipe-source-error' : undefined}
+            className={FIELD_CLASS}
+            placeholder={t('recipeForm.sourcePlaceholder')}
+          />
+          {sourceUrlInvalid && (
+            <p id="recipe-source-error" className="text-xs font-semibold text-error px-1 mt-1.5">{t('recipeForm.sourceInvalid')}</p>
+          )}
+        </div>
 
         <button
           type="button"

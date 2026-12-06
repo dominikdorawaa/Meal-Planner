@@ -18,6 +18,7 @@
 		<java.version>25</java.version>
 		<jjwt.version>0.13.0</jjwt.version>
 		<spring-dotenv.version>5.1.0</spring-dotenv.version>
+		<jsoup.version>1.23.2</jsoup.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<exec.mainClass>com.calendories.server.off.OffCandidatesExport</exec.mainClass>
 	</properties>
@@ -46,6 +47,15 @@
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.httpcomponents.client5</groupId>
+			<artifactId>httpclient5</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.jsoup</groupId>
+			<artifactId>jsoup</artifactId>
+			<version>${jsoup.version}</version>
 		</dependency>
 		<!-- Spring Security -->
 		<dependency>

@@ -2,15 +2,20 @@ package com.calendories.server.recipeimport;
 
 import com.calendories.server.recipe.RecipeImageType;
 
+import java.net.URI;
 import java.util.List;
 
-public record ImportSource(String text, List<Image> images) {
+public record ImportSource(String text, List<Image> images, String sourceUrl, URI photo) {
 
     public record Image(byte[] content, RecipeImageType type) {
     }
 
     public ImportSource {
         images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    public ImportSource(String text, List<Image> images) {
+        this(text, images, null, null);
     }
 
     public boolean hasImage() {

@@ -10,9 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +30,9 @@ public class RecipeService {
     static final String INGREDIENT_PRODUCT_REQUIRED = "recipe.ingredient-product-required";
     static final String STEP_NAME_TOO_LONG = "recipe.step-name-too-long";
     static final String TOO_MANY_IMAGES = "recipe.too-many-images";
+    static final String SOURCE_URL_INVALID = "recipe.source-url-invalid";
+    static final int MAX_SOURCE_URL_LENGTH = 2048;
+    private static final Set<String> SOURCE_URL_SCHEMES = Set.of("http", "https");
     static final int MAX_IMAGES = 3;
     static final int MAX_OVEN_TEMPERATURE = 300;
 
@@ -68,6 +74,7 @@ public class RecipeService {
         recipe.setOvenTemperature(cleanOvenTemperature(recipe.getOvenTemperature()));
         recipe.setOvenMode(cleanOvenMode(recipe.getAppliance(), recipe.getOvenMode()));
         recipe.setImages(cleanImages(recipe.getImages()));
+        recipe.setSourceUrl(cleanSourceUrl(recipe.getSourceUrl()));
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
         }
@@ -94,6 +101,7 @@ public class RecipeService {
         recipe.setAppliance(details.getAppliance());
         recipe.setOvenMode(cleanOvenMode(details.getAppliance(), details.getOvenMode()));
         recipe.setSteps(cleanSteps(details.getSteps()));
+        recipe.setSourceUrl(cleanSourceUrl(details.getSourceUrl()));
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
         }
@@ -237,6 +245,23 @@ public class RecipeService {
         ingredient.setProduct(Optional.ofNullable(productId)
                 .flatMap(productRepository::findById)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INGREDIENT_PRODUCT_REQUIRED)));
+    }
+
+    static String cleanSourceUrl(String sourceUrl) {
+        if (sourceUrl == null || sourceUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = sourceUrl.trim();
+        try {
+            URI uri = new URI(trimmed);
+            if (trimmed.length() <= MAX_SOURCE_URL_LENGTH && uri.getScheme() != null && uri.getHost() != null
+                    && SOURCE_URL_SCHEMES.contains(uri.getScheme().toLowerCase(Locale.ROOT))) {
+                return trimmed;
+            }
+        } catch (URISyntaxException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, SOURCE_URL_INVALID);
+        }
+        throw new ApiException(HttpStatus.BAD_REQUEST, SOURCE_URL_INVALID);
     }
 
     private static ApiException notFound() {
