@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ImportNotifications } from './ImportNotifications';
 import { clearPushStubs, stubPush } from '../lib/pushFixtures';
+import { storeNotificationsTurnedOff } from '../lib/pushNotifications';
 import { t } from '../i18n';
 
 const mocks = vi.hoisted(() => ({ key: vi.fn(), subscribe: vi.fn() }));
@@ -19,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearPushStubs();
+  localStorage.clear();
   vi.resetAllMocks();
 });
 
@@ -46,7 +48,7 @@ describe('ImportNotifications', () => {
     expect(notification.requestPermission).not.toHaveBeenCalled();
   });
 
-  it('hides after a refusal and stays after a closed prompt', async () => {
+  it('stays after a closed prompt and explains a refusal', async () => {
     const { notification } = stubPush('default');
     notification.requestPermission.mockResolvedValueOnce('default').mockResolvedValueOnce('denied');
     render(<ImportNotifications />);
@@ -55,18 +57,54 @@ describe('ImportNotifications', () => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(false));
     fireEvent.click(await enableButton());
 
-    await waitFor(() => expect(screen.queryByRole('button')).toBeNull());
+    expect(await screen.findByText(t('importNotifications.blocked'))).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
     expect(mocks.subscribe).not.toHaveBeenCalled();
   });
 
-  it('says when turning on failed', async () => {
+  it('says when turning on failed and lets the user try again', async () => {
     stubPush('default');
-    mocks.subscribe.mockRejectedValue(new Error('offline'));
+    mocks.subscribe.mockRejectedValueOnce(new Error('offline'));
     render(<ImportNotifications />);
 
     fireEvent.click(await enableButton());
 
     expect(await screen.findByText(t('importNotifications.failed'))).toBeTruthy();
+    fireEvent.click(await enableButton());
+    expect(await screen.findByText(t('importNotifications.on'))).toBeTruthy();
+  });
+
+  it('does not ask again after notifications were turned off in settings', async () => {
+    stubPush('granted');
+    storeNotificationsTurnedOff(true);
+    const { container } = render(<ImportNotifications />);
+
+    await act(async () => undefined);
+
+    expect(mocks.key).toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('offers one wide button inside the import card', async () => {
+    stubPush('default');
+    mocks.subscribe.mockRejectedValueOnce(new Error('offline'));
+    render(<ImportNotifications inline />);
+
+    const button = await screen.findByRole('button', { name: t('importNotifications.title') });
+    fireEvent.click(button);
+    expect(await screen.findByText(t('importNotifications.failed'))).toBeTruthy();
+    fireEvent.click(button);
+    expect(await screen.findByText(t('importNotifications.on'))).toBeTruthy();
+  });
+
+  it('keeps the import card quiet when notifications are blocked', async () => {
+    stubPush('denied');
+    const { container } = render(<ImportNotifications inline />);
+
+    await act(async () => undefined);
+
+    expect(container.innerHTML).toBe('');
   });
 
   it('shows nothing when the server has no key', async () => {

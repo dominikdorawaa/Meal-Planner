@@ -1,7 +1,26 @@
 import { api } from './apiClient';
 
-export function canAskForNotifications(): boolean {
-  return notificationsSupported() && Notification.permission === 'default';
+const TURNED_OFF_KEY = 'mp_notifications_off';
+
+export function notificationsTurnedOff(): boolean {
+  try {
+    return localStorage.getItem(TURNED_OFF_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function storeNotificationsTurnedOff(turnedOff: boolean): void {
+  try {
+    if (turnedOff) localStorage.setItem(TURNED_OFF_KEY, 'true');
+    else localStorage.removeItem(TURNED_OFF_KEY);
+  } catch {
+    return;
+  }
+}
+
+export function notificationPermission(): NotificationPermission | 'unsupported' {
+  return notificationsSupported() ? Notification.permission : 'unsupported';
 }
 
 function notificationsSupported(): boolean {

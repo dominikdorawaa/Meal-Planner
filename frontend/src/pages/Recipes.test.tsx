@@ -14,14 +14,14 @@ const data = vi.hoisted(() => ({
 
 const api = vi.hoisted(() => ({
   recipes: { save: vi.fn(), unsave: vi.fn() },
-  recipeImports: { list: vi.fn(), dismiss: vi.fn(), restore: vi.fn(), restoreRecipe: vi.fn() },
+  recipeImports: { quota: vi.fn(), start: vi.fn(), list: vi.fn(), dismiss: vi.fn(), restore: vi.fn(), restoreRecipe: vi.fn() },
 }));
 
 vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => data,
 }));
 
-vi.mock('../lib/apiClient', () => ({ api }));
+vi.mock('../lib/apiClient', () => ({ ApiError: class extends Error {}, api }));
 
 vi.mock('../components/BottomNav', () => ({
   BottomNav: () => <nav />,
@@ -82,6 +82,7 @@ beforeEach(() => {
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
   api.recipes.unsave = vi.fn().mockResolvedValue(undefined);
   api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [], quota: null });
+  api.recipeImports.quota = vi.fn().mockResolvedValue({ remaining: 3, limit: 5, resets_at: '2099-01-01T00:00:00Z', available: true });
   api.recipeImports.dismiss = vi.fn().mockResolvedValue(undefined);
   api.recipeImports.restore = vi.fn().mockResolvedValue(undefined);
   api.recipeImports.restoreRecipe = vi.fn().mockResolvedValue(undefined);
@@ -211,7 +212,9 @@ describe('Recipes list', () => {
 
     renderRecipes();
     fireEvent.click(screen.getByRole('button', { name: t('recipeImport.title') }));
-    expect(screen.getByText('import recipe screen')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: t('recipeImport.title') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens a recipe from a tile', () => {
@@ -252,7 +255,9 @@ describe('Recipes list', () => {
 
     renderRecipes([]);
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipes.empty.importHint')) }));
-    expect(screen.getByText('import recipe screen')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: t('recipeImport.title') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -451,38 +456,88 @@ describe('Recipes imports waiting for review', () => {
   const OMELETTE = { name: 'Omlet', portions: 2, prep_time: 10, image_url: null, steps: [], ingredients: [] };
   const job = (id: string, status: string, extra: object = {}) => ({ id, status, recipes: [], error: null, created_at: '2026-12-05T10:00:00Z', ...extra });
 
-  it('shows how many imported recipes wait and opens one in the form', async () => {
+  it('opens a finished import in the form', async () => {
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [job('a', 'READY', { recipes: [{ index: 0, recipe: { ...OMELETTE, image_url: 'https://example.com/omelette.jpg' } }] })], quota: null });
+    renderRecipes();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.check') }));
+
+    expect(await screen.findByText('new recipe screen a #0')).toBeTruthy();
+  });
+
+  it('keeps a long list of imports short until it is expanded', async () => {
+    const names = ['Omlet', 'Naleśniki', 'Zupa', 'Curry'];
     api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [
-      job('a', 'READY', { recipes: [{ index: 0, recipe: OMELETTE }, { index: 2, recipe: { ...OMELETTE, name: 'Naleśniki' } }] }),
-      job('b', 'READING'),
+      job('a', 'READY', { recipes: names.map((name, index) => ({ index, recipe: { ...OMELETTE, name } })) }),
       job('c', 'READY'),
     ], quota: null });
     renderRecipes();
 
-    const toggle = await screen.findByRole('button', { name: t('recipeImports.show') });
-    expect(screen.getByText('2 przepisy do sprawdzenia')).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: t('recipeImports.hide') }).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /Naleśniki/ }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.showAll', { count: 4 }) }));
+    expect(screen.getByRole('button', { name: t('recipeImports.showLess') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Curry/ }));
 
-    expect(await screen.findByText('new recipe screen a #2')).toBeTruthy();
+    expect(await screen.findByText('new recipe screen a #3')).toBeTruthy();
   });
 
-  it('checks running imports again until they finish and opens their progress', async () => {
+  it('checks running imports again until they finish', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.recipeImports.list = vi.fn()
       .mockResolvedValueOnce({ imports: [job('a', 'QUEUED')], quota: null })
       .mockResolvedValue({ imports: [job('a', 'MATCHING')], quota: null });
     renderRecipes();
 
-    expect(await screen.findByText(t('recipeImports.running'))).toBeTruthy();
+    expect(await screen.findByText(t('recipeImport.stage.QUEUED'))).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.show') }));
-    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.stage.MATCHING') }));
 
-    expect(await screen.findByText('import recipe screen a')).toBeTruthy();
+    expect(await screen.findByText(t('recipeImport.stage.MATCHING'))).toBeTruthy();
     expect(api.recipeImports.list).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+
+  it('imports from the sheet and shows the progress on the list', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    let started: (value: unknown) => void = () => undefined;
+    api.recipeImports.start = vi.fn().mockReturnValue(new Promise(resolve => { started = resolve; }));
+    renderRecipes();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.title') }));
+    expect(await screen.findByText('3 z 5 na dziś')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(t('recipeImport.field')), { target: { value: 'https://vm.tiktok.com/abc/' } });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.submit') }));
+    expect(await screen.findByText(t('recipeImport.sending'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipe.close') }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [job('a', 'READING')], quota: null });
+    await act(async () => started(job('a', 'QUEUED')));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText(t('recipeImport.stage.READING'))).toBeTruthy();
+    expect(api.recipeImports.start).toHaveBeenCalledWith({ url: 'https://vm.tiktok.com/abc/' });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    scrollTo.mockRestore();
+  });
+
+  it('keeps the sheet open with the reason when an import cannot start', async () => {
+    api.recipeImports.start = vi.fn().mockRejectedValue(new Error('offline'));
+    renderRecipes();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.title') }));
+
+    fireEvent.change(screen.getByTestId('recipe-import-pdf'), { target: { files: [new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })] } });
+
+    expect(await screen.findByText(t('recipeImport.failed'))).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('replaces a failed import with another one', async () => {
+    api.recipeImports.list = vi.fn().mockResolvedValue({ imports: [job('a', 'FAILED')], quota: null });
+    renderRecipes();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.importAnother') }));
+
+    expect(screen.getByRole('dialog', { name: t('recipeImport.title') })).toBeTruthy();
+    expect(api.recipeImports.dismiss).toHaveBeenCalledWith('a');
+    expect(screen.queryByText(t('recipeImports.failed'))).toBeNull();
   });
 
   it('names the page each running or failed import comes from', async () => {
@@ -492,12 +547,12 @@ describe('Recipes imports waiting for review', () => {
     ], quota: null });
     renderRecipes();
 
-    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
-
-    const running = screen.getByRole('button', { name: /kwestiasmaku\.com/ });
-    expect(running.textContent).toContain(t('recipeImport.stage.READING'));
+    expect(await screen.findByText('kwestiasmaku.com')).toBeTruthy();
+    expect(screen.getByText(t('recipeImport.stage.READING'))).toBeTruthy();
     expect(screen.getByText('aniagotuje.pl')).toBeTruthy();
     expect(screen.getByText('Nie udało się otworzyć strony.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.dismiss') }));
+    expect(api.recipeImports.dismiss).toHaveBeenCalledWith('b');
   });
 
   it('dismisses a failed import and lets the user undo it', async () => {
@@ -506,8 +561,7 @@ describe('Recipes imports waiting for review', () => {
       .mockResolvedValue({ imports: [job('a', 'FAILED', { error: null })], quota: null });
     renderRecipes();
 
-    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
-    expect(screen.getByText(t('recipeImports.failed'))).toBeTruthy();
+    expect(await screen.findByText(t('recipeImports.failed'))).toBeTruthy();
     expect(screen.getByText('Nie znaleźliśmy tu przepisu.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: t('recipeImports.dismiss') }));
 
@@ -524,8 +578,7 @@ describe('Recipes imports waiting for review', () => {
     api.recipeImports.dismiss = vi.fn().mockRejectedValue(new Error('offline'));
     renderRecipes();
 
-    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.show') }));
-    fireEvent.click(screen.getByRole('button', { name: t('recipeImports.dismiss') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImports.dismiss') }));
 
     await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(t('recipeImports.dismissed'))).toBeNull();
@@ -564,6 +617,6 @@ describe('Recipes imports waiting for review', () => {
 
     await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalled());
     expect(screen.queryByText(t('recipeForm.importDismissed'))).toBeNull();
-    expect(screen.queryByRole('button', { name: t('recipeImports.show') })).toBeNull();
+    expect(screen.queryByRole('region', { name: t('recipeImports.title') })).toBeNull();
   });
 });

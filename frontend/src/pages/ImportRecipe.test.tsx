@@ -57,6 +57,14 @@ function renderImport(state?: unknown) {
   );
 }
 
+function enterText(value: string) {
+  fireEvent.change(screen.getByLabelText(t('recipeImport.field')), { target: { value } });
+}
+
+function currentStep() {
+  return document.querySelector('[aria-current="step"]')?.textContent;
+}
+
 function pickPhoto(testId = 'recipe-import-gallery') {
   const file = new File(['photo'], 'screenshot.png', { type: 'image/png' });
   fireEvent.change(screen.getByTestId(testId), { target: { files: [file] } });
@@ -110,15 +118,11 @@ describe('ImportRecipe', () => {
     expect(await screen.findByText('recipes screen')).toBeTruthy();
   });
 
-  it('shows how many imports are left today and when the limit renews', async () => {
+  it('shows how many imports are left today', async () => {
     renderImport();
 
     expect(await screen.findByText('Zostały 3 importy na dziś')).toBeTruthy();
-    expect(screen.getByText('Limit odnowi się za 2 h 30 min.')).toBeTruthy();
-
-    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
-
-    expect(await screen.findByText('Limit odnowi się za 1 h 30 min.')).toBeTruthy();
+    expect(screen.getByText('3 z 5 na dziś')).toBeTruthy();
   });
 
   it('imports a resized photo and opens the filled form', async () => {
@@ -187,16 +191,71 @@ describe('ImportRecipe', () => {
     expect(mocks.start).not.toHaveBeenCalled();
   });
 
-  it('imports pasted text', async () => {
+  it('offers to import only after something is entered and can clear the field', () => {
     renderImport();
 
-    const importButton = screen.getByRole('button', { name: t('recipeImport.fromText') }) as HTMLButtonElement;
-    expect(importButton.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(t('recipeImport.textLabel')), { target: { value: '  Omlet z 3 jajek  ' } });
-    fireEvent.click(importButton);
+    expect(screen.getByText(t('recipeImport.hint'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('recipeImport.submit') })).toBeNull();
+    enterText('Omlet z 3 jajek');
+    expect(screen.getByRole('button', { name: t('recipeImport.submit') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.clear') }));
+
+    expect((screen.getByLabelText(t('recipeImport.field')) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByRole('button', { name: t('recipeImport.submit') })).toBeNull();
+  });
+
+  it.each([
+    ['  Omlet z 3 jajek  ', 'Tekst przepisu', { text: 'Omlet z 3 jajek' }],
+    [' www.kwestiasmaku.com/przepis/omlet ', 'kwestiasmaku.com', { url: 'https://www.kwestiasmaku.com/przepis/omlet' }],
+    ['Zobacz! https://vm.tiktok.com/abc/', 'Film z TikToka', { url: 'https://vm.tiktok.com/abc/' }],
+    ['https://youtu.be/abc', 'Film z YouTube', { url: 'https://youtu.be/abc' }],
+    ['https://m.youtube.com/watch?v=abc', 'Film z YouTube', { url: 'https://m.youtube.com/watch?v=abc' }],
+  ])('recognizes and imports %s', async (value, label, source) => {
+    renderImport();
+
+    enterText(value);
+    expect(screen.getByText(label)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.submit') }));
 
     expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.start).toHaveBeenCalledWith({ text: 'Omlet z 3 jajek' });
+    expect(mocks.start).toHaveBeenCalledWith(source);
+  });
+
+  it('asks for a screenshot instead of an Instagram link', () => {
+    renderImport();
+    const click = vi.spyOn(screen.getByTestId('recipe-import-gallery'), 'click');
+
+    enterText('https://www.instagram.com/p/abc/');
+    expect(screen.getByText(t('recipeImport.kind.instagram'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.pickScreenshot') }));
+
+    expect(click).toHaveBeenCalledOnce();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('imports an image pasted into the field but leaves pasted text alone', async () => {
+    renderImport();
+    const field = screen.getByLabelText(t('recipeImport.field'));
+    const image = new File(['photo'], 'copied.png', { type: 'image/png' });
+
+    fireEvent.paste(field, { clipboardData: { files: [image], getData: () => 'text from a document' } });
+    fireEvent.paste(field, { clipboardData: { files: [], getData: () => '' } });
+    expect(mocks.resizeRecipePhoto).not.toHaveBeenCalled();
+    fireEvent.paste(field, { clipboardData: { files: [image], getData: () => '' } });
+
+    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
+    expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(image, 2000, 0.85);
+  });
+
+  it('keeps the entered text when the import cannot start', async () => {
+    mocks.start.mockRejectedValue(new Error('offline'));
+    renderImport();
+
+    enterText('Omlet z 3 jajek');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.submit') }));
+
+    expect(await screen.findByText(t('recipeImport.failed'))).toBeTruthy();
+    expect((await screen.findByLabelText(t('recipeImport.field')) as HTMLTextAreaElement).value).toBe('Omlet z 3 jajek');
   });
 
   it('imports a recipe from a PDF file', async () => {
@@ -227,57 +286,13 @@ describe('ImportRecipe', () => {
     expect(mocks.start).not.toHaveBeenCalled();
   });
 
-  it('imports a recipe from a link', async () => {
-    renderImport();
-
-    const importButton = screen.getByRole('button', { name: t('recipeImport.fromLink') }) as HTMLButtonElement;
-    expect(importButton.disabled).toBe(true);
-    const field = screen.getByLabelText(t('recipeImport.linkLabel'));
-    fireEvent.change(field, { target: { value: 'not a link' } });
-    expect(importButton.disabled).toBe(true);
-    fireEvent.change(field, { target: { value: ' www.kwestiasmaku.com/przepis/omlet ' } });
-    fireEvent.click(importButton);
-
-    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://www.kwestiasmaku.com/przepis/omlet' });
-  });
-
-  it('imports a link when it is submitted with the keyboard', async () => {
-    renderImport();
-
-    const field = screen.getByLabelText(t('recipeImport.linkLabel'));
-    fireEvent.submit(field.closest('form') as HTMLFormElement);
-    expect(mocks.start).not.toHaveBeenCalled();
-    fireEvent.change(field, { target: { value: 'https://aniagotuje.pl/przepis/omlet' } });
-    fireEvent.submit(field.closest('form') as HTMLFormElement);
-
-    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/przepis/omlet' });
-  });
-
-  it('hides the paste button when the clipboard cannot be read', () => {
-    renderImport();
-
-    expect(screen.queryByRole('button', { name: t('recipeImport.paste') })).toBeNull();
-  });
-
-  it('imports a link pasted into the text field as a link', async () => {
-    renderImport();
-
-    fireEvent.change(screen.getByLabelText(t('recipeImport.textLabel')), { target: { value: ' https://aniagotuje.pl/omlet ' } });
-    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.fromText') }));
-
-    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/omlet' });
-  });
-
   it('shows which page is being read', async () => {
     mocks.start.mockResolvedValue({ ...QUEUED, source_label: 'kwestiasmaku.com' });
     mocks.get.mockResolvedValue({ ...QUEUED, status: 'READING', source_label: 'kwestiasmaku.com' });
     renderImport();
 
-    fireEvent.change(screen.getByLabelText(t('recipeImport.linkLabel')), { target: { value: 'https://kwestiasmaku.com/omlet' } });
-    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.fromLink') }));
+    enterText('https://kwestiasmaku.com/omlet');
+    fireEvent.click(screen.getByRole('button', { name: t('recipeImport.submit') }));
 
     expect(await screen.findByText('kwestiasmaku.com')).toBeTruthy();
   });
@@ -291,11 +306,11 @@ describe('ImportRecipe', () => {
 
     pickPhoto();
 
-    expect(await screen.findByText(t('recipeImport.stage.READING'))).toBeTruthy();
+    await waitFor(() => expect(currentStep()).toBe(t('recipeImport.stage.READING')));
     expect(screen.getByText(t('recipeImport.backgroundHint'))).toBeTruthy();
-    expect((screen.getByRole('button', { name: new RegExp(t('recipeImport.camera')) }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: new RegExp(t('recipeImport.camera')) })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    expect(await screen.findByText(t('recipeImport.stage.MATCHING'))).toBeTruthy();
+    await waitFor(() => expect(currentStep()).toBe(t('recipeImport.stage.MATCHING')));
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
   });
@@ -313,11 +328,21 @@ describe('ImportRecipe', () => {
     expect(await screen.findByText(t('recipeImport.stage.QUEUED'))).toBeTruthy();
   });
 
-  it('continues showing an import opened from the recipe list', async () => {
+  it('goes back to the recipes while the import runs', async () => {
+    mocks.get.mockResolvedValue({ ...QUEUED, status: 'READING' });
+    renderImport();
+    pickPhoto();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('recipeImport.backToRecipes') }));
+
+    expect(await screen.findByText('recipes screen')).toBeTruthy();
+  });
+
+  it('continues showing an import opened from a notification', async () => {
     mocks.get.mockResolvedValueOnce({ ...QUEUED, status: 'MATCHING' }).mockResolvedValue(READY);
     renderImport({ importId: 'job-1' });
 
-    expect(await screen.findByText(t('recipeImport.stage.MATCHING'))).toBeTruthy();
+    await waitFor(() => expect(currentStep()).toBe(t('recipeImport.stage.MATCHING')));
     expect(mocks.get).toHaveBeenCalledWith('job-1');
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
@@ -478,65 +503,6 @@ describe('ImportRecipe after the limit renews or the page closes', () => {
     expect(mocks.get).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledTimes(1);
     window.removeEventListener('recipe-imports-changed', changed);
-  });
-});
-
-describe('ImportRecipe clipboard', () => {
-  const scrollIntoView = vi.fn();
-
-  function useClipboard(clipboard: unknown) {
-    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
-  }
-
-  function paste() {
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('recipeImport.paste')) }));
-  }
-
-  beforeEach(() => { Element.prototype.scrollIntoView = scrollIntoView; });
-  afterEach(() => {
-    Reflect.deleteProperty(navigator, 'clipboard');
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-  });
-
-  it('imports a copied link right away', async () => {
-    useClipboard({ readText: vi.fn().mockResolvedValue(' https://aniagotuje.pl/zurek ') });
-    renderImport();
-    paste();
-
-    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.start).toHaveBeenCalledWith({ url: 'https://aniagotuje.pl/zurek' });
-  });
-
-  it('imports a copied image once even when tapped twice', async () => {
-    const image = new Blob(['photo'], { type: 'image/png' });
-    useClipboard({ read: vi.fn().mockResolvedValue([{ types: ['image/png'], getType: async () => image }]) });
-    renderImport();
-    paste();
-    paste();
-
-    expect(await screen.findByText('form with Omlet from job-1 #0')).toBeTruthy();
-    expect(mocks.resizeRecipePhoto).toHaveBeenCalledWith(image, 2000, 0.85);
-    expect(mocks.start).toHaveBeenCalledTimes(1);
-  });
-
-  it('only fills in copied text', async () => {
-    useClipboard({ readText: vi.fn().mockResolvedValue('3 eggs and flour') });
-    renderImport();
-    paste();
-
-    const field = screen.getByLabelText(t('recipeImport.textLabel')) as HTMLTextAreaElement;
-    await waitFor(() => expect(field.value).toBe('3 eggs and flour'));
-    expect(scrollIntoView).toHaveBeenCalled();
-    expect(mocks.start).not.toHaveBeenCalled();
-  });
-
-  it('explains an empty or blocked clipboard', async () => {
-    useClipboard({ readText: vi.fn().mockResolvedValueOnce(' ').mockRejectedValueOnce(new Error('denied')) });
-    renderImport();
-    paste();
-    expect(await screen.findByText(t('recipeImport.clipboardEmpty'))).toBeTruthy();
-    paste();
-    expect(await screen.findByText(t('recipeImport.clipboardBlocked'))).toBeTruthy();
   });
 });
 
