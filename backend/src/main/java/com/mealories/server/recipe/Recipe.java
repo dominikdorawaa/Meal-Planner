@@ -1,5 +1,6 @@
 package com.mealories.server.recipe;
 
+import com.mealories.server.handler.InputChecks;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -145,6 +146,10 @@ public class Recipe {
     public void applySentImages(List<RecipeImage> sentImages) {
         images = sentImages;
         imagesSent = true;
+    }
+
+    void requireValidStoredNutrition() {
+        InputChecks.requireNutrition(kcal, protein, fat, carbs);
     }
 
     void copyStoredNutrition(Recipe source) {

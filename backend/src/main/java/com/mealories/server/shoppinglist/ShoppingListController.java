@@ -1,6 +1,7 @@
 package com.mealories.server.shoppinglist;
 
 import com.mealories.server.handler.ApiException;
+import com.mealories.server.handler.InputChecks;
 import com.mealories.server.recipe.RecipeService;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
@@ -61,6 +62,7 @@ public class ShoppingListController {
         if (authentication == null || !authentication.isAuthenticated())
             return unauthorized();
         User user = getUser(authentication);
+        InputChecks.requireName(item.getIngredientName(), "shopping.item-name-missing");
         item.setId(null);
         item.setUser(user);
         item.setRecipe(recipeService.findReferenced(item.getRecipe(), user.getEmail()));
@@ -72,6 +74,7 @@ public class ShoppingListController {
         if (authentication == null || !authentication.isAuthenticated())
             return unauthorized();
         User user = getUser(authentication);
+        InputChecks.requirePortions(recipe.getPortions());
         recipe.setId(null);
         recipe.setUser(user);
         recipe.setRecipe(recipeService.findReferenced(recipe.getRecipe(), user.getEmail()));
