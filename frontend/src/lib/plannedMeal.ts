@@ -12,8 +12,6 @@ export function usePlannedMealLoader() {
 
   return useCallback(async (mealId: string) => {
     const known = knownMeals.current.find(meal => meal.id === mealId);
-    if (known) return known;
-    const meals = await api.meals.getAll();
-    return meals.find(meal => meal.id === mealId) ?? null;
+    return known ?? api.meals.getById(mealId);
   }, []);
 }

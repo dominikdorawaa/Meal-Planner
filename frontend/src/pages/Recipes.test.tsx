@@ -6,9 +6,11 @@ import { t } from '../i18n';
 
 const data = vi.hoisted(() => ({
   recipes: [] as unknown[],
-  userMeals: [] as unknown[],
+  mealHistory: [] as unknown[],
+  mealHistoryFailed: false,
   user: null,
   loading: false,
+  loadFailed: { recipes: false },
   refreshRecipes: vi.fn(),
 }));
 
@@ -77,7 +79,9 @@ function heart(name: string, saved: boolean) {
 }
 
 beforeEach(() => {
-  data.userMeals = [];
+  data.mealHistory = [];
+  data.mealHistoryFailed = false;
+  data.loadFailed = { recipes: false };
   data.refreshRecipes = vi.fn().mockResolvedValue(undefined);
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
   api.recipes.unsave = vi.fn().mockResolvedValue(undefined);
@@ -126,7 +130,7 @@ describe('Recipes list', () => {
   });
 
   it('puts recently planned recipes first', () => {
-    data.userMeals = [
+    data.mealHistory = [
       { recipe: { id: 'r1' }, created_at: '2026-11-10T10:00:00Z' },
       { recipe: 'r2', created_at: '2026-11-01T10:00:00Z' },
     ];
@@ -618,5 +622,32 @@ describe('Recipes imports waiting for review', () => {
     await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalled());
     expect(screen.queryByText(t('recipeForm.importDismissed'))).toBeNull();
     expect(screen.queryByRole('region', { name: t('recipeImports.title') })).toBeNull();
+  });
+});
+
+describe('Recipes that could not be loaded', () => {
+  it('reports missing history only for the recently used order and keeps the list', () => {
+    data.mealHistoryFailed = true;
+    renderRecipes();
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.history'));
+    expect(screen.getByText('Oatmeal')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('recipes.sort.label')}`) }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: t('recipes.sort.name') }));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers a retry instead of an empty list', async () => {
+    data.loadFailed = { recipes: true };
+    renderRecipes([]);
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.recipes'));
+    expect(screen.queryByText(t('recipes.empty.mine'))).toBeNull();
+    expect(screen.queryByText(t('recipes.count.many', { count: 0 }))).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') }));
+
+    await waitFor(() => expect(data.refreshRecipes).toHaveBeenCalledOnce());
   });
 });

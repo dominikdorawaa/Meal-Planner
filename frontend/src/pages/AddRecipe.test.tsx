@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   saveImportedRecipe: vi.fn(),
   dismissImportedRecipe: vi.fn(),
   resizeRecipePhoto: vi.fn(),
-  appData: { userMeals: [] as unknown[], recipes: [] as unknown[], loading: false },
+  appData: { mealHistory: [] as unknown[], recipes: [] as unknown[], loading: false },
 }));
 
 vi.mock('../lib/apiClient', async importOriginal => ({
@@ -94,7 +94,7 @@ function ingredientRow(name: string) {
 
 beforeEach(() => {
   vi.stubGlobal('alert', alertMock);
-  mocks.appData = { userMeals: [], recipes: [], loading: false };
+  mocks.appData = { mealHistory: [], recipes: [], loading: false };
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.searchProducts.mockImplementation(async ({ query }: { query: string }) => ({
     items: [SKYR, OATS, EGG].filter(product => product.name.toLowerCase().includes(query.toLowerCase())),
@@ -137,7 +137,7 @@ describe('AddRecipe ingredient search', () => {
 
   it('shows recently used products before searching and adds one through the amount screen', async () => {
     mocks.appData = {
-      userMeals: [{ created_at: '2026-10-02T08:00:00Z', product: OATS }],
+      mealHistory: [{ created_at: '2026-10-02T08:00:00Z', product: OATS }],
       recipes: [{ own: true, created_at: '2026-10-01T08:00:00Z', ingredients: [{ created_at: '2026-10-03T08:00:00Z', product: EGG }] }],
       loading: false,
     };
@@ -164,7 +164,7 @@ describe('AddRecipe ingredient search', () => {
   });
 
   it('shows only the search hint while there is no history or it is still loading', () => {
-    mocks.appData = { userMeals: [{ product: OATS }], recipes: [], loading: true };
+    mocks.appData = { mealHistory: [{ product: OATS }], recipes: [], loading: true };
     renderAddRecipe();
     openSearch();
 

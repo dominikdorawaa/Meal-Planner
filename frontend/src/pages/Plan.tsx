@@ -1,3 +1,6 @@
+import { LoadFailed } from '../components/LoadFailed';
+import { MealDayNotice } from '../components/MealDayNotice';
+import { useShownMealDays } from '../lib/useShownMealDays';
 import { BottomNav } from '../components/BottomNav';
 import { useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import { api } from '../lib/apiClient';
@@ -85,7 +88,7 @@ const returnPositionAt = (start: Date, index: number, stripStart?: string): Plan
 
 export function Plan() {
   const navigate = useNavigate();
-  const { recipes, profile, profileStatus, userMeals, setUserMeals, loading: contextLoading, refreshMeals, getConsumedForDay, reload } = useAppData();
+  const { recipes, profile, profileStatus, userMeals, setUserMeals, loading: contextLoading, loadFailed, refreshMeals, getConsumedForDay, reload } = useAppData();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeMealMenu, setActiveMealMenu] = useState<any | null>(null);
   const [copyModeMeal, setCopyModeMeal] = useState<any | null>(null);
@@ -120,7 +123,12 @@ export function Plan() {
     setFollowedDate(settledDate);
     setStripStart(stripWeekWith(stripStart, settledDate));
   }
-  const planReady = !contextLoading && profileStatus === 'ready';
+  const planFailed = profileStatus === 'ready' && (loadFailed.meals || loadFailed.recipes);
+  const planReady = !contextLoading && profileStatus === 'ready' && !planFailed;
+
+  const mealDays = useShownMealDays(days[0].date, days[days.length - 1].date);
+  useShownMealDays(addDaysToIsoDate(stripStart, -SHOWN_DAYS), addDaysToIsoDate(stripStart, SHOWN_DAYS * 2 - 1));
+  const isDayLoaded = (date: string) => mealDays.statusOf(date) === 'loaded';
 
   const columnWidth = () => (scrollRef.current?.querySelector('[data-day-column]') as HTMLElement | null)?.offsetWidth ?? 0;
 
@@ -360,6 +368,9 @@ export function Plan() {
     if (transfer.placements.length === 0) {
       resetSelectionModes();
       showSnackbar(t('plan.snackbar.emptyDay'));
+    } else if (!transfer.placements.every(placement => isDayLoaded(placement.meal_date))) {
+      transfer.placements.forEach(({ meal_date }) => void mealDays.load(meal_date, meal_date));
+      showSnackbar(t('plan.snackbar.failed'));
     } else if (transfer.conflicts.length > 0) {
       setPendingTransfer(transfer);
     } else {
@@ -449,6 +460,8 @@ export function Plan() {
   };
 
   const renderSlot = (date: string, mealType: string, isToday: boolean = false) => {
+    if (!isDayLoaded(date)) return <div aria-hidden="true" data-unloaded-slot className="min-h-[56px] w-full rounded-2xl bg-surface-container-low" />;
+
     const slotKey = toSlotKey(date, mealType);
     const isCopyMode = !!copyModeMeal || !!copyModeDay;
     const isSelected = !!copyModeMeal ? selectedCopySlots.includes(slotKey) : selectedCopyDays.includes(date);
@@ -550,21 +563,11 @@ export function Plan() {
     );
   };
 
-  if (!contextLoading && profileStatus === 'failed') {
+  if (!contextLoading && (profileStatus === 'failed' || planFailed)) {
     return (
-      <div className="min-h-screen bg-surface flex flex-col items-center justify-center px-8 text-center">
-        <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center mb-4">
-          <span className="material-symbols-outlined text-error text-3xl">cloud_off</span>
-        </div>
-        <h1 className="font-headline text-lg font-bold text-on-surface mb-2">{t('plan.profileLoadFailed.title')}</h1>
-        <p className="text-sm text-on-surface-variant mb-6 max-w-xs">{t('plan.profileLoadFailed.description')}</p>
-        <button
-          type="button"
-          onClick={reload}
-          className="px-6 py-3 rounded-2xl bg-primary text-on-primary font-bold text-sm active:scale-95 transition-all"
-        >
-          {t('plan.profileLoadFailed.retry')}
-        </button>
+      <div className="min-h-screen bg-surface flex flex-col items-center justify-center">
+        <LoadFailed title={t(profileStatus === 'failed' ? 'loadFailed.profile' : 'loadFailed.plan')} onRetry={reload} />
+        <BottomNav />
       </div>
     );
   }
@@ -608,6 +611,7 @@ export function Plan() {
             <section className="flex relative pt-2 pb-3 border-b border-outline-variant/10">
               {days.map(day => {
                 const isDayCopyMode = !!copyModeDay;
+                const dayLoaded = isDayLoaded(day.date);
                 const isSelectedCopyDay = selectedCopyDays.includes(day.date);
                 const dayLabel = `${day.name}, ${formatDayMonth(day.date)}`;
                 const locale = t('recipeDetails.locale');
@@ -618,7 +622,7 @@ export function Plan() {
                   <div key={day.date} data-day-column data-day={day.date} className={`${DAY_COLUMN} snap-start`}>
                     <div
                       onClick={() => {
-                        if (isDayCopyMode && day.date !== copyModeDay) {
+                        if (isDayCopyMode && dayLoaded && day.date !== copyModeDay) {
                           setSelectedCopyDays(prev => prev.includes(day.date) ? prev.filter(d => d !== day.date) : [...prev, day.date]);
                         }
                       }}
@@ -630,7 +634,7 @@ export function Plan() {
                           <div className={`absolute right-0 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center transition-colors shrink-0 border ${isSelectedCopyDay ? 'bg-primary border-primary text-on-primary' : 'bg-surface-container-lowest border-outline-variant/40 text-transparent hover:border-primary/50'}`}>
                             <span className="material-symbols-outlined text-[14px] font-bold">check</span>
                           </div>
-                        ) : !copyModeMeal ? (
+                        ) : !copyModeMeal && dayLoaded ? (
                           <button
                             type="button"
                             aria-label={t('plan.dayMenu', { day: dayLabel })}
@@ -643,7 +647,9 @@ export function Plan() {
                           </button>
                         ) : null}
                       </div>
-                      <DaySummary consumed={getConsumedForDay(day.date)} targets={profile} dayLabel={dayLabel} interactive={!isDayCopyMode && !copyModeMeal} />
+                      {dayLoaded
+                        ? <DaySummary consumed={getConsumedForDay(day.date)} targets={profile} dayLabel={dayLabel} interactive={!isDayCopyMode && !copyModeMeal} />
+                        : <MealDayNotice date={day.date} className="w-full h-[72px]" />}
                     </div>
                   </div>
                 );

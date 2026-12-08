@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { LoadFailed } from '../components/LoadFailed';
+import { MealHistoryNotice } from '../components/MealHistoryNotice';
 import { BottomNav } from '../components/BottomNav';
 import { RecipeCoverImage } from '../components/RecipeCoverImage';
 import { RecipeFiltersSheet } from '../components/RecipeFiltersSheet';
@@ -194,7 +196,8 @@ function RecipesSkeleton({ view }: { view: RecipesView }) {
 }
 
 export function Recipes() {
-  const { recipes, userMeals, user, loading, refreshRecipes } = useAppData();
+  const { recipes, mealHistory, user, loading, loadFailed, refreshRecipes } = useAppData();
+  const listReady = !loading && !loadFailed.recipes;
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
@@ -220,10 +223,10 @@ export function Recipes() {
   );
 
   const recentIds = useMemo(
-    () => recentMealItems(userMeals ?? [], recipes, Number.MAX_SAFE_INTEGER)
+    () => recentMealItems(mealHistory, recipes, Number.MAX_SAFE_INTEGER)
       .filter(entry => entry.kind === 'recipe')
       .map(entry => String(entry.item.id)),
-    [userMeals, recipes],
+    [mealHistory, recipes],
   );
 
   const query = useMemo(() => searchCondition(search), [search]);
@@ -456,7 +459,7 @@ export function Recipes() {
 
         <div className="relative flex items-center justify-between pl-0.5">
           <span className="text-[12.5px] text-on-surface-variant">
-            {!loading && t(`recipes.count.${pluralForm(visible.length)}` as MessageKey, { count: visible.length })}
+            {listReady && t(`recipes.count.${pluralForm(visible.length)}` as MessageKey, { count: visible.length })}
           </span>
           <div className="flex items-center">
             <button
@@ -503,13 +506,17 @@ export function Recipes() {
 
         {loading && <RecipesSkeleton view={view} />}
 
-        {!loading && visible.length > 0 && (
+        {!loading && loadFailed.recipes && <LoadFailed title={t('loadFailed.recipes')} onRetry={refreshRecipes} />}
+
+        {listReady && sort === 'recent' && <MealHistoryNotice className="mt-1 mb-2" />}
+
+        {listReady && visible.length > 0 && (
           <ul className={view === 'grid' ? 'grid grid-cols-2 gap-x-3 gap-y-4 pt-2 pb-4' : 'pb-4'}>
             {visible.map(recipe => renderRecipe(recipe))}
           </ul>
         )}
 
-        {!loading && visible.length === 0 && !hasConstraints && (
+        {listReady && visible.length === 0 && !hasConstraints && (
           <div className="pt-3">
             <p className="text-[13.5px] leading-relaxed text-on-surface-variant px-0.5">
               {t(scope === 'mine' ? 'recipes.empty.mine' : 'recipes.empty.all')}
@@ -553,7 +560,7 @@ export function Recipes() {
           </div>
         )}
 
-        {!loading && visible.length === 0 && hasConstraints && (
+        {listReady && visible.length === 0 && hasConstraints && (
           <div className="pt-6 pb-4">
             <div className="flex flex-col items-center text-center">
               <p className="font-headline font-extrabold text-[15px] text-on-surface">{t('recipes.noResults.title')}</p>

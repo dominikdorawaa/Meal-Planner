@@ -50,6 +50,17 @@ describe('apiClient', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
   });
 
+  it.each([
+    ['/api/meals?from=2026-10-07&to=2026-10-27', () => api.meals.getRange('2026-10-07', '2026-10-27')],
+    ['/api/meals/recent', () => api.meals.recent()],
+    ['/api/meals/meal-1', () => api.meals.getById('meal-1')],
+  ])('loads meals from %s', async (path, load) => {
+    fetchMock.mockResolvedValue(jsonResponse(200, [{ id: 'meal-1' }]));
+
+    await expect(load()).resolves.toEqual([{ id: 'meal-1' }]);
+    expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true);
+  });
+
   it('accepts a 204 response', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -94,6 +105,18 @@ describe('apiClient', () => {
     await expect(api.get('/api/meals')).rejects.toThrow(t('api.sessionExpired'));
     expect(getToken()).toBeNull();
     expect(listener).toHaveBeenCalledOnce();
+    window.removeEventListener('auth-change', listener);
+  });
+
+  it('keeps the session and shows the backend message on 403', async () => {
+    localStorage.setItem('mp_auth_token', 'token');
+    const listener = vi.fn();
+    window.addEventListener('auth-change', listener);
+    fetchMock.mockResolvedValue(jsonResponse(403, { error: 'Not allowed.' }));
+
+    await expect(api.get('/api/meals')).rejects.toMatchObject({ message: 'Not allowed.', status: 403 });
+    expect(getToken()).toBe('token');
+    expect(listener).not.toHaveBeenCalled();
     window.removeEventListener('auth-change', listener);
   });
 

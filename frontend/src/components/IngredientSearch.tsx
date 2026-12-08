@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
+import { MealHistoryNotice } from './MealHistoryNotice';
 import { recentIngredientProducts } from '../lib/mealProducts';
 import { measureUnit } from '../lib/nutrients';
 import { productDisplayName } from '../lib/productName';
@@ -47,10 +48,10 @@ interface IngredientSearchProps {
 
 export function IngredientSearch({ onClose, onSelect, onAddProduct, onScan, initialQuery = '', prompt }: IngredientSearchProps) {
   const [query, setQuery] = useState(initialQuery);
-  const { userMeals, recipes, loading } = useAppData();
+  const { mealHistory, recipes, loading } = useAppData();
   const recentProducts = useMemo(
-    () => (loading ? [] : recentIngredientProducts(userMeals, recipes, RECENT_PRODUCTS_LIMIT)),
-    [userMeals, recipes, loading],
+    () => (loading ? [] : recentIngredientProducts(mealHistory, recipes, RECENT_PRODUCTS_LIMIT)),
+    [mealHistory, recipes, loading],
   );
   const longEnough = query.trim().length >= MIN_SEARCH_LENGTH;
   const search = useProductSearch({ query: query.trim(), filters: NO_FILTERS, enabled: longEnough });
@@ -100,6 +101,8 @@ export function IngredientSearch({ onClose, onSelect, onAddProduct, onScan, init
             {t('recipeIngredients.minChars')}
           </p>
         )}
+
+        {!longEnough && <MealHistoryNotice className="mb-4" />}
 
         {!longEnough && recentProducts.length > 0 && (
           <section aria-labelledby="recent-ingredients-title">

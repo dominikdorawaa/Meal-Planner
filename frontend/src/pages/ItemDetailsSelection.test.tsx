@@ -9,7 +9,7 @@ import { t } from '../i18n';
 const mocks = vi.hoisted(() => ({
   addMeal: vi.fn(),
   updateMeal: vi.fn(),
-  getAllMeals: vi.fn(),
+  getMeal: vi.fn(),
   getProduct: vi.fn(),
   getRecipe: vi.fn(),
   refreshMeals: vi.fn(),
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../lib/apiClient', () => ({
   api: {
-    meals: { add: mocks.addMeal, update: mocks.updateMeal, getAll: mocks.getAllMeals },
+    meals: { add: mocks.addMeal, update: mocks.updateMeal, getById: mocks.getMeal },
     products: { getById: mocks.getProduct, delete: vi.fn(), saved: vi.fn().mockResolvedValue([]) },
     recipes: { getById: mocks.getRecipe, archive: vi.fn() },
   },
@@ -34,6 +34,7 @@ vi.mock('../lib/AppDataContext', () => ({
     profile: null,
     refreshMeals: mocks.refreshMeals,
     refreshRecipes: vi.fn(),
+    mealDays: { statusOf: () => 'loaded', load: vi.fn(), retry: vi.fn() },
     getConsumedForDay: () => ({ kcal: 0, protein: 0, fat: 0, carbs: 0 }),
   }),
 }));
@@ -66,7 +67,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.addMeal.mockResolvedValue({});
   mocks.updateMeal.mockResolvedValue({});
-  mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 150 }]);
+  mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 150 });
   mocks.refreshMeals.mockResolvedValue(undefined);
   mocks.getProduct.mockResolvedValue({ id: 'p1', name: 'Jogurt', kcal: 60, protein: 4, fat: 3, carbs: 5 });
   mocks.getRecipe.mockResolvedValue({

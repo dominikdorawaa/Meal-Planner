@@ -26,9 +26,12 @@ const MEALS = [
 const APP_DATA = {
   shoppingList: [] as unknown[],
   shoppingListRecipes: [] as unknown[],
+  loading: false,
+  loadFailed: { shoppingList: false, shoppingListRecipes: false },
   refreshShoppingList: mocks.refreshShoppingList,
   setShoppingList: vi.fn(),
   userMeals: MEALS,
+  mealDays: { statusOf: () => 'loaded', load: vi.fn(), retry: vi.fn() },
   recipes: [{ id: 'r1', name: 'Omelette' }],
   profile: {
     meal_config: [
@@ -86,6 +89,8 @@ afterEach(() => {
   localStorage.clear();
   APP_DATA.shoppingListRecipes = [];
   APP_DATA.shoppingList = [];
+  APP_DATA.loading = false;
+  APP_DATA.loadFailed = { shoppingList: false, shoppingListRecipes: false };
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -664,5 +669,56 @@ describe('ShoppingList departments', () => {
     fireEvent.click(sheet().getByRole('button', { name: t('shopping.close') }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('ShoppingList that could not be loaded', () => {
+  it('offers a retry instead of an empty list and blocks clearing it', async () => {
+    APP_DATA.loadFailed = { shoppingList: true, shoppingListRecipes: false };
+    renderPage();
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.shopping'));
+    expect(screen.queryByText(t('shopping.empty'))).toBeNull();
+    expect((screen.getByRole('button', { name: t('shopping.clearConfirm') }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') }));
+
+    await waitFor(() => expect(mocks.refreshShoppingList).toHaveBeenCalledOnce());
+  });
+
+  it('blocks opening the clear dialog until the list has loaded', () => {
+    APP_DATA.loading = true;
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.clearConfirm') }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each([
+    { loading: true, failed: false },
+    { loading: false, failed: true },
+  ])('blocks confirming an open clear dialog when the list is not loaded %o', ({ loading, failed }) => {
+    const clearAll = vi.spyOn(api.shoppingList, 'clearAll').mockResolvedValue(undefined as never);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.clearConfirm') }));
+    APP_DATA.loading = loading;
+    APP_DATA.loadFailed = { shoppingList: failed, shoppingListRecipes: false };
+    act(() => APP_DATA.setShoppingList([]));
+
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('shopping.clearConfirm') }));
+
+    expect(clearAll).not.toHaveBeenCalled();
+  });
+
+  it('keeps showing products when only the recipes of the list failed', () => {
+    APP_DATA.loadFailed = { shoppingList: false, shoppingListRecipes: true };
+    renderPage();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.viewRecipes') }));
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText(t('shopping.noSourceRecipes'))).toBeNull();
   });
 });

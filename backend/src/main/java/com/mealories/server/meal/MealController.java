@@ -15,12 +15,16 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/meals")
 public class MealController {
+
+    private static final LocalDate FIRST_DATE = LocalDate.of(1, 1, 1);
+    private static final LocalDate LAST_DATE = LocalDate.of(9999, 12, 31);
 
     @Autowired
     private UserMealRepository userMealRepository;
@@ -37,18 +41,35 @@ public class MealController {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private RecentMeals recentMeals;
+
     private ResponseEntity<?> unauthorized() {
         throw new AuthenticationCredentialsNotFoundException("Authentication required");
     }
 
     @GetMapping
-    public ResponseEntity<?> getMyMeals(Authentication authentication) {
+    public ResponseEntity<?> getMyMeals(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated())
             return unauthorized();
         String email = authentication.getName();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        return ResponseEntity.ok(userMealRepository.findByUser(user));
+        return ResponseEntity.ok(userMealRepository.findInRange(user, from == null ? FIRST_DATE : from,
+                to == null ? LAST_DATE : to));
+    }
+
+    @GetMapping("/recent")
+    public List<RecentMeals.RecentMeal> getRecentMeals(Authentication authentication) {
+        return recentMeals.find(userService.requireUser(authentication.getName()));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<UserMeal> getMeal(@PathVariable UUID id, Authentication authentication) {
+        return ResponseEntity.of(findOwnMeal(id, authentication));
     }
 
     @GetMapping("/day/{date}")

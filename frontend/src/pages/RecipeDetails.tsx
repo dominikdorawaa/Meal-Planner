@@ -5,6 +5,8 @@ import { useLocation, useParams, useNavigate, useSearchParams } from 'react-rout
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { usePlannedMealLoader } from '../lib/plannedMeal';
+import { useShownMealDays } from '../lib/useShownMealDays';
+import { MealDayNotice } from '../components/MealDayNotice';
 import { todayIsoDate } from '../lib/planDates';
 import { RecipeGallery } from '../components/RecipeGallery';
 import { RecipePhotoViewer } from '../components/RecipePhotoViewer';
@@ -95,6 +97,7 @@ export function RecipeDetails() {
   const [savedInputType, setSavedInputType] = useState<AmountInputType | null>(null);
 
   const [activeDate, setActiveDate] = useState(selectDate || '');
+  const mealDays = useShownMealDays(activeDate);
   const [activeMealType, setActiveMealType] = useState(selectType || '');
 
   const mealTypes = useMemo(() => profileMealTypes(profile), [profile]);
@@ -532,12 +535,16 @@ export function RecipeDetails() {
 
         {planMode && profile && (
           <div className="px-4 mt-6">
-            <DayBalanceCard
-              dayWithoutItem={getConsumedForDay(activeDate, mealId)}
-              item={currentMacros}
-              targets={profile}
-              previousItem={mealId && savedPortions !== null ? scaleMacros(recipe, savedPortions) : null}
-            />
+            {mealDays.statusOf(activeDate) === 'loaded' ? (
+              <DayBalanceCard
+                dayWithoutItem={getConsumedForDay(activeDate, mealId)}
+                item={currentMacros}
+                targets={profile}
+                previousItem={mealId && savedPortions !== null ? scaleMacros(recipe, savedPortions) : null}
+              />
+            ) : (
+              <MealDayNotice date={activeDate} className="w-full h-[70px]" />
+            )}
           </div>
         )}
 

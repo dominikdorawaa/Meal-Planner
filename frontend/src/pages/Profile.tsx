@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { BottomNav } from '../components/BottomNav';
+import { LoadFailed } from '../components/LoadFailed';
 import { InstallAppCard } from '../components/InstallAppCard';
 import { ThemeCard } from '../components/ThemeCard';
 import { ConfirmSheet } from '../components/ConfirmSheet';
@@ -49,7 +50,7 @@ function mealsFrom(data: Record<string, unknown>): MealSetting[] {
 
 export function Profile() {
   const navigate = useNavigate();
-  const { user, profile: cachedProfile, onLogout, saveProfile } = useAppData();
+  const { user, profile: cachedProfile, profileStatus, refreshProfile, onLogout, saveProfile } = useAppData();
   const [savedProfile, setSavedProfile] = useState<SettingsProfile | null>(null);
   const [savedMeals, setSavedMeals] = useState<MealSetting[] | null>(null);
   const [fetched, setFetched] = useState<Record<string, unknown> | null>(null);
@@ -59,6 +60,7 @@ export function Profile() {
   const [themeLabel, setThemeLabel] = useState(() => t(THEME_LABEL[getThemePreference()]));
   const toastTimer = useRef<number | undefined>(undefined);
   const source = cachedProfile ?? fetched;
+  const editable = !!source || profileStatus === 'needsOnboarding';
 
   useEffect(() => {
     if (cachedProfile || !api.auth.getUser()) return;
@@ -176,50 +178,58 @@ export function Profile() {
       <main className="pt-[calc(1rem+env(safe-area-inset-top))] max-w-xl mx-auto px-4">
         <h1 className="px-1 pb-3 font-headline font-extrabold text-xl tracking-tight text-on-surface">{t('settings.title')}</h1>
 
-        <div className="flex flex-col gap-2">
-          <WeightGoalCard weight={current.weight} targetWeight={current.target_weight} pace={current.is_manual_macros ? manualPace(current, current.target_kcal) : current.change_speed} onOpen={() => open('goal')} />
-          <DailyGoalCard kcal={current.target_kcal} protein={current.target_protein} fat={current.target_fat} carbs={current.target_carbs} onOpen={() => open('targets')} />
-        </div>
+        {editable && (
+          <>
+            <div className="flex flex-col gap-2">
+              <WeightGoalCard weight={current.weight} targetWeight={current.target_weight} pace={current.is_manual_macros ? manualPace(current, current.target_kcal) : current.change_speed} onOpen={() => open('goal')} />
+              <DailyGoalCard kcal={current.target_kcal} protein={current.target_protein} fat={current.target_fat} carbs={current.target_carbs} onOpen={() => open('targets')} />
+            </div>
 
-        <SettingsGroup className="mt-3">
-          <SettingsRow
-            icon="monitor_weight"
-            label={t('settings.bodyWeight')}
-            value={t('settings.bodyWeight.value', { weight: formatWeight(current.weight) })}
-            onClick={() => open('weight')}
-          />
-          <SettingsRow
-            icon="directions_run"
-            label={t('settings.activity')}
-            value={activityLabel('day', current.lifestyle_activity)}
-            onClick={() => open('activity')}
-          />
-          <SettingsRow
-            icon="person"
-            label={t('settings.profile')}
-            value={current.display_name.trim() || accountName || t('settings.profile.ageValue', { age: current.age })}
-            onClick={() => open('profile')}
-          />
-          <SettingsRow
-            icon="restaurant"
-            label={t('settings.meals')}
-            value={
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="inline-flex gap-1">
-                  {meals.map((meal, index) => (
-                    <span
-                      key={meal.id}
-                      className={`w-2 h-2 rounded-full ${meal.visible ? '' : 'border-[1.5px] border-dashed border-on-surface-variant/50'}`}
-                      style={meal.visible ? { backgroundColor: mealColor(index) } : undefined}
-                    ></span>
-                  ))}
-                </span>
-                {t('settings.mealsVisible', { visible: visibleMeals, total: meals.length })}
-              </span>
-            }
-            onClick={() => open('meals')}
-          />
-        </SettingsGroup>
+            <SettingsGroup className="mt-3">
+              <SettingsRow
+                icon="monitor_weight"
+                label={t('settings.bodyWeight')}
+                value={t('settings.bodyWeight.value', { weight: formatWeight(current.weight) })}
+                onClick={() => open('weight')}
+              />
+              <SettingsRow
+                icon="directions_run"
+                label={t('settings.activity')}
+                value={activityLabel('day', current.lifestyle_activity)}
+                onClick={() => open('activity')}
+              />
+              <SettingsRow
+                icon="person"
+                label={t('settings.profile')}
+                value={current.display_name.trim() || accountName || t('settings.profile.ageValue', { age: current.age })}
+                onClick={() => open('profile')}
+              />
+              <SettingsRow
+                icon="restaurant"
+                label={t('settings.meals')}
+                value={
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden="true" className="inline-flex gap-1">
+                      {meals.map((meal, index) => (
+                        <span
+                          key={meal.id}
+                          className={`w-2 h-2 rounded-full ${meal.visible ? '' : 'border-[1.5px] border-dashed border-on-surface-variant/50'}`}
+                          style={meal.visible ? { backgroundColor: mealColor(index) } : undefined}
+                        ></span>
+                      ))}
+                    </span>
+                    {t('settings.mealsVisible', { visible: visibleMeals, total: meals.length })}
+                  </span>
+                }
+                onClick={() => open('meals')}
+              />
+            </SettingsGroup>
+          </>
+        )}
+
+        {!editable && profileStatus === 'failed' && <LoadFailed title={t('loadFailed.profile')} onRetry={refreshProfile} />}
+
+        {!editable && profileStatus !== 'failed' && <div aria-hidden="true" className="h-96 rounded-2xl bg-surface-container-low motion-safe:animate-pulse" />}
 
         <SettingsGroup className="mt-3">
           <SettingsRow icon="dark_mode" label={t('settings.appearance')} value={themeLabel} onClick={() => open('appearance')} />
