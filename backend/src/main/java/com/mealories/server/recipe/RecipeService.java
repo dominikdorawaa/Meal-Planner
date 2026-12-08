@@ -164,7 +164,7 @@ public class RecipeService {
         InputChecks.requireName(recipe.getName(), NAME_MISSING);
         List<RecipeIngredient> ingredients = recipe.getIngredients() == null ? List.of() : recipe.getIngredients();
         ingredients.forEach(RecipeService::validate);
-        InputChecks.requireNutrition(recipe.getKcal(), recipe.getProtein(), recipe.getFat(), recipe.getCarbs());
+        recipe.requireValidStoredNutrition();
         InputChecks.requirePortions(recipe.getPortions());
     }
 

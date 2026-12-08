@@ -171,6 +171,18 @@ class InvalidInputIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"kcal", "protein", "fat", "carbs"})
+    void rejectsNegativeRecipeNutritionHiddenBehindIngredients(String nutrient) throws Exception {
+        String recipeId = createdId("/api/recipes", "{\"name\":\"Porridge\"}");
+        String body = "{\"name\":\"Porridge\",\"" + nutrient + "\":-1,\"ingredients\":[{\"name\":\"Oats\",\"amount\":100,"
+                + "\"unit\":\"g\",\"product\":{\"id\":\"" + productId
+                + "\",\"kcal\":100,\"protein\":5,\"fat\":5,\"carbs\":8}}]}";
+
+        expectRejected("POST", "/api/recipes", body, "validation.nutrition.negative");
+        expectRejected("PUT", "/api/recipes/" + recipeId, body, "validation.nutrition.negative");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "\"NaN\""})
     void rejectsPortionsThatAreNotPositive(String portions) throws Exception {
         String recipeId = createdId("/api/recipes", "{\"name\":\"Porridge\"}");
