@@ -1,11 +1,11 @@
 package com.calendories.server.meal;
 
 import com.calendories.server.handler.ApiException;
-import com.calendories.server.product.Product;
-import com.calendories.server.product.ProductRepository;
+import com.calendories.server.product.ProductService;
 import com.calendories.server.recipe.RecipeService;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
+import com.calendories.server.user.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -16,6 +16,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -29,10 +30,13 @@ public class MealController {
     private UserRepository userRepository;
 
     @Autowired
-    private ProductRepository productRepository;
+    private ProductService productService;
 
     @Autowired
     private RecipeService recipeService;
+
+    @Autowired
+    private UserService userService;
 
     private ResponseEntity<?> unauthorized() {
         throw new AuthenticationCredentialsNotFoundException("Authentication required");
@@ -68,25 +72,18 @@ public class MealController {
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         if (meal.getMealDate() == null)
             throw new ApiException(HttpStatus.BAD_REQUEST, "error.validation-failed");
+        meal.setId(null);
         meal.setUser(user);
-
-        // Resolve product from DB to avoid detached entity issues
-        if (meal.getProduct() != null && meal.getProduct().getId() != null) {
-            Product product = productRepository.findById(meal.getProduct().getId()).orElse(null);
-            meal.setProduct(product);
-        }
-
-        // Resolve recipe from DB to avoid detached entity issues
-        if (meal.getRecipe() != null && meal.getRecipe().getId() != null) {
-            meal.setRecipe(recipeService.findById(meal.getRecipe().getId(), email));
-        }
+        meal.setProduct(productService.findReferenced(meal.getProduct(), email));
+        meal.setRecipe(recipeService.findReferenced(meal.getRecipe(), email));
 
         return ResponseEntity.ok(userMealRepository.save(meal));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<UserMeal> updateMeal(@PathVariable UUID id, @RequestBody UserMeal mealDetails) {
-        return userMealRepository.findById(id).map(meal -> {
+    public ResponseEntity<?> updateMeal(@PathVariable UUID id, @RequestBody UserMeal mealDetails,
+            Authentication authentication) {
+        return findOwnMeal(id, authentication).map(meal -> {
             meal.setManualName(mealDetails.getManualName());
             meal.setManualKcal(mealDetails.getManualKcal());
             meal.setManualProtein(mealDetails.getManualProtein());
@@ -100,11 +97,14 @@ public class MealController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteMeal(@PathVariable UUID id) {
-        if (userMealRepository.existsById(id)) {
-            userMealRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<Void> deleteMeal(@PathVariable UUID id, Authentication authentication) {
+        return findOwnMeal(id, authentication).map(meal -> {
+            userMealRepository.delete(meal);
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private Optional<UserMeal> findOwnMeal(UUID id, Authentication authentication) {
+        return userMealRepository.findByIdAndUser(id, userService.requireUser(authentication.getName()));
     }
 }

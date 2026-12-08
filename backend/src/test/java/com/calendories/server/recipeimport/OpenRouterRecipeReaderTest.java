@@ -9,7 +9,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -250,6 +254,26 @@ class OpenRouterRecipeReaderTest {
 
         assertReason(() -> reader.read(new ImportSource("text", null), Locale.ENGLISH),
                 RecipeReaderException.Reason.FAILED);
+    }
+
+    @Test
+    void failsWhenTheConnectionBreaksDuringTheUpload() throws Exception {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread.ofVirtual().start(() -> {
+                try (Socket connection = socket.accept()) {
+                    connection.setSoLinger(true, 0);
+                    connection.getInputStream().readNBytes(1000);
+                } catch (IOException exception) {
+                    throw new UncheckedIOException(exception);
+                }
+            });
+            OpenRouterRecipeReader reader = new OpenRouterRecipeReader(new OpenRouterChat(
+                    "http://127.0.0.1:" + socket.getLocalPort(), "key", "test/model", List.of(), Duration.ofSeconds(5)));
+            ImportSource source = new ImportSource("text",
+                    List.of(new ImportSource.Image(new byte[20 * 1024 * 1024], RecipeImageType.JPEG)));
+
+            assertReason(() -> reader.read(source, Locale.ENGLISH), RecipeReaderException.Reason.FAILED);
+        }
     }
 
     private static void assertReason(Runnable call, RecipeReaderException.Reason reason) {

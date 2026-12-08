@@ -1,9 +1,12 @@
 package com.calendories.server.shoppinglist;
 
+import com.calendories.server.handler.ApiException;
+import com.calendories.server.recipe.RecipeService;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
@@ -24,6 +27,9 @@ public class ShoppingListController {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private RecipeService recipeService;
 
     private ResponseEntity<?> unauthorized() {
         throw new AuthenticationCredentialsNotFoundException("Authentication required");
@@ -55,7 +61,9 @@ public class ShoppingListController {
         if (authentication == null || !authentication.isAuthenticated())
             return unauthorized();
         User user = getUser(authentication);
+        item.setId(null);
         item.setUser(user);
+        item.setRecipe(recipeService.findReferenced(item.getRecipe(), user.getEmail()));
         return ResponseEntity.ok(shoppingListRepository.save(item));
     }
 
@@ -64,14 +72,18 @@ public class ShoppingListController {
         if (authentication == null || !authentication.isAuthenticated())
             return unauthorized();
         User user = getUser(authentication);
+        recipe.setId(null);
         recipe.setUser(user);
+        recipe.setRecipe(recipeService.findReferenced(recipe.getRecipe(), user.getEmail()));
+        if (recipe.getRecipe() == null)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "error.validation-failed");
         return ResponseEntity.ok(shoppingListRecipeRepository.save(recipe));
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<ShoppingListItem> toggleItem(@PathVariable UUID id,
-            @RequestBody ShoppingListItem partialUpdate) {
-        return shoppingListRepository.findById(id).map(item -> {
+    public ResponseEntity<?> toggleItem(@PathVariable UUID id,
+            @RequestBody ShoppingListItem partialUpdate, Authentication authentication) {
+        return shoppingListRepository.findByIdAndUser(id, getUser(authentication)).map(item -> {
             if (partialUpdate.getIsChecked() != null) {
                 item.setIsChecked(partialUpdate.getIsChecked());
             }
@@ -80,12 +92,11 @@ public class ShoppingListController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteItem(@PathVariable UUID id) {
-        if (shoppingListRepository.existsById(id)) {
-            shoppingListRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<Void> deleteItem(@PathVariable UUID id, Authentication authentication) {
+        return shoppingListRepository.findByIdAndUser(id, getUser(authentication)).map(item -> {
+            shoppingListRepository.delete(item);
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     @Transactional

@@ -1,5 +1,7 @@
 package com.calendories.server.product;
 
+import com.calendories.server.user.User;
+import com.calendories.server.user.UserRole;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
@@ -131,6 +133,11 @@ public class Product {
     @JsonProperty(value = "generic_measures", access = JsonProperty.Access.READ_ONLY)
     public List<Measure> getGenericMeasures() {
         return ProductMeasures.generic(unit, storedMeasures, kitchenMeasures);
+    }
+
+    public boolean isVisibleTo(User user) {
+        return status == ProductStatus.VERIFIED
+                || user != null && (user.getRole() == UserRole.ADMIN || user.getId().equals(createdBy));
     }
 
     public Double nutritionFactor(String measureCode, double amount) {
