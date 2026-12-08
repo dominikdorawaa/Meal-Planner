@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,6 +102,11 @@ class SupabaseRecipeImageStorageTest {
         storage.delete("https://cdn.example.com/photo.jpg", OWNER);
         storage.delete("https://project.supabase.example/storage/v1/object/public/recipe-images/other/photo.jpg", OWNER);
         storage.delete("https://project.supabase.example/storage/v1/object/public/recipe-images/" + OWNER + "/", OWNER);
+        for (String path : List.of("../other/photo.jpg", "..", "%2e%2e/other/photo.jpg", "..%2Fother%2Fphoto.jpg",
+                "folder/photo.jpg", "photo.jpg?download=1", "photo.jpg#part", "..\\other\\photo.jpg")) {
+            storage.delete("https://project.supabase.example/storage/v1/object/public/recipe-images/" + OWNER + "/" + path,
+                    OWNER);
+        }
         storage.delete(OWNER_PHOTO, null);
         storage.delete(null, OWNER);
 

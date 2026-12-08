@@ -7,11 +7,14 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface UserMealRepository extends JpaRepository<UserMeal, UUID> {
     List<UserMeal> findByUserAndMealDate(User user, LocalDate mealDate);
     List<UserMeal> findByUser(User user);
+    Optional<UserMeal> findByIdAndUser(UUID id, User user);
+
     boolean existsByProduct(Product product);
 }

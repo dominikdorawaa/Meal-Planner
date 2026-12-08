@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClientException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
@@ -22,6 +23,8 @@ public class SupabaseRecipeImageStorage implements RecipeImageStorage {
 
     static final String UPLOAD_UNAVAILABLE = "recipe.image-upload-unavailable";
     static final String UPLOAD_FAILED = "recipe.image-upload-failed";
+
+    private static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9]+");
 
     private final String baseUrl;
     private final String serviceRoleKey;
@@ -69,7 +72,8 @@ public class SupabaseRecipeImageStorage implements RecipeImageStorage {
     public void delete(String url, UUID ownerId) {
         String ownerFolder = publicUrlPrefix() + ownerId + "/";
         if (baseUrl.isEmpty() || serviceRoleKey.isEmpty() || ownerId == null || url == null
-                || !url.startsWith(ownerFolder) || url.length() == ownerFolder.length()) {
+                || !url.startsWith(ownerFolder)
+                || !FILE_NAME.matcher(url.substring(ownerFolder.length())).matches()) {
             return;
         }
         String path = url.substring(publicUrlPrefix().length());
