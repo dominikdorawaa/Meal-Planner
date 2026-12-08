@@ -2,6 +2,7 @@ package com.calendories.server.product;
 
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.meal.UserMealRepository;
+import com.calendories.server.recipe.RecipeIngredientRepository;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
 import com.calendories.server.user.UserRole;
@@ -32,6 +33,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final UserMealRepository userMealRepository;
+    private final RecipeIngredientRepository recipeIngredientRepository;
     private final SavedProductRepository savedProductRepository;
     private final MeasureKindRepository measureKindRepository;
 
@@ -166,7 +168,7 @@ public class ProductService {
             throw new ApiException(HttpStatus.FORBIDDEN, FORBIDDEN);
         }
 
-        if (userMealRepository.existsByProduct(product)) {
+        if (userMealRepository.existsByProduct(product) || recipeIngredientRepository.existsByProduct(product)) {
             product.setDeletedAt(OffsetDateTime.now());
             productRepository.save(product);
         } else {
