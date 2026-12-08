@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -14,5 +15,7 @@ public interface ShoppingListRepository extends JpaRepository<ShoppingListItem, 
     @Query("select s from ShoppingListItem s where s.user = :user order by s.isChecked, collate(s.ingredientName as "
             + Collations.POLISH_NAMES + "), s.id")
     List<ShoppingListItem> findByUserOrderByIsCheckedAscIngredientNameAsc(User user);
+    Optional<ShoppingListItem> findByIdAndUser(UUID id, User user);
+
     void deleteByUser(User user);
 }

@@ -153,9 +153,9 @@ class ProductPermissionsIntegrationTest {
         mockMvc.perform(post("/api/products")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Anonymous\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/products/" + product.getId()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         assertThat(productRepository.existsById(product.getId())).isTrue();
     }

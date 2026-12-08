@@ -95,9 +95,9 @@ class ProductAccessIntegrationTest {
     }
 
     @Test
-    void anonymousRequestToAdminEndpointIsForbidden() throws Exception {
+    void anonymousRequestToAdminEndpointIsUnauthorized() throws Exception {
         mockMvc.perform(get("/api/admin/products"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -146,7 +146,7 @@ class ProductAccessIntegrationTest {
         userRepository.delete(saved);
 
         mockMvc.perform(get("/api/admin/products").header(HttpHeaders.AUTHORIZATION, token))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

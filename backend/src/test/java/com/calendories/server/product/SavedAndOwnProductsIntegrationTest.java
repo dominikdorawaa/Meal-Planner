@@ -152,12 +152,12 @@ class SavedAndOwnProductsIntegrationTest {
     void anonymousUserCannotUseSavedOrOwnProducts() throws Exception {
         Product product = saveProduct(ProductStatus.VERIFIED, null);
 
-        mockMvc.perform(get("/api/products/saved")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/products/own")).andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/products/" + product.getId() + "/saved")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/products/saved")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/products/own")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/products/" + product.getId() + "/saved")).andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/products/" + product.getId())
                         .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

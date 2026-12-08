@@ -2,6 +2,7 @@ package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.product.ProductRepository;
+import com.calendories.server.product.ProductStatus;
 import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -62,6 +63,11 @@ public class RecipeService {
                 .filter(found -> isOwnedBy(found, userId) || isAvailableToOthers(found))
                 .orElseThrow(RecipeService::notFound);
         return describe(recipe, userId, savedRecipeIds(userId));
+    }
+
+    @Transactional(readOnly = true)
+    public Recipe findReferenced(Recipe reference, String email) {
+        return reference == null || reference.getId() == null ? null : findById(reference.getId(), email);
     }
 
     @Transactional
@@ -254,6 +260,8 @@ public class RecipeService {
         UUID productId = ingredient.getProduct() == null ? null : ingredient.getProduct().getId();
         ingredient.setProduct(Optional.ofNullable(productId)
                 .flatMap(productRepository::findById)
+                .filter(product -> product.getStatus() == ProductStatus.VERIFIED
+                        || recipe.getCreatedBy().equals(product.getCreatedBy()))
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INGREDIENT_PRODUCT_REQUIRED)));
     }
 
