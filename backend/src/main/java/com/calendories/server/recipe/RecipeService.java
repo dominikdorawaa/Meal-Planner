@@ -2,6 +2,7 @@ package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.product.ProductRepository;
+import com.calendories.server.user.User;
 import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -64,9 +65,15 @@ public class RecipeService {
         return describe(recipe, userId, savedRecipeIds(userId));
     }
 
+    @Transactional(readOnly = true)
+    public Recipe findReferenced(Recipe reference, String email) {
+        return reference == null || reference.getId() == null ? null : findById(reference.getId(), email);
+    }
+
     @Transactional
     public Recipe create(Recipe recipe, String email) {
-        UUID userId = userService.requireUser(email).getId();
+        User user = userService.requireUser(email);
+        UUID userId = user.getId();
         recipe.setId(null);
         recipe.setCreatedBy(userId);
         recipe.setVisibility(RecipeVisibility.PRIVATE);
@@ -80,14 +87,15 @@ public class RecipeService {
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
         }
-        recipe.getIngredients().forEach(ingredient -> linkIngredient(recipe, ingredient));
+        recipe.getIngredients().forEach(ingredient -> linkIngredient(recipe, ingredient, user));
         IngredientSections.arrange(recipe.getIngredients());
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
     }
 
     @Transactional
     public Recipe update(UUID id, Recipe details, String email) {
-        UUID userId = userService.requireUser(email).getId();
+        User user = userService.requireUser(email);
+        UUID userId = user.getId();
         Recipe recipe = findEditable(id, userId);
         recipe.setName(details.getName());
         if (details.isImagesSent()) {
@@ -111,7 +119,7 @@ public class RecipeService {
         recipe.getIngredients().clear();
         if (details.getIngredients() != null) {
             details.getIngredients().forEach(ingredient -> {
-                linkIngredient(recipe, ingredient);
+                linkIngredient(recipe, ingredient, user);
                 recipe.getIngredients().add(ingredient);
             });
         }
@@ -247,13 +255,14 @@ public class RecipeService {
         return recipe;
     }
 
-    private void linkIngredient(Recipe recipe, RecipeIngredient ingredient) {
+    private void linkIngredient(Recipe recipe, RecipeIngredient ingredient, User user) {
         ingredient.setId(null);
         ingredient.setRecipe(recipe);
         ingredient.setName(IngredientNames.capitalize(ingredient.getName()));
         UUID productId = ingredient.getProduct() == null ? null : ingredient.getProduct().getId();
         ingredient.setProduct(Optional.ofNullable(productId)
                 .flatMap(productRepository::findById)
+                .filter(product -> product.isVisibleTo(user))
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INGREDIENT_PRODUCT_REQUIRED)));
     }
 
