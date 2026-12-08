@@ -556,7 +556,7 @@ export function Plan() {
     return (
       <div className="min-h-screen bg-surface flex flex-col items-center justify-center">
         <LoadFailed title={t(profileStatus === 'failed' ? 'loadFailed.profile' : 'loadFailed.plan')} onRetry={reload} />
-        {planFailed && <BottomNav />}
+        <BottomNav />
       </div>
     );
   }
