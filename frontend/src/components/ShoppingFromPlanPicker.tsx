@@ -5,6 +5,8 @@ import { mealColor, type MealType } from '../lib/mealTypes';
 import { formatDayMonth, formatRelativeDayLabel, planDays } from '../lib/planDates';
 import { productDisplayName } from '../lib/productName';
 import { refId, toggleMealIds, type PlanMeal } from '../lib/shoppingFromPlan';
+import { useShownMealDays } from '../lib/useShownMealDays';
+import { MealDayNotice } from './MealDayNotice';
 import { ShoppingSheet } from './ShoppingSheet';
 import { SheetSubmit } from './FormSheet';
 
@@ -59,6 +61,7 @@ export function ShoppingFromPlanPicker({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const days = planDays(startDate, DAYS_PER_PAGE);
+  const mealDays = useShownMealDays(days[0].date, days[days.length - 1].date);
   const visibleTypes = mealTypes.filter(type => type.visible);
   const typeOrder = (type: string) => visibleTypes.findIndex(meal => meal.id === type);
 
@@ -115,6 +118,14 @@ export function ShoppingFromPlanPicker({
         const selectedCount = dayIds.filter(id => selectedIds.includes(id)).length;
         const allSelected = dayIds.length > 0 && selectedCount === dayIds.length;
         const label = formatRelativeDayLabel(day.date);
+        if (mealDays.statusOf(day.date) !== 'loaded') {
+          return (
+            <section key={day.date} className="border-t border-outline-variant/10 py-1.5 min-h-[61px] flex items-center justify-between gap-3">
+              <span className="font-headline font-extrabold text-[14.5px] tracking-tight text-on-surface-variant">{label}</span>
+              <MealDayNotice date={day.date} className="w-36 h-10 shrink-0" />
+            </section>
+          );
+        }
         return (
           <section key={day.date} className="border-t border-outline-variant/10 py-1.5">
             <button

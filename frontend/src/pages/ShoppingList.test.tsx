@@ -30,6 +30,7 @@ const APP_DATA = {
   refreshShoppingList: mocks.refreshShoppingList,
   setShoppingList: vi.fn(),
   userMeals: MEALS,
+  mealDays: { statusOf: () => 'loaded', load: vi.fn(), retry: vi.fn() },
   recipes: [{ id: 'r1', name: 'Omelette' }],
   profile: {
     meal_config: [

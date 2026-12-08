@@ -180,7 +180,7 @@ export function AddFood() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { recipes, userMeals, profile, user, loading: contextLoading, refreshMeals } = useAppData();
+  const { recipes, userMeals, mealHistory, profile, user, loading: contextLoading, refreshMeals } = useAppData();
 
   const selectDate = searchParams.get('selectDate');
   const selectType = searchParams.get('selectType');
@@ -287,7 +287,7 @@ export function AddFood() {
   const matchesProduct = (product: Product) =>
     productDisplayName(product).toLowerCase().includes(lowerQuery) && matchesFilters(product, filters);
 
-  const allRecentItems = useMemo(() => recentMealItems(userMeals, recipes, RECENT_ITEMS_LIMIT), [userMeals, recipes]);
+  const allRecentItems = useMemo(() => recentMealItems(mealHistory, recipes, RECENT_ITEMS_LIMIT), [mealHistory, recipes]);
   const searchedRecipes = recipes.filter(matchesRecipe);
   const recentItems = allRecentItems.filter(entry => (entry.kind === 'product' ? matchesProduct(entry.item) : matchesRecipe(entry.item)));
   const ownRecipes = recipes.filter(recipe => isOwnItem(recipe, user) && matchesRecipe(recipe));

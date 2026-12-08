@@ -3,6 +3,8 @@ import { useLocation, useParams, useNavigate, useSearchParams } from 'react-rout
 import { api, type Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { usePlannedMealLoader } from '../lib/plannedMeal';
+import { useShownMealDays } from '../lib/useShownMealDays';
+import { MealDayNotice } from '../components/MealDayNotice';
 import { productDisplayName } from '../lib/productName';
 import { canEditProduct, isBaseProduct, isOwnItem, isUnverified } from '../lib/productPermissions';
 import { NutritionSummary } from '../components/NutritionSummary';
@@ -61,6 +63,7 @@ export function ProductDetails() {
   const [savedAmount, setSavedAmount] = useState<{ weight: number; code: string } | null>(null);
 
   const [activeDate, setActiveDate] = useState(selectDate || '');
+  const mealDays = useShownMealDays(activeDate);
   const [activeMealType, setActiveMealType] = useState(selectType || '');
   const [showMenu, setShowMenu] = useState(false);
   const [showTarget, setShowTarget] = useState(false);
@@ -321,12 +324,16 @@ export function ProductDetails() {
 
         {planMode && profile && (
           <div className="px-4 mt-6">
-            <DayBalanceCard
-              dayWithoutItem={getConsumedForDay(activeDate, mealId)}
-              item={currentMacros}
-              targets={profile}
-              previousItem={mealId && savedAmount ? scaleMacros(product, ingredientFactor({ amount: savedAmount.weight, unit: baseMeasureCode(product), product }) ?? 0) : null}
-            />
+            {mealDays.statusOf(activeDate) === 'loaded' ? (
+              <DayBalanceCard
+                dayWithoutItem={getConsumedForDay(activeDate, mealId)}
+                item={currentMacros}
+                targets={profile}
+                previousItem={mealId && savedAmount ? scaleMacros(product, ingredientFactor({ amount: savedAmount.weight, unit: baseMeasureCode(product), product }) ?? 0) : null}
+              />
+            ) : (
+              <MealDayNotice date={activeDate} className="w-full h-[70px]" />
+            )}
           </div>
         )}
       </main>

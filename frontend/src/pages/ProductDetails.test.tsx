@@ -8,7 +8,7 @@ import { MEASURE_KINDS, measure, withGenericMeasures, withMeasures } from '../li
 const mocks = vi.hoisted(() => ({
   addMeal: vi.fn(),
   updateMeal: vi.fn(),
-  getAllMeals: vi.fn(),
+  getMeal: vi.fn(),
   getProduct: vi.fn(),
   saved: vi.fn(),
   save: vi.fn(),
@@ -19,12 +19,15 @@ const mocks = vi.hoisted(() => ({
   user: { userId: 'user-1' } as { userId: string; role?: string } | null,
   profile: null as unknown,
   userMeals: [] as unknown[],
+  dayStatus: 'loaded',
+  loadDays: vi.fn(),
+  retryDays: vi.fn(),
   getConsumedForDay: vi.fn(),
 }));
 
 vi.mock('../lib/apiClient', () => ({
   api: {
-    meals: { add: mocks.addMeal, update: mocks.updateMeal, getAll: mocks.getAllMeals },
+    meals: { add: mocks.addMeal, update: mocks.updateMeal, getById: mocks.getMeal },
     products: {
       getById: mocks.getProduct,
       delete: mocks.deleteProduct,
@@ -48,6 +51,7 @@ vi.mock('../lib/AppDataContext', () => ({
     profile: mocks.profile,
     userMeals: mocks.userMeals,
     refreshMeals: vi.fn().mockResolvedValue(undefined),
+    mealDays: { statusOf: () => mocks.dayStatus, load: mocks.loadDays, retry: mocks.retryDays },
     getConsumedForDay: mocks.getConsumedForDay,
   }),
 }));
@@ -80,7 +84,8 @@ beforeEach(() => {
   mocks.getConsumedForDay.mockImplementation(() => ({ kcal: 0, protein: 0, fat: 0, carbs: 0 }));
   mocks.addMeal.mockResolvedValue({});
   mocks.updateMeal.mockResolvedValue({});
-  mocks.getAllMeals.mockResolvedValue([]);
+  mocks.dayStatus = 'loaded';
+  mocks.getMeal.mockResolvedValue(null);
   mocks.user = { userId: 'user-1' };
   mocks.saved.mockResolvedValue([]);
   mocks.save.mockResolvedValue(undefined);
@@ -185,7 +190,7 @@ describe('ProductDetails kitchen measures', () => {
 
   it('opens a plan item saved in a kitchen measure in that measure', async () => {
     mocks.getProduct.mockResolvedValue(MILK);
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 1.5, measure_code: 'pinch', measure_amount: 3 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 1.5, measure_code: 'pinch', measure_amount: 3 });
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     await waitFor(() => expect((screen.getByLabelText(t('amount.unit')) as HTMLSelectElement).value).toBe('pinch'));
@@ -261,7 +266,7 @@ describe('ProductDetails measures', () => {
 
   it('opens a plan item in the measure it was saved in and saves a switch to grams', async () => {
     mocks.getProduct.mockResolvedValue(BANANA);
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 240, measure_code: 'piece', measure_amount: 2 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 240, measure_code: 'piece', measure_amount: 2 });
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     await waitFor(() => expect((screen.getByLabelText(PIECES) as HTMLInputElement).value).toBe('2'));
@@ -283,24 +288,24 @@ describe('ProductDetails measures', () => {
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     expect(await screen.findByLabelText(PIECES)).toHaveProperty('value', '2');
-    expect(mocks.getAllMeals).not.toHaveBeenCalled();
+    expect(mocks.getMeal).not.toHaveBeenCalled();
   });
 
   it('never shows the default amount while the plan item is still loading', async () => {
-    let finishMeals: (meals: unknown[]) => void = () => {};
-    mocks.getAllMeals.mockReturnValue(new Promise(resolve => { finishMeals = resolve; }));
+    let finishMeals: (meal: unknown) => void = () => {};
+    mocks.getMeal.mockReturnValue(new Promise(resolve => { finishMeals = resolve; }));
     mocks.getProduct.mockResolvedValue(withMeasures(SKYR, measure('package', 450)));
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     await act(async () => {});
     expect(screen.queryByDisplayValue('100')).toBeNull();
 
-    await act(async () => finishMeals([{ id: 'm1', portions_consumed: 450, measure_code: 'package', measure_amount: 1 }]));
+    await act(async () => finishMeals({ id: 'm1', portions_consumed: 450, measure_code: 'package', measure_amount: 1 }));
     expect(screen.getByLabelText(PACKAGES)).toHaveProperty('value', '1');
   });
 
   it('shows the product with its default amount when the plan item cannot be loaded', async () => {
-    mocks.getAllMeals.mockRejectedValue(new Error('offline'));
+    mocks.getMeal.mockRejectedValue(new Error('offline'));
     mocks.getProduct.mockResolvedValue(BANANA);
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
@@ -310,7 +315,7 @@ describe('ProductDetails measures', () => {
 
   it('opens a plan item in its saved grams when the measure weight has changed since', async () => {
     mocks.getProduct.mockResolvedValue(withMeasures(SKYR, measure('piece', 150, true)));
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 240, measure_code: 'piece', measure_amount: 2 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 240, measure_code: 'piece', measure_amount: 2 });
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     await waitFor(() => expect((screen.getByLabelText(t('amount.grams')) as HTMLInputElement).value).toBe('240'));
@@ -321,7 +326,7 @@ describe('ProductDetails measures', () => {
 
   it('opens a plan item in grams when its measure is no longer offered', async () => {
     mocks.getProduct.mockResolvedValue(BANANA);
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 60, measure_code: 'tbsp', measure_amount: 4 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 60, measure_code: 'tbsp', measure_amount: 4 });
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
 
     await waitFor(() => expect((screen.getByLabelText(t('amount.grams')) as HTMLInputElement).value).toBe('60'));
@@ -571,7 +576,7 @@ describe('ProductDetails plan item editing', () => {
 
   it('keeps the update button disabled until the amount changes', async () => {
     mocks.getProduct.mockResolvedValue(SKYR);
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 150 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 150 });
     renderDetails(EDIT_QUERY);
 
     const grams = await screen.findByLabelText(t('amount.grams'));
@@ -588,7 +593,7 @@ describe('ProductDetails plan item editing', () => {
 
   it('blocks saving when the amount is zero or empty', async () => {
     mocks.getProduct.mockResolvedValue(SKYR);
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 150 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 150 });
     renderDetails(EDIT_QUERY);
 
     const grams = await screen.findByLabelText(t('amount.grams'));
@@ -680,7 +685,7 @@ describe('ProductDetails day balance preview', () => {
   });
 
   it('shows the current day as the balance after opening a plan item without changes', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 200 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', portions_consumed: 200 });
     mocks.getConsumedForDay.mockImplementation((_date: string, excludedMealId: string | null) =>
       excludedMealId === 'm1' ? { kcal: 880, protein: 26, fat: 30, carbs: 94 } : { kcal: 1000, protein: 50, fat: 30, carbs: 100 });
     renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
@@ -698,4 +703,17 @@ describe('ProductDetails day balance preview', () => {
     expect(screen.getByTestId('balance-kcal').textContent).toBe('1000');
     expect(screen.getByTestId('balance-kcal-added').style.width).toBe('0%');
   });
+});
+
+it('loads the planned day of the product and offers a retry instead of a wrong balance', async () => {
+  mocks.profile = { target_kcal: 2000, target_protein: 100, target_fat: 60, target_carbs: 250 };
+  mocks.dayStatus = 'failed';
+  mocks.getProduct.mockResolvedValue(SKYR);
+  renderDetails();
+
+  fireEvent.click(await screen.findByRole('button', { name: t('loadFailed.day') }));
+
+  expect(mocks.loadDays).toHaveBeenCalledWith('2026-10-17', '2026-10-17');
+  expect(mocks.retryDays).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: t('dayBalance.title') })).toBeNull();
 });

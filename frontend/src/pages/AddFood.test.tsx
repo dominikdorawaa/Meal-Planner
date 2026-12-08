@@ -9,7 +9,7 @@ import { t } from '../i18n';
 const mocks = vi.hoisted(() => ({
   addMeal: vi.fn(),
   updateMeal: vi.fn(),
-  getAllMeals: vi.fn(),
+  getMeal: vi.fn(),
   refreshMeals: vi.fn(),
   getProduct: vi.fn(),
   createProduct: vi.fn(),
@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../lib/apiClient', () => ({
   api: {
-    meals: { add: mocks.addMeal, update: mocks.updateMeal, getAll: mocks.getAllMeals },
+    meals: { add: mocks.addMeal, update: mocks.updateMeal, getById: mocks.getMeal },
     measureKinds: { list: () => Promise.resolve(MEASURE_KINDS) },
     products: {
       create: mocks.createProduct,
@@ -50,7 +50,9 @@ vi.mock('../lib/apiClient', () => ({
 vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     recipes: mocks.recipes,
-    userMeals: [
+    userMeals: [{ id: 'known', manual_name: 'Soup', manual_kcal: 300 }],
+    mealDays: { statusOf: () => 'loaded', load: vi.fn(), retry: vi.fn() },
+    mealHistory: [
       { recipe: { id: 'r1' }, created_at: '2026-10-16T10:00:00Z' },
       { product: { id: 'p1', name: 'Jogurt', kcal: 60 }, created_at: '2026-10-15T10:00:00Z' },
       { recipe: { id: 'r2' }, created_at: '2026-10-14T10:00:00Z' },
@@ -169,7 +171,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.addMeal.mockResolvedValue({});
   mocks.updateMeal.mockResolvedValue({});
-  mocks.getAllMeals.mockResolvedValue([]);
+  mocks.getMeal.mockResolvedValue(null);
   mocks.refreshMeals.mockResolvedValue(undefined);
   mocks.getProduct.mockResolvedValue({ id: 'p1', name: 'Jogurt', kcal: 60, protein: 4, fat: 3, carbs: 5 });
   mocks.recipes = [
@@ -351,7 +353,7 @@ describe('AddFood selection', () => {
   });
 
   it('does not add checked items when updating a quick entry', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 });
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
 
     await waitFor(() => expect(screen.getByDisplayValue('Pizza')).toBeTruthy());
@@ -370,7 +372,7 @@ describe('AddFood quick entry editing', () => {
   }
 
   it('keeps the update button disabled until something changes', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', manual_name: 'Pizza', manual_kcal: 800, manual_protein: 30 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', manual_name: 'Pizza', manual_kcal: 800, manual_protein: 30 });
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
 
     await waitFor(() => expect(screen.getByDisplayValue('Pizza')).toBeTruthy());
@@ -388,12 +390,12 @@ describe('AddFood quick entry editing', () => {
 
     expect(screen.getByDisplayValue('Soup')).toBeTruthy();
     expect(screen.getByDisplayValue('300')).toBeTruthy();
-    expect(mocks.getAllMeals).not.toHaveBeenCalled();
+    expect(mocks.getMeal).not.toHaveBeenCalled();
   });
 
   it('shows no empty fields while the entry is loading and shows them when loading fails', async () => {
     let failMeals: (error: Error) => void = () => {};
-    mocks.getAllMeals.mockReturnValue(new Promise((_, reject) => { failMeals = reject; }));
+    mocks.getMeal.mockReturnValue(new Promise((_, reject) => { failMeals = reject; }));
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
     expect(screen.queryByLabelText(t('quickAdd.name'))).toBeNull();
 
@@ -403,7 +405,7 @@ describe('AddFood quick entry editing', () => {
   });
 
   it('blocks saving when calories are zero or empty', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 });
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
     await waitFor(() => expect(screen.getByDisplayValue('Pizza')).toBeTruthy());
 
@@ -414,7 +416,7 @@ describe('AddFood quick entry editing', () => {
   });
 
   it('does not accept values above the meal limits', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 });
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
     await waitFor(() => expect(screen.getByDisplayValue('Pizza')).toBeTruthy());
 
@@ -430,7 +432,7 @@ describe('AddFood quick entry editing', () => {
   });
 
   it('turns off autofill suggestions in the quick entry fields', async () => {
-    mocks.getAllMeals.mockResolvedValue([{ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 }]);
+    mocks.getMeal.mockResolvedValue({ id: 'm1', manual_name: 'Pizza', manual_kcal: 800 });
     renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
     await waitFor(() => expect(screen.getByDisplayValue('Pizza')).toBeTruthy());
 

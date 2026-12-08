@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   delete: vi.fn(),
   refreshMeals: vi.fn(),
+  loadDays: vi.fn(),
+  retryDays: vi.fn(),
+  dayStatus: {} as Record<string, string>,
   setUserMeals: vi.fn(),
   navigate: vi.fn(),
   userMeals: [] as Record<string, unknown>[],
@@ -35,6 +38,7 @@ vi.mock('../lib/AppDataContext', () => ({
     loadFailed: mocks.loadFailed,
     reload: mocks.reload,
     refreshMeals: mocks.refreshMeals,
+    mealDays: { statusOf: (date: string) => mocks.dayStatus[date] ?? 'loaded', load: mocks.loadDays, retry: mocks.retryDays },
     getConsumedForDay: (date: string, excludedMealId?: string | null) => ({ kcal: mocks.consumedKcal?.(date, excludedMealId) ?? 0, protein: 0, fat: 0, carbs: 0 }),
     refreshShoppingList: vi.fn(),
   }),
@@ -114,6 +118,7 @@ function click(name: string | RegExp) {
 
 beforeEach(() => {
   mocks.consumedKcal = null
+  mocks.dayStatus = {}
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 12, 12))
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1186,5 +1191,51 @@ describe('Plan scrolling through days', () => {
     unmount()
 
     expect(readPlanReturnPosition()).toMatchObject({ startDate: '2026-10-12', visibleIndex: 9 })
+  })
+})
+
+describe('Plan days loaded on demand', () => {
+  it('loads the shown days and then the week picked by swiping the strip', () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 12, 12) })
+    renderPlan()
+    expect(mocks.loadDays).toHaveBeenCalledWith('2026-10-05', '2026-10-25')
+
+    swipeStrip(-200)
+
+    expect(mocks.loadDays).toHaveBeenLastCalledWith('2026-10-12', '2026-11-01')
+  })
+
+  it('shows a missing day as not loaded instead of empty', () => {
+    mocks.dayStatus = { '2026-10-13': 'failed', '2026-10-14': 'loading' }
+    const { container } = renderPlan()
+
+    expect(slot(container, '2026-10-13', 'lunch').queryByRole('button')).toBeNull()
+    expect(within(dayHeader('2026-10-13')).queryByRole('button', { name: /^Opcje dnia: / })).toBeNull()
+    expect(within(dayHeader('2026-10-14')).getByRole('status')).toBeTruthy()
+    fireEvent.click(within(dayHeader('2026-10-13')).getByRole('button', { name: 'Nie udało się wczytać dnia. Spróbuj ponownie' }))
+    expect(mocks.retryDays).toHaveBeenCalledOnce()
+  })
+
+  it('does not copy onto a day whose meals are unknown', async () => {
+    mocks.dayStatus = { '2026-10-13': 'failed' }
+    const { container } = renderPlan()
+
+    openMealMenu(container, '2026-10-12', 'lunch')
+    click(/Skopiuj na następny dzień/)
+
+    expect(await screen.findByText('Nie udało się zapisać zmian. Spróbuj ponownie.')).toBeTruthy()
+    expect(mocks.add).not.toHaveBeenCalled()
+    expect(mocks.loadDays).toHaveBeenLastCalledWith('2026-10-13', '2026-10-13')
+  })
+
+  it('does not select an unknown day as a copy target', () => {
+    mocks.dayStatus = { '2026-10-14': 'loading' }
+    renderPlan()
+    openDayMenu(0)
+    click('Skopiuj posiłki na inne dni')
+
+    selectDay('2026-10-14')
+
+    expect(screen.getByRole('button', { name: /\(0\)/ })).toBeTruthy()
   })
 })

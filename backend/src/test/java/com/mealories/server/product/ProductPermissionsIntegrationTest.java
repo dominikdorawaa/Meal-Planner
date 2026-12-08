@@ -224,7 +224,7 @@ class ProductPermissionsIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(productRepository.findById(product.getId()).orElseThrow().getDeletedAt()).isNotNull();
-        assertThat(userMealRepository.findByUser(owner)).hasSize(1);
+        assertThat(userMealRepository.findByUserAndMealDate(owner, LocalDate.of(2026, 10, 16))).hasSize(1);
         mockMvc.perform(get("/api/products/search").param("q", product.getName()))
                 .andExpect(jsonPath("$.items[*].id", not(hasItem(product.getId().toString()))));
         mockMvc.perform(get("/api/products/barcode/" + product.getBarCode()))

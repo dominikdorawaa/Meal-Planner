@@ -5,7 +5,9 @@ import { useDialogFocus } from '../lib/dialog';
 import type { DayConsumed, SummaryTargets } from '../lib/daySummary';
 import { addDaysToIsoDate, parseIsoDate, todayIsoDate } from '../lib/planDates';
 import { addToMealLabel, fullDayLabel, shortDayLabel, weekdayShort, weekStartOf } from '../lib/planTarget';
+import { useShownMealDays } from '../lib/useShownMealDays';
 import { DayBalanceCard } from './DayBalanceCard';
+import { MealDayNotice } from './MealDayNotice';
 
 export interface PlanTargetMeal {
   id: string;
@@ -52,6 +54,8 @@ export function PlanTargetSheet({ mode, title, meta, leading, date, mealType, me
 
   const today = todayIsoDate();
   const days = Array.from({ length: 7 }, (_, index) => addDaysToIsoDate(weekStart, index));
+  const mealDays = useShownMealDays(days[0], days[6]);
+  useShownMealDays(selectedDate);
   const meal = meals.find(option => option.id === selectedMeal) ?? null;
   const confirmLabel = !meal
     ? t('planTarget.chooseMeal')
@@ -102,7 +106,7 @@ export function PlanTargetSheet({ mode, title, meta, leading, date, mealType, me
             const isToday = day === today;
             const selected = day === selectedDate;
             const target = Number(targets?.target_kcal) || 0;
-            const fill = target > 0 ? Math.min(100, (consumedForDay(day).kcal / target) * 100) : 0;
+            const fill = target > 0 && mealDays.statusOf(day) === 'loaded' ? Math.min(100, (consumedForDay(day).kcal / target) * 100) : 0;
             return (
               <button
                 key={day}
@@ -126,7 +130,9 @@ export function PlanTargetSheet({ mode, title, meta, leading, date, mealType, me
 
         {targets && (
           <div className="mx-4 mt-3">
-            <DayBalanceCard key={selectedDate} dayWithoutItem={consumedForDay(selectedDate)} item={item} targets={targets} />
+            {mealDays.statusOf(selectedDate) === 'loaded'
+              ? <DayBalanceCard key={selectedDate} dayWithoutItem={consumedForDay(selectedDate)} item={item} targets={targets} />
+              : <MealDayNotice date={selectedDate} className="w-full h-[70px]" />}
           </div>
         )}
 

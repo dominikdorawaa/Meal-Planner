@@ -384,11 +384,14 @@ export const api = {
 
   // ─── Meals API ───────────────────────────────────────────────────────────────
   meals: {
-    async getAll(): Promise<any[]> {
-      return request<any[]>('GET', '/api/meals');
+    async getRange(from: string, to: string): Promise<any[]> {
+      return request<any[]>('GET', `/api/meals?${new URLSearchParams({ from, to })}`);
     },
-    async getByDay(isoDate: string): Promise<any[]> {
-      return request<any[]>('GET', `/api/meals/day/${isoDate}`);
+    async recent(): Promise<any[]> {
+      return request<any[]>('GET', '/api/meals/recent');
+    },
+    async getById(id: string): Promise<any> {
+      return request<any>('GET', `/api/meals/${id}`);
     },
     async add(data: any): Promise<any> {
       return request<any>('POST', '/api/meals', data);

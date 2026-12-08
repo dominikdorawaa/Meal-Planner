@@ -195,7 +195,7 @@ function RecipesSkeleton({ view }: { view: RecipesView }) {
 }
 
 export function Recipes() {
-  const { recipes, userMeals, user, loading, loadFailed, refreshRecipes } = useAppData();
+  const { recipes, mealHistory, user, loading, loadFailed, refreshRecipes } = useAppData();
   const listReady = !loading && !loadFailed.recipes;
   const navigate = useNavigate();
 
@@ -222,10 +222,10 @@ export function Recipes() {
   );
 
   const recentIds = useMemo(
-    () => recentMealItems(userMeals ?? [], recipes, Number.MAX_SAFE_INTEGER)
+    () => recentMealItems(mealHistory, recipes, Number.MAX_SAFE_INTEGER)
       .filter(entry => entry.kind === 'recipe')
       .map(entry => String(entry.item.id)),
-    [userMeals, recipes],
+    [mealHistory, recipes],
   );
 
   const query = useMemo(() => searchCondition(search), [search]);

@@ -50,6 +50,17 @@ describe('apiClient', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
   });
 
+  it.each([
+    ['/api/meals?from=2026-10-07&to=2026-10-27', () => api.meals.getRange('2026-10-07', '2026-10-27')],
+    ['/api/meals/recent', () => api.meals.recent()],
+    ['/api/meals/meal-1', () => api.meals.getById('meal-1')],
+  ])('loads meals from %s', async (path, load) => {
+    fetchMock.mockResolvedValue(jsonResponse(200, [{ id: 'meal-1' }]));
+
+    await expect(load()).resolves.toEqual([{ id: 'meal-1' }]);
+    expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true);
+  });
+
   it('accepts a 204 response', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 

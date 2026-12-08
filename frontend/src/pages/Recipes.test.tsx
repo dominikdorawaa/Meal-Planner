@@ -6,7 +6,7 @@ import { t } from '../i18n';
 
 const data = vi.hoisted(() => ({
   recipes: [] as unknown[],
-  userMeals: [] as unknown[],
+  mealHistory: [] as unknown[],
   user: null,
   loading: false,
   loadFailed: { recipes: false },
@@ -78,7 +78,7 @@ function heart(name: string, saved: boolean) {
 }
 
 beforeEach(() => {
-  data.userMeals = [];
+  data.mealHistory = [];
   data.loadFailed = { recipes: false };
   data.refreshRecipes = vi.fn().mockResolvedValue(undefined);
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
@@ -128,7 +128,7 @@ describe('Recipes list', () => {
   });
 
   it('puts recently planned recipes first', () => {
-    data.userMeals = [
+    data.mealHistory = [
       { recipe: { id: 'r1' }, created_at: '2026-11-10T10:00:00Z' },
       { recipe: 'r2', created_at: '2026-11-01T10:00:00Z' },
     ];

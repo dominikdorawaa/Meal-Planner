@@ -47,10 +47,10 @@ interface IngredientSearchProps {
 
 export function IngredientSearch({ onClose, onSelect, onAddProduct, onScan, initialQuery = '', prompt }: IngredientSearchProps) {
   const [query, setQuery] = useState(initialQuery);
-  const { userMeals, recipes, loading } = useAppData();
+  const { mealHistory, recipes, loading } = useAppData();
   const recentProducts = useMemo(
-    () => (loading ? [] : recentIngredientProducts(userMeals, recipes, RECENT_PRODUCTS_LIMIT)),
-    [userMeals, recipes, loading],
+    () => (loading ? [] : recentIngredientProducts(mealHistory, recipes, RECENT_PRODUCTS_LIMIT)),
+    [mealHistory, recipes, loading],
   );
   const longEnough = query.trim().length >= MIN_SEARCH_LENGTH;
   const search = useProductSearch({ query: query.trim(), filters: NO_FILTERS, enabled: longEnough });

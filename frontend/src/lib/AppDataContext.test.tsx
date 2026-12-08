@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   getRecipes: vi.fn(),
   getMeals: vi.fn(),
+  getRecentMeals: vi.fn(),
   getShoppingItems: vi.fn(),
   getShoppingRecipes: vi.fn(),
 }))
@@ -17,7 +18,7 @@ vi.mock('./apiClient', async (importOriginal) => ({
   api: {
     profile: { get: mocks.getProfile, update: mocks.updateProfile },
     recipes: { getAll: mocks.getRecipes },
-    meals: { getAll: mocks.getMeals },
+    meals: { getRange: mocks.getMeals, recent: mocks.getRecentMeals },
     shoppingList: { getItems: mocks.getShoppingItems, getRecipes: mocks.getShoppingRecipes },
   },
 }))
@@ -74,20 +75,23 @@ beforeEach(() => {
   mocks.getProfile.mockResolvedValue({ target_kcal: 2000, meal_config: JSON.stringify(oldConfig), visible_meals: '["breakfast","lunch"]' })
   mocks.getRecipes.mockResolvedValue([])
   mocks.getMeals.mockResolvedValue([])
+  mocks.getRecentMeals.mockResolvedValue([])
   mocks.getShoppingItems.mockResolvedValue([])
   mocks.getShoppingRecipes.mockResolvedValue([])
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 14, 12) })
 })
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('AppDataProvider loading', () => {
   it('loads profile, recipes, meals and the shopping list for a signed in user', async () => {
     mocks.getRecipes.mockResolvedValue([{ id: 'r1' }])
-    mocks.getMeals.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1', meal_date: '2026-10-14' }, { id: 'm2', meal_date: '2026-10-14' }])
     mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }])
     mocks.getShoppingRecipes.mockResolvedValue([
       { recipe: { id: 'r1' }, portions: 2 },
@@ -127,7 +131,7 @@ describe('AppDataProvider loading', () => {
     renderProvider()
     await waitForLoad()
     expect(text('failed')).toBe('meals')
-    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1', meal_date: '2026-10-14' }])
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh meals' }))
 
@@ -137,7 +141,7 @@ describe('AppDataProvider loading', () => {
 
   it.each(['Reload', 'Refresh everything'])('keeps the loaded data when a later request fails (%s)', async (action) => {
     mocks.getRecipes.mockResolvedValue([{ id: 'r1' }])
-    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1', meal_date: '2026-10-14' }])
     mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }])
     mocks.getShoppingRecipes.mockResolvedValue([{ recipe: { id: 'r1' }, portions: 2 }])
     renderProvider()
@@ -157,7 +161,7 @@ describe('AppDataProvider loading', () => {
 
   it('never shows the data of the previous user when loading fails for the next one', async () => {
     mocks.getRecipes.mockResolvedValue([{ id: 'r1' }])
-    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1', meal_date: '2026-10-14' }])
     mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }])
     mocks.getShoppingRecipes.mockResolvedValue([{ recipe: { id: 'r1' }, portions: 2 }])
     const view = (currentUser: typeof user) => <AppDataProvider user={currentUser} onLogout={() => {}}><AppDataProbe /></AppDataProvider>
@@ -172,7 +176,7 @@ describe('AppDataProvider loading', () => {
 
     rerender(view({ ...user, userId: 'user-2' }))
     await waitFor(() => expect(text('failed')).toBe('recipes meals shoppingList shoppingListRecipes'))
-    await act(async () => finishLate([{ id: 'm1' }]))
+    await act(async () => finishLate([{ id: 'm1', meal_date: '2026-10-14' }]))
 
     expect(text('counts')).toBe('recipes 0, meals 0, items 0, list recipes ')
     expect(text('profile')).toBe('null')
@@ -247,7 +251,7 @@ describe('AppDataProvider refresh', () => {
     await waitForLoad()
     mocks.getProfile.mockResolvedValue({ target_kcal: 2000, meal_config: [{ id: 'lunch', name: 'Brunch', visible: true }] })
     mocks.getRecipes.mockResolvedValue([{ id: 'r1' }, { id: 'r2' }])
-    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1', meal_date: '2026-10-14' }])
     mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }, { id: 'i2' }])
     mocks.getShoppingRecipes.mockResolvedValue([{ recipe: { id: 'r2' }, portions: 4 }])
 

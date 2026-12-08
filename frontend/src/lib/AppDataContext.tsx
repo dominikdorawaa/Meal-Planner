@@ -3,6 +3,7 @@ import { type AuthUser, type RecipeSummary, ApiError, api } from './apiClient';
 import { resolveMealProduct } from './mealProducts';
 import { profileMealTypes } from './mealTypes';
 import { sortRecipes } from './recipeFilters';
+import { useMealStore, type MealDays } from './useMealStore';
 
 export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'ready';
 
@@ -20,6 +21,8 @@ interface AppData {
   profileStatus: ProfileStatus;
   recipes: any[];
   userMeals: any[];
+  mealHistory: any[];
+  mealDays: MealDays;
   shoppingList: any[];
   shoppingListRecipes: any[];
   loading: boolean;
@@ -43,6 +46,8 @@ const AppDataContext = createContext<AppData>({
   profileStatus: 'loading',
   recipes: [],
   userMeals: [],
+  mealHistory: [],
+  mealDays: { statusOf: () => 'loaded', load: async () => {}, retry: async () => {} },
   shoppingList: [],
   shoppingListRecipes: [],
   loading: true,
@@ -104,7 +109,6 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   const [profile, setProfile] = useState<any>(null);
   const [profileFetch, setProfileFetch] = useState<ProfileFetch>('loading');
   const [recipes, setRecipes] = useState<any[]>([]);
-  const [userMeals, setUserMeals] = useState<any[]>([]);
   const [shoppingList, setShoppingList] = useState<any[]>([]);
   const [shoppingListRecipes, setShoppingListRecipes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,13 +133,9 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
     finishPart('recipes', data !== null);
   }, [finishPart]);
 
-  const refreshMeals = useCallback(async () => {
-    if (!user) return;
-    const data = await api.meals.getAll().catch(() => null);
-    if (activeUserId.current !== user.userId) return;
-    if (data) setUserMeals(data);
-    finishPart('meals', data !== null);
-  }, [user, finishPart]);
+  const isActiveUser = useCallback((userId: string) => activeUserId.current === userId, []);
+  const finishMeals = useCallback((succeeded: boolean) => finishPart('meals', succeeded), [finishPart]);
+  const { userMeals, setUserMeals, mealHistory, mealDays, refreshMeals, resetMeals } = useMealStore(user?.userId ?? null, isActiveUser, finishMeals);
 
   const refreshShoppingList = useCallback(async () => {
     if (!user) return;
@@ -159,7 +159,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
       setLoadFailed(NO_FAILURES);
       setProfile(null);
       setRecipes([]);
-      setUserMeals([]);
+      resetMeals();
       setShoppingList([]);
       setShoppingListRecipes([]);
     }
@@ -177,7 +177,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
     }
     setProfileFetch(profileResult.fetch);
     setLoading(false);
-  }, [user, refreshRecipes, refreshMeals, refreshShoppingList]);
+  }, [user, refreshRecipes, refreshMeals, resetMeals, refreshShoppingList]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -248,7 +248,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
 
   return (
     <AppDataContext.Provider value={{
-      user, profile, profileStatus, recipes, userMeals, shoppingList, shoppingListRecipes,
+      user, profile, profileStatus, recipes, userMeals, mealHistory, mealDays, shoppingList, shoppingListRecipes,
       loading, loadFailed, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>
