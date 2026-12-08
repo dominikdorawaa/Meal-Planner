@@ -17,11 +17,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -140,7 +146,7 @@ class RecipeImagesIntegrationTest {
                 .andExpect(jsonPath("$.images[0].url").value("https://cdn.example.com/" + unique + "/c.jpg"))
                 .andExpect(jsonPath("$.images[0].focus_x").value(30.0))
                 .andExpect(jsonPath("$.images[1].url").value("https://cdn.example.com/" + unique + "/a.jpg"));
-        verify(storage).delete(eq("https://cdn.example.com/" + unique + "/b.jpg"), any());
+        verify(storage, timeout(5000)).delete(eq("https://cdn.example.com/" + unique + "/b.jpg"), any());
         verify(storage, never()).delete(eq("https://cdn.example.com/" + unique + "/a.jpg"), any());
         verify(storage, never()).delete(eq("https://cdn.example.com/" + unique + "/c.jpg"), any());
     }
@@ -195,7 +201,7 @@ class RecipeImagesIntegrationTest {
 
         mockMvc.perform(get("/api/recipes/" + id).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(jsonPath("$.images.length()").value(0));
-        verify(storage).delete(eq("https://cdn.example.com/" + unique + "/a.jpg"), any());
+        verify(storage, timeout(5000)).delete(eq("https://cdn.example.com/" + unique + "/a.jpg"), any());
     }
     @Test
     void deletesRemovedFilesFromTheRecipeOwnerFolder() throws Exception {
@@ -206,7 +212,22 @@ class RecipeImagesIntegrationTest {
 
         update(token, id, "[]");
 
-        verify(storage).delete("https://cdn.example.com/" + unique + "/a.jpg", owner.getId());
+        verify(storage, timeout(5000)).delete("https://cdn.example.com/" + unique + "/a.jpg", owner.getId());
+    }
+
+    @Test
+    void savesTheRecipeWithoutWaitingForRemovedFilesToBeDeleted() throws Exception {
+        CountDownLatch recipeSaved = new CountDownLatch(1);
+        CompletableFuture<Boolean> savedBeforeDeletionFinished = new CompletableFuture<>();
+        doAnswer(invocation -> savedBeforeDeletionFinished.complete(recipeSaved.await(5, TimeUnit.SECONDS)))
+                .when(storage).delete(anyString(), any());
+        String token = bearer();
+        String id = create(token, "[{\"url\":\"https://cdn.example.com/" + UUID.randomUUID() + "/a.jpg\"}]");
+
+        update(token, id, "[]");
+        recipeSaved.countDown();
+
+        assertThat(savedBeforeDeletionFinished.get(10, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test

@@ -208,7 +208,7 @@ public class RecipeService {
             public void afterCommit() {
                 removed.stream()
                         .filter(url -> !recipeRepository.isImageUsed(url))
-                        .forEach(url -> imageStorage.delete(url, ownerId));
+                        .forEach(url -> Thread.startVirtualThread(() -> imageStorage.delete(url, ownerId)));
             }
         });
     }

@@ -68,6 +68,18 @@ class RecipeQueryCountIntegrationTest {
         assertThat(queriesForAll).isEqualTo(queriesForOne);
     }
 
+    @Test
+    void loadsAllIngredientProductsTogetherWhenEditingARecipe() {
+        String email = saveUser();
+        List<Product> products = saveProducts();
+        UUID id = recipeService.create(recipe(products.subList(0, 1)), email).getId();
+
+        long queriesForOne = countQueries(() -> recipeService.update(id, recipe(products.subList(1, 2)), email));
+        long queriesForAll = countQueries(() -> recipeService.update(id, recipe(products), email));
+
+        assertThat(queriesForAll).isEqualTo(queriesForOne);
+    }
+
     private long countQueries(Runnable action) {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
