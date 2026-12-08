@@ -549,6 +549,14 @@ describe('RecipeDetails plan entries', () => {
     await waitFor(() => expect(amountInput('recipeDetails.portionsInput').value).toBe('2'));
   });
 
+  it('opens an entry already loaded in the plan without downloading the plan again', async () => {
+    mocks.userMeals = [{ id: 'm1', portions_consumed: 2, measure_code: 'portion', measure_amount: null }];
+    renderDetails(EDIT_PATH);
+
+    await waitFor(() => expect(amountInput('recipeDetails.portionsInput').value).toBe('2'));
+    expect(mocks.getAllMeals).not.toHaveBeenCalled();
+  });
+
   it('lets a plan entry switch to a calorie pick of the same amount', async () => {
     mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 1, measure_code: 'portion', measure_amount: null }]);
     renderDetails(EDIT_PATH);

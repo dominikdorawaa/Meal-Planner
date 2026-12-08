@@ -1,10 +1,10 @@
 import { OvenCard } from '../components/OvenCard';
 import { ovenOfRecipe } from '../lib/oven';
-import { useCallback, useEffect, useEffectEvent, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
-import { findPlannedMeal } from '../lib/plannedMeal';
+import { usePlannedMealLoader } from '../lib/plannedMeal';
 import { todayIsoDate } from '../lib/planDates';
 import { RecipeGallery } from '../components/RecipeGallery';
 import { RecipePhotoViewer } from '../components/RecipePhotoViewer';
@@ -63,7 +63,7 @@ export function RecipeDetails() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, userMeals, refreshMeals, refreshRecipes, getConsumedForDay, profile } = useAppData();
+  const { user, refreshMeals, refreshRecipes, getConsumedForDay, profile } = useAppData();
 
   const selectDate = searchParams.get('selectDate');
   const selectType = searchParams.get('selectType');
@@ -103,7 +103,7 @@ export function RecipeDetails() {
   const basePortions = recipe?.portions || 1;
   const safeWeight = (totalWeight && totalWeight > 0) ? totalWeight : DEFAULT_RECIPE_WEIGHT;
 
-  const loadPlannedMeal = useEffectEvent((plannedMealId: string) => findPlannedMeal(userMeals, plannedMealId));
+  const loadPlannedMeal = usePlannedMealLoader();
 
   useEffect(() => {
     let cancelled = false;
@@ -165,7 +165,7 @@ export function RecipeDetails() {
     return () => {
       cancelled = true;
     };
-  }, [id, mealId]);
+  }, [id, mealId, loadPlannedMeal]);
 
   const gramsPerPortion = safeWeight / basePortions;
   const consumedPortions =

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
-import { findPlannedMeal } from '../lib/plannedMeal';
+import { usePlannedMealLoader } from '../lib/plannedMeal';
 import { productDisplayName } from '../lib/productName';
 import { canEditProduct, isCalendoriesProduct, isOwnItem, isUnverified } from '../lib/productPermissions';
 import { NutritionSummary } from '../components/NutritionSummary';
@@ -45,7 +45,7 @@ export function ProductDetails() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, userMeals, refreshMeals, getConsumedForDay, profile } = useAppData();
+  const { user, refreshMeals, getConsumedForDay, profile } = useAppData();
 
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +83,7 @@ export function ProductDetails() {
     setSavedAmount({ weight, code: savedValue.unit });
   };
 
-  const loadPlannedMeal = useEffectEvent((plannedMealId: string) => findPlannedMeal(userMeals, plannedMealId));
+  const loadPlannedMeal = usePlannedMealLoader();
 
   const showLoaded = useEffectEvent((data: any, meal: any) => {
     setPlannedMeal(meal);
@@ -110,7 +110,7 @@ export function ProductDetails() {
       if (current) showLoaded(data, meal);
     });
     return () => { current = false; };
-  }, [id, mealId]);
+  }, [id, mealId, loadPlannedMeal]);
 
   useEffect(() => {
     if (!id || !user) return;
