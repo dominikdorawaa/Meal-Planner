@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -21,6 +22,7 @@ public class RecipeImageService {
 
     private final UserService userService;
     private final RecipeImageStorage storage;
+    private final UploadMemory uploadMemory;
 
     public String upload(MultipartFile file, String email) {
         UUID userId = userService.requireUser(email).getId();
@@ -30,6 +32,12 @@ public class RecipeImageService {
         if (file.getSize() > MAX_SIZE_BYTES) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGE_TOO_LARGE);
         }
+        try (UploadMemory.Reservation memory = uploadMemory.reserve(List.of(file))) {
+            return store(file, userId);
+        }
+    }
+
+    private String store(MultipartFile file, UUID userId) {
         byte[] content = read(file);
         RecipeImageType type = RecipeImageType.detect(content)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, IMAGE_UNSUPPORTED));

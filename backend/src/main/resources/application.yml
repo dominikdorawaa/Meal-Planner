@@ -26,6 +26,10 @@ spring:
           allow_jdbc_metadata_access: true
   jackson:
     property-naming-strategy: SNAKE_CASE
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   servlet:
     multipart:
       max-file-size: 11MB
@@ -52,6 +56,9 @@ supabase:
 corsAllowedOrigins: http://localhost:5173
 
 server:
+  tomcat:
+    connection-timeout: 20s
+    keep-alive-timeout: 60s
   port: ${PORT:8080}
   shutdown: graceful
 
