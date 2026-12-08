@@ -50,7 +50,7 @@ The import is repeatable: it creates no duplicates, does not overwrite products 
 Locally (database from `docker compose`, settings from `.env`), in `backend`:
 
 ```bash
-./mvnw -q spring-boot:run "-Dspring-boot.run.arguments=--off.import.file=/path/openfoodfacts-products.jsonl.gz --spring.main.web-application-type=none --spring.jpa.show-sql=false"
+./mvnw -q spring-boot:run "-Dspring-boot.run.arguments=--off.import.file=/path/openfoodfacts-products.jsonl.gz --spring.main.web-application-type=none"
 ```
 
 Against a remote database, set the database variables before the same command:
