@@ -26,6 +26,7 @@ const MEALS = [
 const APP_DATA = {
   shoppingList: [] as unknown[],
   shoppingListRecipes: [] as unknown[],
+  loading: false,
   loadFailed: { shoppingList: false, shoppingListRecipes: false },
   refreshShoppingList: mocks.refreshShoppingList,
   setShoppingList: vi.fn(),
@@ -87,6 +88,7 @@ afterEach(() => {
   localStorage.clear();
   APP_DATA.shoppingListRecipes = [];
   APP_DATA.shoppingList = [];
+  APP_DATA.loading = false;
   APP_DATA.loadFailed = { shoppingList: false, shoppingListRecipes: false };
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -681,6 +683,31 @@ describe('ShoppingList that could not be loaded', () => {
     fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') }));
 
     await waitFor(() => expect(mocks.refreshShoppingList).toHaveBeenCalledOnce());
+  });
+
+  it('blocks opening the clear dialog until the list has loaded', () => {
+    APP_DATA.loading = true;
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.clearConfirm') }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each([
+    { loading: true, failed: false },
+    { loading: false, failed: true },
+  ])('blocks confirming an open clear dialog when the list is not loaded %o', ({ loading, failed }) => {
+    const clearAll = vi.spyOn(api.shoppingList, 'clearAll').mockResolvedValue(undefined as never);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.clearConfirm') }));
+    APP_DATA.loading = loading;
+    APP_DATA.loadFailed = { shoppingList: failed, shoppingListRecipes: false };
+    act(() => APP_DATA.setShoppingList([]));
+
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('shopping.clearConfirm') }));
+
+    expect(clearAll).not.toHaveBeenCalled();
   });
 
   it('keeps showing products when only the recipes of the list failed', () => {

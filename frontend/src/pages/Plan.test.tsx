@@ -823,6 +823,7 @@ describe('Plan profile loading', () => {
     renderPlan()
 
     expect(screen.getByText('Nie udało się wczytać profilu')).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull()
     expect(mocks.navigate).not.toHaveBeenCalledWith('/onboarding')
 
     click('Spróbuj ponownie')
@@ -839,6 +840,7 @@ describe('Plan profile loading', () => {
 
     expect(screen.getByText('Nie udało się wczytać planu')).toBeTruthy()
     expect(container.querySelector('[data-slot]')).toBeNull()
+    expect(screen.getByRole('navigation')).toBeTruthy()
 
     click('Spróbuj ponownie')
 
