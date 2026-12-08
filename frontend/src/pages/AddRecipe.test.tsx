@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   searchProducts: vi.fn(),
   createProduct: vi.fn(),
   findProductByBarCode: vi.fn(),
-  refreshRecipes: vi.fn(),
+  upsertRecipe: vi.fn(),
   uploadImage: vi.fn(),
   saveImportedRecipe: vi.fn(),
   dismissImportedRecipe: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('../lib/recipePhoto', () => ({
 }));
 
 vi.mock('../lib/AppDataContext', () => ({
-  useAppData: () => ({ user: { userId: 'user-1' }, refreshRecipes: mocks.refreshRecipes, ...mocks.appData }),
+  useAppData: () => ({ user: { userId: 'user-1' }, upsertRecipe: mocks.upsertRecipe, ...mocks.appData }),
 }));
 
 vi.mock('../lib/barcodeLookup', async importOriginal => ({
@@ -104,7 +104,7 @@ beforeEach(() => {
   }));
   mocks.createRecipe.mockResolvedValue({ id: 'r1' });
   mocks.updateRecipe.mockResolvedValue({ id: 'r1' });
-  mocks.refreshRecipes.mockResolvedValue(undefined);
+  mocks.upsertRecipe.mockReturnValue(undefined);
   mocks.resizeRecipePhoto.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
   mocks.uploadImage.mockResolvedValue('https://storage.example.com/recipe-images/u1/photo.jpg');
 });
@@ -1384,6 +1384,30 @@ describe('AddRecipe imported recipe', () => {
     await waitFor(() => expect(mocks.createRecipe).toHaveBeenCalledTimes(2));
     expect(mocks.createProduct).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(t('recipeForm.estimatedProduct'))).toBeNull();
+  });
+
+  it('creates estimated products together and retries only the failed one', async () => {
+    const sauce = { ...PASTE, name: 'Fish sauce' };
+    mocks.createProduct.mockImplementation((product: { name: string }) => product.name === sauce.name
+      ? Promise.reject(new Error('offline'))
+      : Promise.resolve({ ...PASTE, id: 'p9' }));
+    mocks.createRecipe.mockResolvedValue({ id: 'r9', name: 'Bibimbap' });
+    renderImported({
+      importedRecipe: {
+        ...withEstimate,
+        ingredients: [{ name: 'Fish sauce', amount: 1, unit: 'tbsp', product: sauce, estimated: true, search: 'fish sauce' }, ...withEstimate.ingredients],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    expect(await screen.findByText(t('recipeForm.saveFailed', { message: 'offline' }))).toBeTruthy();
+    expect(mocks.createProduct).toHaveBeenCalledTimes(2);
+    expect(mocks.createRecipe).not.toHaveBeenCalled();
+
+    mocks.createProduct.mockResolvedValue({ ...sauce, id: 'p10' });
+    fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
+    await waitFor(() => expect(mocks.upsertRecipe).toHaveBeenCalledWith({ id: 'r9', name: 'Bibimbap' }));
+    expect(mocks.createProduct).toHaveBeenCalledTimes(3);
   });
 
   it('keeps ingredient changes made while a failed save was running', async () => {

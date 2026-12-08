@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAppData } from '../lib/AppDataContext';
-import { api, ApiError, type Product } from '../lib/apiClient';
+import { api, ApiError, type Product, type RecipeSummary } from '../lib/apiClient';
 import { useBarcodeLookup } from '../lib/useBarcodeLookup';
 import { missingProductMessage } from '../lib/barcodeLookup';
 import {
@@ -116,7 +116,7 @@ export default function AddRecipe() {
   const isEditMode = !!id;
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, refreshRecipes } = useAppData();
+  const { user, upsertRecipe } = useAppData();
   const [imported] = useState<RecipeDraft | null>(() => {
     const importedRecipe = (location.state as { importedRecipe?: unknown } | null)?.importedRecipe;
     return !isEditMode && isImportedRecipe(importedRecipe) ? importedRecipeDraft(importedRecipe, number => t('recipeForm.sectionFallback', { number })) : null;
@@ -342,22 +342,29 @@ export default function AddRecipe() {
     else navigate(-1);
   };
 
+  const sendRecipe = (payload: Record<string, unknown>): Promise<RecipeSummary> => {
+    if (isEditMode && id) return api.recipes.update(id, payload);
+    if (importJob) return api.recipeImports.saveRecipe(importJob.id, importJob.index, payload);
+    return api.recipes.create(payload);
+  };
+
   const handleSaveRecipe = async () => {
     if (!user || !name.trim() || isUploadingPhoto || missingProducts) return;
     setIsSaving(true);
     setSaveError(null);
 
     const created = new Map<Product, Product>();
-    const ready = [...ingredients];
     try {
-      for (let i = 0; i < ready.length; i++) {
-        const product = ready[i].product;
-        if (needsCreating(product)) {
-          const saved = created.get(product) ?? await api.products.create(estimatedProductPayload(product));
-          created.set(product, saved);
-          ready[i] = { ...ready[i], product: saved, estimated: false };
-        }
-      }
+      const missing = new Set(ingredients.map(ingredient => ingredient.product).filter(needsCreating));
+      const results = await Promise.allSettled([...missing].map(async product => {
+        created.set(product, await api.products.create(estimatedProductPayload(product)));
+      }));
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      const ready = ingredients.map(ingredient => {
+        const saved = ingredient.product ? created.get(ingredient.product) : undefined;
+        return saved ? { ...ingredient, product: saved, estimated: false } : ingredient;
+      });
 
       const portionCount = parseFloat(portions) || 1;
       const calculated = recipeMacrosPerPortion(ingredients, portionCount);
@@ -386,15 +393,7 @@ export default function AddRecipe() {
         })
       };
 
-      if (isEditMode && id) {
-        await api.recipes.update(id, recipePayload);
-      } else if (importJob) {
-        await api.recipeImports.saveRecipe(importJob.id, importJob.index, recipePayload);
-      } else {
-        await api.recipes.create(recipePayload);
-      }
-
-      await refreshRecipes();
+      upsertRecipe(await sendRecipe(recipePayload));
       navigate(-1);
     } catch (err) {
       setIngredients(current => current.map(ingredient => {

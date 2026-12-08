@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AppDataProvider, useAppData } from './AppDataContext'
 import { ApiError } from './apiClient'
 
@@ -44,6 +44,8 @@ function AppDataProbe({ changes = {}, date = '2026-10-17', excludedMealId, onErr
       <button onClick={() => data.refreshProfile()}>Refresh profile</button>
       <button onClick={() => data.reload()}>Reload</button>
       <button onClick={() => data.refreshRecipes()}>Refresh recipes</button>
+      <button onClick={() => data.upsertRecipe({ id: 'r2', name: 'Apple pie' })}>Upsert recipe</button>
+      <p data-testid="recipe-names">{data.recipes.map(recipe => recipe.name).join(', ')}</p>
       <button onClick={() => data.refreshMeals()}>Refresh meals</button>
       <button onClick={() => data.refreshShoppingList()}>Refresh shopping list</button>
     </>
@@ -191,6 +193,34 @@ describe('AppDataProvider refresh', () => {
 
     await waitFor(() => expect(text('meal-names')).toBe('Brunch'))
     await waitFor(() => expect(text('counts')).toBe('recipes 2, meals 1, items 2, list recipes r2x4'))
+  })
+
+  it('shows a saved recipe at once and keeps the list when refreshing it fails', async () => {
+    mocks.getRecipes.mockResolvedValue([{ id: 'r1', name: 'Bread' }, { id: 'r2', name: 'Cake' }])
+    renderProvider()
+    await waitFor(() => expect(text('recipe-names')).toBe('Bread, Cake'))
+    mocks.getRecipes.mockRejectedValue(new Error('down'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upsert recipe' }))
+
+    expect(text('recipe-names')).toBe('Apple pie, Bread')
+    await waitFor(() => expect(mocks.getRecipes).toHaveBeenCalledTimes(2))
+    expect(text('recipe-names')).toBe('Apple pie, Bread')
+  })
+
+  it('ignores an older recipe list that arrives after a newer one', async () => {
+    renderProvider()
+    await waitForLoad()
+    let finishOlder: (recipes: unknown[]) => void = () => {}
+    mocks.getRecipes.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve }))
+    fireEvent.click(screen.getByRole('button', { name: 'Upsert recipe' }))
+    mocks.getRecipes.mockResolvedValueOnce([{ id: 'r2', name: 'Apple pie' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh recipes' }))
+    await act(async () => {})
+
+    await act(async () => finishOlder([{ id: 'r1', name: 'Deleted bread' }, { id: 'r2', name: 'Apple pie' }]))
+
+    expect(text('recipe-names')).toBe('Apple pie')
   })
 
   it('empties the shopping list recipes when the list has none and keeps the profile when refreshing fails', async () => {

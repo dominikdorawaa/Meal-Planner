@@ -61,6 +61,8 @@ server:
     keep-alive-timeout: 60s
   port: ${PORT:8080}
   shutdown: graceful
+  compression:
+    enabled: true
 
 recipe-import:
   user-daily-limit: ${RECIPE_IMPORT_USER_DAILY_LIMIT:5}

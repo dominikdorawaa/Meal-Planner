@@ -54,6 +54,7 @@ vi.mock('../lib/AppDataContext', () => ({
       { recipe: { id: 'r1' }, created_at: '2026-10-16T10:00:00Z' },
       { product: { id: 'p1', name: 'Jogurt', kcal: 60 }, created_at: '2026-10-15T10:00:00Z' },
       { recipe: { id: 'r2' }, created_at: '2026-10-14T10:00:00Z' },
+      { id: 'known', manual_name: 'Soup', manual_kcal: 300, created_at: '2026-10-13T10:00:00Z' },
     ],
     profile: null,
     loading: false,
@@ -379,6 +380,25 @@ describe('AddFood quick entry editing', () => {
     expect(updateButton().disabled).toBe(false);
 
     fireEvent.change(screen.getByLabelText('Białko'), { target: { value: '30' } });
+    expect(updateButton().disabled).toBe(true);
+  });
+
+  it('fills in an entry already loaded in the plan at once', () => {
+    renderAddFood(`${ADD_FOOD_URL}&mealId=known`);
+
+    expect(screen.getByDisplayValue('Soup')).toBeTruthy();
+    expect(screen.getByDisplayValue('300')).toBeTruthy();
+    expect(mocks.getAllMeals).not.toHaveBeenCalled();
+  });
+
+  it('shows no empty fields while the entry is loading and shows them when loading fails', async () => {
+    let failMeals: (error: Error) => void = () => {};
+    mocks.getAllMeals.mockReturnValue(new Promise((_, reject) => { failMeals = reject; }));
+    renderAddFood(`${ADD_FOOD_URL}&mealId=m1`);
+    expect(screen.queryByLabelText(t('quickAdd.name'))).toBeNull();
+
+    failMeals(new Error('offline'));
+    expect(await screen.findByLabelText(t('quickAdd.name'))).toBeTruthy();
     expect(updateButton().disabled).toBe(true);
   });
 

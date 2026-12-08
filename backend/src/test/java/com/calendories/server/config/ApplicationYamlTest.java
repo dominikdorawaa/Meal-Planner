@@ -116,6 +116,11 @@ class ApplicationYamlTest {
     }
 
     @Test
+    void compressesResponses() {
+        assertThat(loadApplicationYaml().getProperty("server.compression.enabled")).isEqualTo("true");
+    }
+
+    @Test
     void keepsDatabaseAndJpaSettings() {
         Properties props = loadApplicationYaml();
 
