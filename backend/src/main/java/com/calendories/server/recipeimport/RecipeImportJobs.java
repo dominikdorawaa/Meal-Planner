@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
@@ -276,14 +277,14 @@ public class RecipeImportJobs {
             outcome = ImportAttemptStatus.FAILED;
             errorKey = TIMED_OUT;
         }
-        if (!finish(id, recipes, errorKey) && recipes != null) {
-            deletePhotos(recipes, userId);
-            recipes = null;
-            outcome = ImportAttemptStatus.FAILED;
+        boolean finished = finish(id, recipes, errorKey, outcome);
+        if (recipes == null) {
+            return;
         }
-        finishAttempt(id, outcome);
-        if (recipes != null) {
+        if (finished) {
             notifyReady(id, recipes, userId, language);
+        } else {
+            deletePhotos(recipes, userId);
         }
     }
 
@@ -308,7 +309,7 @@ public class RecipeImportJobs {
                 .orElse(false)));
     }
 
-    private boolean finish(UUID id, List<ImportedRecipe> recipes, String errorKey) {
+    private boolean finish(UUID id, List<ImportedRecipe> recipes, String errorKey, ImportAttemptStatus outcome) {
         return Boolean.TRUE.equals(transactions.execute(status -> repository.findLockedById(id)
                 .filter(recipeImport -> recipeImport.getStatus().inProgress())
                 .map(recipeImport -> {
@@ -321,19 +322,18 @@ public class RecipeImportJobs {
                         recipeImport.setItems(write(recipes.stream()
                                 .map(recipe -> new ImportItem(recipe, ImportItemState.PENDING)).toList()));
                     }
+                    finishAttempt(recipeImport, outcome);
                     return true;
                 })
                 .orElse(false)));
     }
 
     private void fail(UUID id, String errorKey) {
-        if (finish(id, null, errorKey)) {
-            finishAttempt(id, ImportAttemptStatus.FAILED);
-        }
+        finish(id, null, errorKey, ImportAttemptStatus.FAILED);
     }
 
-    private void finishAttempt(UUID id, ImportAttemptStatus outcome) {
-        repository.findById(id).map(RecipeImport::getAttemptId).flatMap(attempts::findById)
+    private void finishAttempt(RecipeImport recipeImport, ImportAttemptStatus outcome) {
+        Optional.ofNullable(recipeImport.getAttemptId()).flatMap(attempts::findById)
                 .filter(attempt -> attempt.getStatus() == ImportAttemptStatus.PENDING)
                 .ifPresent(attempt -> quota.finish(attempt, outcome));
     }

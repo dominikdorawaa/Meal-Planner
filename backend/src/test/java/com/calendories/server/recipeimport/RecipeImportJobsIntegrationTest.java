@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -89,6 +90,9 @@ class RecipeImportJobsIntegrationTest {
 
     @Autowired
     private RecipeImportAttemptRepository attempts;
+
+    @MockitoSpyBean
+    private RecipeImportQuota quota;
 
     @Autowired
     private RecipeRepository recipes;
@@ -229,6 +233,68 @@ class RecipeImportJobsIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Nie udało się odczytać przepisu. Spróbuj ponownie."));
         assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
                 .containsExactlyInAnyOrder(ImportAttemptStatus.PROVIDER_REJECTED, ImportAttemptStatus.FAILED);
+    }
+
+    @Test
+    void showsAFinishedImportOnlyTogetherWithItsQuota() throws Exception {
+        User user = saveUser();
+        AtomicReference<RecipeImportStatus> visible = captureVisibleStatusWhenQuotaIsUpdated();
+        when(reader.read(any(), any())).thenReturn(List.of()).thenReturn(List.of(omelette(0)));
+
+        awaitFinished(user, start(user, "Shopping list"));
+        assertThat(visible.getAndSet(null)).isEqualTo(RecipeImportStatus.READING);
+
+        awaitFinished(user, start(user, "Omelette"));
+        assertThat(visible.get()).isEqualTo(RecipeImportStatus.MATCHING);
+    }
+
+    @Test
+    void showsARejectedImportOnlyTogetherWithItsQuota() throws Exception {
+        AtomicReference<RecipeImportStatus> visible = captureVisibleStatusWhenQuotaIsUpdated();
+        doThrow(new RejectedExecutionException()).when(worker).execute(any());
+
+        mockMvc.perform(submit(saveUser(), "Omelette"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("FAILED"));
+
+        assertThat(visible.get()).isEqualTo(RecipeImportStatus.QUEUED);
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.FAILED);
+    }
+
+    private AtomicReference<RecipeImportStatus> captureVisibleStatusWhenQuotaIsUpdated() {
+        AtomicReference<RecipeImportStatus> visible = new AtomicReference<>();
+        doAnswer(invocation -> {
+            UUID attemptId = invocation.<RecipeImportAttempt>getArgument(0).getId();
+            visible.set(CompletableFuture.supplyAsync(() -> imports.findAll().stream()
+                    .filter(found -> attemptId.equals(found.getAttemptId()))
+                    .findFirst().orElseThrow().getStatus()).get(5, TimeUnit.SECONDS));
+            return invocation.callRealMethod();
+        }).when(quota).finish(any(), any());
+        return visible;
+    }
+
+    @Test
+    void deletesThePhotoAndDoesNotNotifyWhenTheImportExpiredWhileReading() throws Exception {
+        User user = saveUser();
+        when(storage.store(anyString(), any(), anyString())).thenReturn("https://cdn.example.com/late.png");
+        when(reader.read(any(), any())).thenAnswer(invocation -> {
+            RecipeImport running = imports.findAll().getFirst();
+            running.setStartedAt(Instant.now().minus(Duration.ofHours(1)));
+            imports.save(running);
+            jobs.list(user.getEmail());
+            return List.of(omelette(1));
+        });
+
+        mockMvc.perform(submitPhotos(user, 1, 1024)).andExpect(status().isAccepted());
+
+        verify(storage, timeout(5000)).delete("https://cdn.example.com/late.png", user.getId());
+        verify(notifier, after(300).never()).send(any(), any());
+        RecipeImport expired = imports.findAll().getFirst();
+        assertThat(expired.getStatus()).isEqualTo(RecipeImportStatus.FAILED);
+        assertThat(expired.getErrorKey()).isEqualTo(RecipeImportJobs.TIMED_OUT);
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getStatus)
+                .containsExactly(ImportAttemptStatus.FAILED);
     }
 
     @Test
