@@ -4,6 +4,7 @@ import com.calendories.server.TestcontainersConfiguration;
 import com.calendories.server.auth.JwtService;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
+import com.calendories.server.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,9 +56,14 @@ class PlanAndShoppingOwnershipIntegrationTest {
     }
 
     private String bearer() {
+        return bearer(UserRole.USER);
+    }
+
+    private String bearer(UserRole role) {
         User user = new User();
         user.setEmail("ownership-" + UUID.randomUUID() + "@example.com");
         user.setPasswordHash("hash");
+        user.setRole(role);
         user = userRepository.save(user);
         return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
     }
@@ -136,7 +142,7 @@ class PlanAndShoppingOwnershipIntegrationTest {
     }
 
     @Test
-    void privateProductsCanBeUsedOnlyByTheirAuthor() throws Exception {
+    void privateProductsCanBeUsedOnlyByTheirAuthorAndAdmins() throws Exception {
         String product = "{\"id\":\"" + createProduct(owner) + "\"}";
         String meal = "{" + MEAL + ",\"product\":" + product + "}";
         String recipe = "{\"name\":\"Recipe\",\"portions\":1,\"ingredients\":[{\"name\":\"Product\",\"amount\":100,"
@@ -145,6 +151,9 @@ class PlanAndShoppingOwnershipIntegrationTest {
         send("POST", "/api/meals", meal, stranger).andExpect(status().isNotFound());
         send("POST", "/api/recipes", recipe, stranger).andExpect(status().isBadRequest());
 
+        String admin = bearer(UserRole.ADMIN);
+        send("POST", "/api/meals", meal, admin).andExpect(status().isOk());
+        send("POST", "/api/recipes", recipe, admin).andExpect(status().isOk());
         send("POST", "/api/meals", meal, owner)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.product.name").value("Private product"));

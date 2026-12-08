@@ -1,7 +1,6 @@
 package com.calendories.server.meal;
 
 import com.calendories.server.handler.ApiException;
-import com.calendories.server.product.Product;
 import com.calendories.server.product.ProductService;
 import com.calendories.server.recipe.RecipeService;
 import com.calendories.server.user.User;
@@ -75,7 +74,7 @@ public class MealController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "error.validation-failed");
         meal.setId(null);
         meal.setUser(user);
-        meal.setProduct(visibleProduct(meal.getProduct(), email));
+        meal.setProduct(productService.findReferenced(meal.getProduct(), email));
         meal.setRecipe(recipeService.findReferenced(meal.getRecipe(), email));
 
         return ResponseEntity.ok(userMealRepository.save(meal));
@@ -107,13 +106,5 @@ public class MealController {
 
     private Optional<UserMeal> findOwnMeal(UUID id, Authentication authentication) {
         return userMealRepository.findByIdAndUser(id, userService.requireUser(authentication.getName()));
-    }
-
-    private Product visibleProduct(Product product, String email) {
-        if (product == null || product.getId() == null) {
-            return null;
-        }
-        return productService.findVisible(product.getId(), email)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "error.not-found"));
     }
 }

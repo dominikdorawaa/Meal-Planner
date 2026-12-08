@@ -104,8 +104,15 @@ public class ProductService {
 
     public Optional<Product> findVisible(UUID id, String email) {
         User user = email == null ? null : userRepository.findByEmail(email).orElse(null);
-        return productRepository.findById(id).filter(product -> product.getStatus() == ProductStatus.VERIFIED
-                || (user != null && (user.getRole() == UserRole.ADMIN || user.getId().equals(product.getCreatedBy()))));
+        return productRepository.findById(id).filter(product -> product.isVisibleTo(user));
+    }
+
+    public Product findReferenced(Product reference, String email) {
+        if (reference == null || reference.getId() == null) {
+            return null;
+        }
+        return findVisible(reference.getId(), email)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
     }
 
     public List<Product> savedProducts(String email) {
