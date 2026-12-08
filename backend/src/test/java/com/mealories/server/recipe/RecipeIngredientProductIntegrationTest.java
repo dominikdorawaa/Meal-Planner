@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -274,6 +275,40 @@ class RecipeIngredientProductIntegrationTest {
         mockMvc.perform(get("/api/recipes/" + recipeId).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(jsonPath("$.kcal").value(200.0))
                 .andExpect(jsonPath("$.protein").value(2.6));
+    }
+
+    @Test
+    void keepsNutritionAndAllowsSavingAfterAnOwnProductIsDeleted() throws Exception {
+        String token = bearer();
+        String body = mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Cream\",\"kcal\":186,\"protein\":2.6,\"fat\":18,\"carbs\":3.4}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String productId = objectMapper.readTree(body).get("id").asString();
+        String recipeId = createRecipe(token, productId);
+
+        mockMvc.perform(delete("/api/products/" + productId).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/products/own").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/recipes/" + recipeId).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kcal").value(186.0))
+                .andExpect(jsonPath("$.protein").value(2.6))
+                .andExpect(jsonPath("$.fat").value(18.0))
+                .andExpect(jsonPath("$.carbs").value(3.4))
+                .andExpect(jsonPath("$.ingredients[0].product.deleted").value(true));
+        mockMvc.perform(put("/api/recipes/" + recipeId)
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(recipeJson("Renamed", productId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Renamed"))
+                .andExpect(jsonPath("$.kcal").value(186.0));
     }
 
     @Test

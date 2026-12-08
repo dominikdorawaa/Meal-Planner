@@ -1,8 +1,8 @@
 # Mealories
 
-[![Backend](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/backend.yml/badge.svg)](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/backend.yml)
-[![Frontend](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/frontend.yml/badge.svg)](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/frontend.yml)
-[![Deploy](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/deploy.yml/badge.svg)](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/deploy.yml)
+[![Backend](https://github.com/dominikdorawaa/Mealories/actions/workflows/backend.yml/badge.svg)](https://github.com/dominikdorawaa/Mealories/actions/workflows/backend.yml)
+[![Frontend](https://github.com/dominikdorawaa/Mealories/actions/workflows/frontend.yml/badge.svg)](https://github.com/dominikdorawaa/Mealories/actions/workflows/frontend.yml)
+[![Deploy](https://github.com/dominikdorawaa/Mealories/actions/workflows/deploy.yml/badge.svg)](https://github.com/dominikdorawaa/Mealories/actions/workflows/deploy.yml)
 
 **A phone-first meal planner that decides what you will eat, instead of logging what you already ate.**
 

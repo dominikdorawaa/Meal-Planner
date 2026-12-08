@@ -116,6 +116,11 @@ class ApplicationYamlTest {
     }
 
     @Test
+    void doesNotLogSqlByDefault() {
+        assertThat(loadApplicationYaml().getProperty("spring.jpa.show-sql")).isEqualTo("false");
+    }
+
+    @Test
     void compressesResponses() {
         assertThat(loadApplicationYaml().getProperty("server.compression.enabled")).isEqualTo("true");
     }
