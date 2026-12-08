@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   profileStatus: 'ready',
   loading: false,
+  loadFailed: { recipes: false, meals: false },
   consumedKcal: null as null | ((date: string, excludedMealId?: string | null) => number),
 }))
 
@@ -31,6 +32,7 @@ vi.mock('../lib/AppDataContext', () => ({
     setUserMeals: mocks.setUserMeals,
     profileStatus: mocks.profileStatus,
     loading: mocks.loading,
+    loadFailed: mocks.loadFailed,
     reload: mocks.reload,
     refreshMeals: mocks.refreshMeals,
     getConsumedForDay: (date: string, excludedMealId?: string | null) => ({ kcal: mocks.consumedKcal?.(date, excludedMealId) ?? 0, protein: 0, fat: 0, carbs: 0 }),
@@ -121,6 +123,7 @@ beforeEach(() => {
   mocks.refreshMeals.mockResolvedValue(undefined)
   mocks.reload.mockResolvedValue(undefined)
   mocks.profileStatus = 'ready'
+  mocks.loadFailed = { recipes: false, meals: false }
   mocks.loading = false
 })
 
@@ -821,6 +824,21 @@ describe('Plan profile loading', () => {
 
     expect(screen.getByText('Nie udało się wczytać profilu')).toBeTruthy()
     expect(mocks.navigate).not.toHaveBeenCalledWith('/onboarding')
+
+    click('Spróbuj ponownie')
+
+    expect(mocks.reload).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    { recipes: false, meals: true },
+    { recipes: true, meals: false },
+  ])('offers a retry instead of an empty plan when loading failed %o', (loadFailed) => {
+    mocks.loadFailed = loadFailed
+    const { container } = renderPlan()
+
+    expect(screen.getByText('Nie udało się wczytać planu')).toBeTruthy()
+    expect(container.querySelector('[data-slot]')).toBeNull()
 
     click('Spróbuj ponownie')
 

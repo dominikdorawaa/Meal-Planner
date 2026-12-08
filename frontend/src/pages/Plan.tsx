@@ -1,3 +1,4 @@
+import { LoadFailed } from '../components/LoadFailed';
 import { BottomNav } from '../components/BottomNav';
 import { useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import { api } from '../lib/apiClient';
@@ -85,7 +86,7 @@ const returnPositionAt = (start: Date, index: number, stripStart?: string): Plan
 
 export function Plan() {
   const navigate = useNavigate();
-  const { recipes, profile, profileStatus, userMeals, setUserMeals, loading: contextLoading, refreshMeals, getConsumedForDay, reload } = useAppData();
+  const { recipes, profile, profileStatus, userMeals, setUserMeals, loading: contextLoading, loadFailed, refreshMeals, getConsumedForDay, reload } = useAppData();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeMealMenu, setActiveMealMenu] = useState<any | null>(null);
   const [copyModeMeal, setCopyModeMeal] = useState<any | null>(null);
@@ -120,7 +121,8 @@ export function Plan() {
     setFollowedDate(settledDate);
     setStripStart(stripWeekWith(stripStart, settledDate));
   }
-  const planReady = !contextLoading && profileStatus === 'ready';
+  const planFailed = profileStatus === 'ready' && (loadFailed.meals || loadFailed.recipes);
+  const planReady = !contextLoading && profileStatus === 'ready' && !planFailed;
 
   const columnWidth = () => (scrollRef.current?.querySelector('[data-day-column]') as HTMLElement | null)?.offsetWidth ?? 0;
 
@@ -550,21 +552,10 @@ export function Plan() {
     );
   };
 
-  if (!contextLoading && profileStatus === 'failed') {
+  if (!contextLoading && (profileStatus === 'failed' || planFailed)) {
     return (
-      <div className="min-h-screen bg-surface flex flex-col items-center justify-center px-8 text-center">
-        <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center mb-4">
-          <span className="material-symbols-outlined text-error text-3xl">cloud_off</span>
-        </div>
-        <h1 className="font-headline text-lg font-bold text-on-surface mb-2">{t('plan.profileLoadFailed.title')}</h1>
-        <p className="text-sm text-on-surface-variant mb-6 max-w-xs">{t('plan.profileLoadFailed.description')}</p>
-        <button
-          type="button"
-          onClick={reload}
-          className="px-6 py-3 rounded-2xl bg-primary text-on-primary font-bold text-sm active:scale-95 transition-all"
-        >
-          {t('plan.profileLoadFailed.retry')}
-        </button>
+      <div className="min-h-screen bg-surface flex flex-col items-center justify-center">
+        <LoadFailed title={t(profileStatus === 'failed' ? 'loadFailed.profile' : 'loadFailed.plan')} onRetry={reload} />
       </div>
     );
   }

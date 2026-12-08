@@ -97,6 +97,18 @@ describe('apiClient', () => {
     window.removeEventListener('auth-change', listener);
   });
 
+  it('keeps the session and shows the backend message on 403', async () => {
+    localStorage.setItem('mp_auth_token', 'token');
+    const listener = vi.fn();
+    window.addEventListener('auth-change', listener);
+    fetchMock.mockResolvedValue(jsonResponse(403, { error: 'Not allowed.' }));
+
+    await expect(api.get('/api/meals')).rejects.toMatchObject({ message: 'Not allowed.', status: 403 });
+    expect(getToken()).toBe('token');
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener('auth-change', listener);
+  });
+
   it('shows the backend message on 401 without a token', async () => {
     fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Invalid email or password.' }));
 

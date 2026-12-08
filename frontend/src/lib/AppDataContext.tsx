@@ -8,6 +8,12 @@ export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'ready';
 
 type ProfileFetch = 'loading' | 'failed' | 'loaded';
 
+type DataPart = 'recipes' | 'meals' | 'shoppingList' | 'shoppingListRecipes';
+
+type LoadFailures = Record<DataPart, boolean>;
+
+const NO_FAILURES: LoadFailures = { recipes: false, meals: false, shoppingList: false, shoppingListRecipes: false };
+
 interface AppData {
   user: AuthUser | null;
   profile: any;
@@ -17,6 +23,7 @@ interface AppData {
   shoppingList: any[];
   shoppingListRecipes: any[];
   loading: boolean;
+  loadFailed: LoadFailures;
   onLogout: () => void;
   reload: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -39,6 +46,7 @@ const AppDataContext = createContext<AppData>({
   shoppingList: [],
   shoppingListRecipes: [],
   loading: true,
+  loadFailed: NO_FAILURES,
   onLogout: () => {},
   reload: async () => {},
   refreshProfile: async () => {},
@@ -81,6 +89,11 @@ function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: numb
   return (profile?.target_kcal ?? 0) > 0 ? 'ready' : 'needsOnboarding';
 }
 
+function uniqueListRecipes(entries: any[]) {
+  const recipes = entries.map(entry => ({ ...entry.recipe, portions: entry.portions }));
+  return Array.from(new Map(recipes.map(recipe => [recipe.id, recipe])).values());
+}
+
 interface AppDataProviderProps {
   children: React.ReactNode;
   user: AuthUser | null;
@@ -96,58 +109,75 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   const [shoppingListRecipes, setShoppingListRecipes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(NO_FAILURES);
+
   const latestRecipesRequest = useRef(0);
+  const loadedParts = useRef(new Set<DataPart>());
+  const activeUserId = useRef<string | null>(null);
+
+  const finishPart = useCallback((part: DataPart, succeeded: boolean) => {
+    if (succeeded) loadedParts.current.add(part);
+    const failed = !loadedParts.current.has(part);
+    setLoadFailed(previous => ({ ...previous, [part]: failed }));
+  }, []);
+
+  const refreshRecipes = useCallback(async () => {
+    const recipesRequest = ++latestRecipesRequest.current;
+    const data = await api.recipes.getAll().catch(() => null);
+    if (recipesRequest !== latestRecipesRequest.current) return;
+    if (data) setRecipes(data);
+    finishPart('recipes', data !== null);
+  }, [finishPart]);
+
+  const refreshMeals = useCallback(async () => {
+    if (!user) return;
+    const data = await api.meals.getAll().catch(() => null);
+    if (activeUserId.current !== user.userId) return;
+    if (data) setUserMeals(data);
+    finishPart('meals', data !== null);
+  }, [user, finishPart]);
+
+  const refreshShoppingList = useCallback(async () => {
+    if (!user) return;
+    const [items, listRecipes] = await Promise.all([
+      api.shoppingList.getItems().catch(() => null),
+      api.shoppingList.getRecipes().catch(() => null),
+    ]);
+    if (activeUserId.current !== user.userId) return;
+    if (items) setShoppingList(items);
+    if (listRecipes) setShoppingListRecipes(uniqueListRecipes(listRecipes));
+    finishPart('shoppingList', items !== null);
+    finishPart('shoppingListRecipes', listRecipes !== null);
+  }, [user, finishPart]);
 
   const loadAll = useCallback(async () => {
-    const recipesRequest = ++latestRecipesRequest.current;
-    if (!user) { 
-      setLoading(false); 
+    const userId = user?.userId ?? null;
+    if (activeUserId.current !== userId) {
+      activeUserId.current = userId;
+      latestRecipesRequest.current++;
+      loadedParts.current.clear();
+      setLoadFailed(NO_FAILURES);
       setProfile(null);
-      setProfileFetch('loading');
       setRecipes([]);
       setUserMeals([]);
       setShoppingList([]);
-      return; 
+      setShoppingListRecipes([]);
+    }
+    setProfileFetch('loading');
+    if (!user) {
+      setLoading(false);
+      return;
     }
 
     setLoading(true);
-    setProfileFetch('loading');
-    try {
-      const [
-        profileResult,
-        recipesRes,
-        mealsRes,
-        slRes,
-        slrRes
-      ] = await Promise.all([
-        fetchProfile(),
-        api.recipes.getAll().catch(() => []),
-        api.meals.getAll().catch(() => []),
-        api.shoppingList.getItems().catch(() => []),
-        api.shoppingList.getRecipes().catch(() => []),
-      ]);
-
-      if (profileResult.fetch === 'loaded') {
-        setProfile(parseProfileJSON(profileResult.data) ?? null);
-      }
-      setProfileFetch(profileResult.fetch);
-      if (recipesRequest === latestRecipesRequest.current) setRecipes(recipesRes);
-      setUserMeals(mealsRes);
-      setShoppingList(slRes);
-
-      if (slrRes && slrRes.length > 0) {
-        const mappedRecipes = slrRes.map((r: any) => ({ ...r.recipe, portions: r.portions })).filter(Boolean);
-        const uniqueSrc = Array.from(new Map(mappedRecipes.map((r: any) => [r.id, r])).values());
-        setShoppingListRecipes(uniqueSrc);
-      } else {
-        setShoppingListRecipes([]);
-      }
-    } catch (err) {
-      console.error("Error loading application data:", err);
-    } finally {
-      setLoading(false);
+    const [profileResult] = await Promise.all([fetchProfile(), refreshRecipes(), refreshMeals(), refreshShoppingList()]);
+    if (activeUserId.current !== userId) return;
+    if (profileResult.fetch === 'loaded') {
+      setProfile(parseProfileJSON(profileResult.data) ?? null);
     }
-  }, [user]);
+    setProfileFetch(profileResult.fetch);
+    setLoading(false);
+  }, [user, refreshRecipes, refreshMeals, refreshShoppingList]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -166,39 +196,10 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
     return saved;
   }, []);
 
-  const refreshRecipes = useCallback(async () => {
-    const recipesRequest = ++latestRecipesRequest.current;
-    const data = await api.recipes.getAll().catch(() => null);
-    if (data && recipesRequest === latestRecipesRequest.current) setRecipes(data);
-  }, []);
-
   const upsertRecipe = useCallback((recipe: RecipeSummary) => {
     setRecipes(current => sortRecipes([...current.filter(known => known.id !== recipe.id), recipe], 'name', []));
     void refreshRecipes();
   }, [refreshRecipes]);
-
-  const refreshMeals = useCallback(async () => {
-    if (!user) return;
-    const data = await api.meals.getAll().catch(() => []);
-    setUserMeals(data);
-  }, [user]);
-
-  const refreshShoppingList = useCallback(async () => {
-    if (!user) return;
-    const [slRes, slrRes] = await Promise.all([
-      api.shoppingList.getItems().catch(() => []),
-      api.shoppingList.getRecipes().catch(() => [])
-    ]);
-
-    setShoppingList(slRes);
-    if (slrRes && slrRes.length > 0) {
-       const mappedRecipes = slrRes.map((r: any) => ({ ...r.recipe, portions: r.portions })).filter(Boolean);
-       const uniqueSrc = Array.from(new Map(mappedRecipes.map((r: any) => [r.id, r])).values());
-       setShoppingListRecipes(uniqueSrc);
-    } else {
-       setShoppingListRecipes([]);
-    }
-  }, [user]);
 
   const getConsumedForDay = useCallback((date: string, excludedMealId?: string | null) => {
     const visibleMealsList = profileMealTypes(profile).filter(meal => meal.visible).map(meal => meal.id);
@@ -248,7 +249,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   return (
     <AppDataContext.Provider value={{
       user, profile, profileStatus, recipes, userMeals, shoppingList, shoppingListRecipes,
-      loading, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
+      loading, loadFailed, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>
       {children}

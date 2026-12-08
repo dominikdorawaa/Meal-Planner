@@ -170,7 +170,7 @@ async function request<T>(
     });
 
     if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         if (getToken()) {
           clearSession();
           window.dispatchEvent(new Event('auth-change'));

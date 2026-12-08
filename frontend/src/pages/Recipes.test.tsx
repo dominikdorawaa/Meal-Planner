@@ -9,6 +9,7 @@ const data = vi.hoisted(() => ({
   userMeals: [] as unknown[],
   user: null,
   loading: false,
+  loadFailed: { recipes: false },
   refreshRecipes: vi.fn(),
 }));
 
@@ -78,6 +79,7 @@ function heart(name: string, saved: boolean) {
 
 beforeEach(() => {
   data.userMeals = [];
+  data.loadFailed = { recipes: false };
   data.refreshRecipes = vi.fn().mockResolvedValue(undefined);
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
   api.recipes.unsave = vi.fn().mockResolvedValue(undefined);
@@ -618,5 +620,20 @@ describe('Recipes imports waiting for review', () => {
     await waitFor(() => expect(api.recipeImports.list).toHaveBeenCalled());
     expect(screen.queryByText(t('recipeForm.importDismissed'))).toBeNull();
     expect(screen.queryByRole('region', { name: t('recipeImports.title') })).toBeNull();
+  });
+});
+
+describe('Recipes that could not be loaded', () => {
+  it('offers a retry instead of an empty list', async () => {
+    data.loadFailed = { recipes: true };
+    renderRecipes([]);
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.recipes'));
+    expect(screen.queryByText(t('recipes.empty.mine'))).toBeNull();
+    expect(screen.queryByText(t('recipes.count.many', { count: 0 }))).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') }));
+
+    await waitFor(() => expect(data.refreshRecipes).toHaveBeenCalledOnce());
   });
 });

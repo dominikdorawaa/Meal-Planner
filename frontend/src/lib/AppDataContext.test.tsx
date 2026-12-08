@@ -39,6 +39,7 @@ function AppDataProbe({ changes = {}, date = '2026-10-17', excludedMealId, onErr
       <p data-testid="status">{data.profileStatus}</p>
       <p data-testid="profile">{JSON.stringify(data.profile)}</p>
       <p data-testid="counts">{`recipes ${data.recipes.length}, meals ${data.userMeals.length}, items ${data.shoppingList.length}, list recipes ${data.shoppingListRecipes.map(recipe => `${recipe.id}x${recipe.portions}`).join(' ')}`}</p>
+      <p data-testid="failed">{Object.entries(data.loadFailed).filter(([, failed]) => failed).map(([part]) => part).join(' ')}</p>
       <p data-testid="consumed">{JSON.stringify(data.getConsumedForDay(date, excludedMealId))}</p>
       <button onClick={() => data.saveProfile(changes).catch(onError)}>Save</button>
       <button onClick={() => data.refreshProfile()}>Refresh profile</button>
@@ -100,7 +101,7 @@ describe('AppDataProvider loading', () => {
     expect(text('counts')).toBe('recipes 1, meals 2, items 1, list recipes r1x3 r2x1')
   })
 
-  it('keeps going with empty data when requests fail or the profile is broken', async () => {
+  it('reports every part that could not be loaded, also with a broken profile', async () => {
     mocks.getProfile.mockResolvedValue({ target_kcal: 2000, meal_config: '{broken', visible_meals: '[broken' })
     mocks.getRecipes.mockRejectedValue(new Error('down'))
     mocks.getMeals.mockRejectedValue(new Error('down'))
@@ -111,6 +112,70 @@ describe('AppDataProvider loading', () => {
 
     expect(JSON.parse(text('profile') ?? '')).toEqual({ target_kcal: 2000, meal_config: '{broken', visible_meals: '[broken' })
     expect(text('counts')).toBe('recipes 0, meals 0, items 0, list recipes ')
+    expect(text('failed')).toBe('recipes meals shoppingList shoppingListRecipes')
+  })
+
+  it('reports no failure for data that is really empty', async () => {
+    renderProvider()
+    await waitForLoad()
+
+    expect(text('failed')).toBe('')
+  })
+
+  it('clears a reported failure once refreshing that part succeeds', async () => {
+    mocks.getMeals.mockRejectedValueOnce(new Error('down'))
+    renderProvider()
+    await waitForLoad()
+    expect(text('failed')).toBe('meals')
+    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh meals' }))
+
+    await waitFor(() => expect(text('failed')).toBe(''))
+    expect(text('counts')).toContain('meals 1')
+  })
+
+  it.each(['Reload', 'Refresh everything'])('keeps the loaded data when a later request fails (%s)', async (action) => {
+    mocks.getRecipes.mockResolvedValue([{ id: 'r1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }])
+    mocks.getShoppingRecipes.mockResolvedValue([{ recipe: { id: 'r1' }, portions: 2 }])
+    renderProvider()
+    await waitForLoad()
+    for (const request of [mocks.getRecipes, mocks.getMeals, mocks.getShoppingItems, mocks.getShoppingRecipes]) {
+      request.mockRejectedValue(new Error('down'))
+    }
+
+    const buttons = action === 'Reload' ? ['Reload'] : ['Refresh recipes', 'Refresh meals', 'Refresh shopping list']
+    await act(async () => buttons.forEach(name => fireEvent.click(screen.getByRole('button', { name }))))
+    await waitForLoad()
+
+    expect(mocks.getMeals).toHaveBeenCalledTimes(2)
+    expect(text('counts')).toBe('recipes 1, meals 1, items 1, list recipes r1x2')
+    expect(text('failed')).toBe('')
+  })
+
+  it('never shows the data of the previous user when loading fails for the next one', async () => {
+    mocks.getRecipes.mockResolvedValue([{ id: 'r1' }])
+    mocks.getMeals.mockResolvedValue([{ id: 'm1' }])
+    mocks.getShoppingItems.mockResolvedValue([{ id: 'i1' }])
+    mocks.getShoppingRecipes.mockResolvedValue([{ recipe: { id: 'r1' }, portions: 2 }])
+    const view = (currentUser: typeof user) => <AppDataProvider user={currentUser} onLogout={() => {}}><AppDataProbe /></AppDataProvider>
+    const { rerender } = render(view(user))
+    await waitForLoad()
+    let finishLate: (meals: unknown[]) => void = () => {}
+    mocks.getMeals.mockReturnValueOnce(new Promise(resolve => { finishLate = resolve }))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh meals' }))
+    for (const request of [mocks.getProfile, mocks.getRecipes, mocks.getMeals, mocks.getShoppingItems, mocks.getShoppingRecipes]) {
+      request.mockRejectedValue(new Error('down'))
+    }
+
+    rerender(view({ ...user, userId: 'user-2' }))
+    await waitFor(() => expect(text('failed')).toBe('recipes meals shoppingList shoppingListRecipes'))
+    await act(async () => finishLate([{ id: 'm1' }]))
+
+    expect(text('counts')).toBe('recipes 0, meals 0, items 0, list recipes ')
+    expect(text('profile')).toBe('null')
   })
 
   it('is ready when the profile has a calorie goal', async () => {

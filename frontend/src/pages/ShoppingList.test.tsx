@@ -26,6 +26,7 @@ const MEALS = [
 const APP_DATA = {
   shoppingList: [] as unknown[],
   shoppingListRecipes: [] as unknown[],
+  loadFailed: { shoppingList: false, shoppingListRecipes: false },
   refreshShoppingList: mocks.refreshShoppingList,
   setShoppingList: vi.fn(),
   userMeals: MEALS,
@@ -86,6 +87,7 @@ afterEach(() => {
   localStorage.clear();
   APP_DATA.shoppingListRecipes = [];
   APP_DATA.shoppingList = [];
+  APP_DATA.loadFailed = { shoppingList: false, shoppingListRecipes: false };
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -664,5 +666,31 @@ describe('ShoppingList departments', () => {
     fireEvent.click(sheet().getByRole('button', { name: t('shopping.close') }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('ShoppingList that could not be loaded', () => {
+  it('offers a retry instead of an empty list and blocks clearing it', async () => {
+    APP_DATA.loadFailed = { shoppingList: true, shoppingListRecipes: false };
+    renderPage();
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.shopping'));
+    expect(screen.queryByText(t('shopping.empty'))).toBeNull();
+    expect((screen.getByRole('button', { name: t('shopping.clearConfirm') }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') }));
+
+    await waitFor(() => expect(mocks.refreshShoppingList).toHaveBeenCalledOnce());
+  });
+
+  it('keeps showing products when only the recipes of the list failed', () => {
+    APP_DATA.loadFailed = { shoppingList: false, shoppingListRecipes: true };
+    renderPage();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('shopping.viewRecipes') }));
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText(t('shopping.noSourceRecipes'))).toBeNull();
   });
 });
