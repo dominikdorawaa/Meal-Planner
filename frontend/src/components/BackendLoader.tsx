@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { t } from '../i18n';
 
 export function BackendLoader() {
   const [isLoading, setIsLoading] = useState(false);
@@ -43,9 +44,9 @@ export function BackendLoader() {
       <div className="bg-surface rounded-2xl p-6 md:p-8 max-w-sm w-full shadow-2xl flex flex-col items-center text-center space-y-4">
         <Loader2 className="w-12 h-12 text-primary animate-spin" />
         <div>
-          <h3 className="font-headline text-xl text-on-surface mb-2">Trwa uruchamianie serwera...</h3>
+          <h3 className="font-headline text-xl text-on-surface mb-2">{t('backendLoader.title')}</h3>
           <p className="text-on-surface-variant text-sm mb-4">
-            Korzystamy z darmowego hostingu. Rozruch serwera może potrwać do 4 minut. Prosimy o cierpliwość.
+            {t('backendLoader.text')}
           </p>
           <div className="font-headline text-3xl text-primary font-bold tracking-widest tabular-nums">
             {formatTime(elapsed)}
