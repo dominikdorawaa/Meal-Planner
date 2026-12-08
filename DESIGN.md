@@ -154,7 +154,7 @@ Głębię buduje jasność tła, nie cienie: kolejne poziomy `surface-container-
 - Nagłówki dni, pas dzisiejszego dnia, podświetlony nagłówek: 22 px.
 - Arkusz od dołu: 28 px na górnych rogach.
 - Pastylki, kółka dat i przyciski ikon: w pełni zaokrąglone.
-- Ikona aplikacji: litera C ułożona z sześciu talerzy, z liściem w prawym górnym rogu, na granatowym tle. Ten sam liść, z ciemnym obrysem, oznacza dzień, w którym plan spełnia cel.
+- Ikona aplikacji: litera M ułożona z ośmiu talerzy, z liściem w prawym górnym rogu, na granatowym tle. Ten sam liść, z ciemnym obrysem, oznacza dzień, w którym plan spełnia cel.
 
 ## Components
 
