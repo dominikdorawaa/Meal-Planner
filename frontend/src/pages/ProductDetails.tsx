@@ -3,7 +3,7 @@ import { useLocation, useParams, useNavigate, useSearchParams } from 'react-rout
 import { api, type Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { productDisplayName } from '../lib/productName';
-import { canEditProduct, isCalendoriesProduct, isOwnItem, isUnverified } from '../lib/productPermissions';
+import { canEditProduct, isMealoriesProduct, isOwnItem, isUnverified } from '../lib/productPermissions';
 import { NutritionSummary } from '../components/NutritionSummary';
 import { ItemBadges } from '../components/FoodRows';
 import { OPEN_HEADER_CLASS, OutsidePressLayer } from '../components/OutsidePressLayer';
@@ -276,7 +276,7 @@ export function ProductDetails() {
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13.5px] text-on-surface-variant">
             <span>{per100}</span>
             <span className="empty:hidden">
-              <ItemBadges own={own} unverified={isUnverified(product)} calendories={isCalendoriesProduct(product)} />
+              <ItemBadges own={own} unverified={isUnverified(product)} mealories={isMealoriesProduct(product)} />
             </span>
           </div>
         </div>

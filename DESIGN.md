@@ -1,5 +1,5 @@
 ---
-name: Calendories
+name: Mealories
 description: Planer posiłków z kaloriami i makro, projektowany najpierw na telefon, domyślnie w ciemnym motywie.
 colors:
   surface: "#0a0a0a"
@@ -104,13 +104,13 @@ components:
     textColor: "{colors.brand-plate}"
 ---
 
-# Calendories
+# Mealories
 
 ## Overview
 
-Calendories to planer posiłków na telefon: plan dnia z kaloriami i makroskładnikami, przepisy, produkty i lista zakupów. Interfejs ma pomagać szybko odpowiedzieć na dwa pytania: co jem w kolejne dni i ile mi jeszcze zostało. Domyślny jest ciemny motyw, a jasny używa tych samych ról kolorów z innymi wartościami (tokeny z prefiksem `light-`). Charakter jest spokojny i rzeczowy, z jednym zielonym akcentem i kolorami makro jako jedynym miejscem na żywsze barwy.
+Mealories to planer posiłków na telefon: plan dnia z kaloriami i makroskładnikami, przepisy, produkty i lista zakupów. Interfejs ma pomagać szybko odpowiedzieć na dwa pytania: co jem w kolejne dni i ile mi jeszcze zostało. Domyślny jest ciemny motyw, a jasny używa tych samych ról kolorów z innymi wartościami (tokeny z prefiksem `light-`). Charakter jest spokojny i rzeczowy, z jednym zielonym akcentem i kolorami makro jako jedynym miejscem na żywsze barwy.
 
-Nazwa łączy kalendarz i kalorie, ale produkt to planowanie jedzenia, nie kalendarz. Projekt świadomie unika siatek i kartek z kalendarza tam, gdzie mogłyby wzmacniać to skojarzenie.
+Nazwa łączy posiłek (meal) i kalorie (calories). Produkt to planowanie jedzenia, nie kalendarz. Projekt świadomie unika siatek i kartek z kalendarza tam, gdzie mogłyby budzić takie skojarzenie.
 
 ## Colors
 
@@ -128,7 +128,7 @@ Nazwa łączy kalendarz i kalorie, ale produkt to planowanie jedzenia, nie kalen
 - Tekst, etykiety i drobne wartości: Inter.
 - Liczby, które stoją obok siebie w kolumnach (kalorie, makro, kcal w kartach), używają cyfr tabelarycznych.
 - Długie wartości zmniejszają się stopniowo zamiast się ucinać (`fitTextClass` w `src/lib/fitText.ts`).
-- Napis „Calendories” to wordmark: „Cal” i „ories” w grubości 800, „end” w 400, w tym samym kolorze (`src/components/Wordmark.tsx`). Używany tylko tam, gdzie nazwa działa jak logo (logowanie), a w zwykłym tekście zostaje zwykłym słowem.
+- Napis „Mealories” to wordmark: „Meal” w grubości 800, „ories” w 400, w tym samym kolorze (`src/components/Wordmark.tsx`). Używany tylko tam, gdzie nazwa działa jak logo (logowanie), a w zwykłym tekście zostaje zwykłym słowem.
 
 ## Layout
 

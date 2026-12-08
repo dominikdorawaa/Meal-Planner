@@ -440,20 +440,20 @@ describe('ProductDetails saving and ownership', () => {
     }));
   });
 
-  it('marks Calendories base products', async () => {
+  it('marks Mealories base products', async () => {
     mocks.getProduct.mockResolvedValue({ ...BASE, source: 'BASIC', bar_code: null });
     renderDetails();
 
-    expect(await screen.findByText('Calendories')).toBeTruthy();
+    expect(await screen.findByText('Mealories')).toBeTruthy();
     expect(screen.queryByText('niezweryfikowany')).toBeNull();
   });
 
-  it('does not mark Open Food Facts products as Calendories products', async () => {
+  it('does not mark Open Food Facts products as Mealories products', async () => {
     mocks.getProduct.mockResolvedValue(BASE);
     renderDetails();
 
     await screen.findByRole('button', { name: t('product.menu') });
-    expect(screen.queryByText('Calendories')).toBeNull();
+    expect(screen.queryByText('Mealories')).toBeNull();
   });
 
   it('lets the author edit and delete their own product and shows its labels', async () => {

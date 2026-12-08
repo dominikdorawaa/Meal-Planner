@@ -1,4 +1,4 @@
-# Calendories
+# Mealories
 
 [![Backend](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/backend.yml/badge.svg)](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/backend.yml)
 [![Frontend](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/frontend.yml/badge.svg)](https://github.com/dominikdorawaa/Meal-Planner/actions/workflows/frontend.yml)
@@ -6,7 +6,7 @@
 
 **A phone-first meal planner that decides what you will eat, instead of logging what you already ate.**
 
-Calendories lets you compose the coming days from recipes and products, shows calories and macros per meal and per day against a personal target, and turns recipes into a shopping list. It is an installable PWA built with Spring Boot and React, deployed to production and used daily by its author.
+Mealories lets you compose the coming days from recipes and products, shows calories and macros per meal and per day against a personal target, and turns recipes into a shopping list. It is an installable PWA built with Spring Boot and React, deployed to production and used daily by its author.
 
 ## Features
 
