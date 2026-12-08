@@ -93,7 +93,7 @@ In `backend`:
 
 ```bash
 export OPENROUTER_API_KEY="example-key"
-./mvnw -q compile exec:java "-Dexec.mainClass=com.calendories.server.recipeimport.RecipeImportBenchmark" "-Dexec.args=--cases benchmark-cases --models google/gemini-2.5-flash-lite,anthropic/claude-haiku-5.5 --runs 2"
+./mvnw -q compile exec:java "-Dexec.mainClass=com.mealories.server.recipeimport.RecipeImportBenchmark" "-Dexec.args=--cases benchmark-cases --models google/gemini-2.5-flash-lite,anthropic/claude-haiku-5.5 --runs 2"
 ```
 
 Other options: `--output` (default `benchmark-results`), `--language` (default `pl`), `--timeout-seconds` (default 120) and `--max-requests` (default 200). The results folder is updated after every request and holds `summary.md` (reads, correct results, times, requests over the 30 s Heroku limit, cost per model), `results.csv` with every request, `review/` with each recipe as read by every model for checking by hand and `answers/` with the raw model answers.

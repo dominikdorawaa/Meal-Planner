@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-com.calendories.server.database.DatabaseUrlEnvironmentPostProcessor
+com.mealories.server.database.DatabaseUrlEnvironmentPostProcessor
