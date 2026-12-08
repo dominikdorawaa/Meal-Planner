@@ -6,6 +6,7 @@ import com.calendories.server.push.PushNotifier;
 import com.calendories.server.recipe.Recipe;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeService;
+import com.calendories.server.recipe.UploadMemory;
 import com.calendories.server.user.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,6 +73,7 @@ public class RecipeImportJobs {
     private final WebRecipeSource webSource;
     private final PdfRecipeSource pdfSource;
     private final PushNotifier notifier;
+    private final UploadMemory uploadMemory;
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
@@ -83,6 +85,7 @@ public class RecipeImportJobs {
                             RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
                             RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
                             WebRecipeSource webSource, PdfRecipeSource pdfSource, PushNotifier notifier,
+                            UploadMemory uploadMemory,
                             MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
                             @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
         this.userService = userService;
@@ -96,6 +99,7 @@ public class RecipeImportJobs {
         this.webSource = webSource;
         this.pdfSource = pdfSource;
         this.notifier = notifier;
+        this.uploadMemory = uploadMemory;
         this.messages = messages;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -106,12 +110,33 @@ public class RecipeImportJobs {
 
     public RecipeImportView submit(List<MultipartFile> files, String text, String link, String email) {
         UUID userId = userService.requireUser(email).getId();
-        Source source = source(files, text, link);
+        checkFiles(files);
+        checkLimits(userId, clock.instant());
+        UploadMemory.Reservation memory = uploadMemory.reserve(files);
+        try {
+            return submit(source(files, text, link), userId, email, memory);
+        } catch (RuntimeException exception) {
+            memory.close();
+            throw exception;
+        }
+    }
+
+    private RecipeImportView submit(Source source, UUID userId, String email, UploadMemory.Reservation memory) {
         Locale language = LocaleContextHolder.getLocale();
         RecipeImport created = reserve(userId, language, source.label());
+        Runnable task = () -> {
+            try (memory) {
+                run(created.getId(), source.loader(), userId, email, language);
+            }
+        };
         try {
-            worker.execute(() -> run(created.getId(), source.loader(), userId, email, language));
+            if (source.document()) {
+                worker.executeDocument(task);
+            } else {
+                worker.execute(task);
+            }
         } catch (RejectedExecutionException exception) {
+            memory.close();
             fail(created.getId(), INTERRUPTED);
             return view(repository.findById(created.getId()).orElse(created));
         }
@@ -123,24 +148,49 @@ public class RecipeImportJobs {
         ImportSource load(Duration timeLeft);
     }
 
-    private record Source(SourceLoader loader, String label) {
+    private record Source(SourceLoader loader, String label, boolean document) {
+    }
+
+    private static List<MultipartFile> uploaded(List<MultipartFile> files) {
+        return files == null ? List.of() : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+    }
+
+    private static void checkFiles(List<MultipartFile> files) {
+        List<MultipartFile> uploaded = uploaded(files);
+        if (uploaded.stream().noneMatch(RecipeImportJobs::isPdf)) {
+            RecipeImportService.checkPhotos(uploaded);
+            return;
+        }
+        if (uploaded.size() > 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
+        }
+        if (uploaded.getFirst().getSize() > PdfRecipeSource.MAX_PDF_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
+        }
+    }
+
+    private void checkLimits(UUID userId, Instant now) {
+        if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
+                now.minus(EXPIRY)) >= MAX_PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
+        }
+        quota.check(userId);
     }
 
     private Source source(List<MultipartFile> files, String text, String link) {
-        List<MultipartFile> uploaded = files == null ? List.of()
-                : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+        List<MultipartFile> uploaded = uploaded(files);
         boolean hasText = text != null && !text.isBlank();
         boolean hasLink = link != null && !link.isBlank();
         List<MultipartFile> pdfs = uploaded.stream().filter(RecipeImportJobs::isPdf).toList();
         if (!pdfs.isEmpty()) {
-            if (uploaded.size() > 1 || hasText || hasLink) {
+            if (hasText || hasLink) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
             }
             return pdf(pdfs.getFirst());
         }
         if (!hasLink) {
             ImportSource source = RecipeImportService.source(files, text);
-            return new Source(timeLeft -> source, null);
+            return new Source(timeLeft -> source, null, false);
         }
         if (!uploaded.isEmpty() || hasText) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
@@ -153,15 +203,12 @@ public class RecipeImportJobs {
         if (RecipeLinks.needsScreenshot(uri)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.SCREENSHOT_NEEDED);
         }
-        return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri));
+        return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri), true);
     }
 
     private Source pdf(MultipartFile file) {
-        if (file.getSize() > PdfRecipeSource.MAX_PDF_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
-        }
         byte[] content = content(file);
-        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()));
+        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()), true);
     }
 
     private static boolean isPdf(MultipartFile file) {
@@ -190,10 +237,7 @@ public class RecipeImportJobs {
 
     private synchronized RecipeImport reserve(UUID userId, Locale language, String sourceLabel) {
         Instant now = clock.instant();
-        if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
-                now.minus(EXPIRY)) >= MAX_PENDING) {
-            throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
-        }
+        checkLimits(userId, now);
         RecipeImportAttempt attempt = quota.start(userId);
         RecipeImport recipeImport = new RecipeImport(userId, attempt.getId(), language.toLanguageTag(), now);
         recipeImport.setSourceLabel(sourceLabel);

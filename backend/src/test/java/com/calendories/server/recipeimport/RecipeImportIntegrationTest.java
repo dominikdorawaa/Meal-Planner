@@ -298,6 +298,20 @@ class RecipeImportIntegrationTest {
     }
 
     @Test
+    void rejectsPhotosThatAreTooLargeTogether() throws Exception {
+        User user = saveUser();
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/recipe-imports");
+        for (int index = 0; index < 3; index++) {
+            request.file(new MockMultipartFile("files", "page.png", "image/png", Arrays.copyOf(PNG, 4 * 1024 * 1024)));
+        }
+
+        mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error").value("Zdjęcia są razem za duże. Maksymalny łączny rozmiar to 10 MB."));
+        verify(reader, never()).read(any(), any());
+    }
+
+    @Test
     void skipsPhotoWhenItCannotBeStored() throws Exception {
         User user = saveUser();
         when(reader.read(any(), any())).thenReturn(List.of(omelette(1)));

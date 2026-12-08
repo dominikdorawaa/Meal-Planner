@@ -3,7 +3,6 @@ package com.calendories.server.recipeimport;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -89,11 +88,10 @@ public class OpenRouterRecipeReader implements RecipeReader {
         }
         for (int index = 0; index < source.images().size(); index++) {
             ImportSource.Image image = source.images().get(index);
-            String data = "data:" + image.type().contentType() + ";base64," + Base64.getEncoder().encodeToString(image.content());
             if (source.images().size() > 1) {
                 parts.add(Map.of("type", "text", "text", "Image " + (index + 1)));
             }
-            parts.add(Map.of("type", "image_url", "image_url", Map.of("url", data)));
+            parts.add(Map.of("type", "image_url", "image_url", Map.of("url", new ImageDataUrl(image))));
         }
         return parts;
     }

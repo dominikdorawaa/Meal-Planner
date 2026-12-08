@@ -54,7 +54,7 @@ public class RecipeImportQuota {
                 appAvailable(dayStart));
     }
 
-    public synchronized RecipeImportAttempt start(UUID userId) {
+    public void check(UUID userId) {
         Instant dayStart = dayStart();
         if (!appAvailable(dayStart)) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE_TODAY);
@@ -66,6 +66,10 @@ public class RecipeImportQuota {
                 >= userDailyFailureLimit) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_FAILURES);
         }
+    }
+
+    public synchronized RecipeImportAttempt start(UUID userId) {
+        check(userId);
         return repository.save(new RecipeImportAttempt(userId, ImportAttemptStatus.PENDING, clock.instant()));
     }
 

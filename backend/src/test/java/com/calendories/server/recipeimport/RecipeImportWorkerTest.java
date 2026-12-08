@@ -22,6 +22,7 @@ class RecipeImportWorkerTest {
     void finishesRunningImportsAndDropsQueuedOnesWhenStopping() throws Exception {
         RecipeImportWorker worker = new RecipeImportWorker(1);
         CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch documentStarted = new CountDownLatch(1);
         AtomicInteger finished = new AtomicInteger();
         worker.execute(() -> {
             started.countDown();
@@ -29,12 +30,20 @@ class RecipeImportWorkerTest {
             finished.incrementAndGet();
         });
         worker.execute(finished::incrementAndGet);
+        worker.executeDocument(() -> {
+            documentStarted.countDown();
+            sleep();
+            finished.incrementAndGet();
+        });
+        assertThat(documentStarted.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 
         worker.stop();
 
-        assertThat(finished).hasValue(1);
+        assertThat(finished).hasValue(2);
         assertThatThrownBy(() -> worker.execute(finished::incrementAndGet))
+                .isInstanceOf(RejectedExecutionException.class);
+        assertThatThrownBy(() -> worker.executeDocument(finished::incrementAndGet))
                 .isInstanceOf(RejectedExecutionException.class);
     }
 
