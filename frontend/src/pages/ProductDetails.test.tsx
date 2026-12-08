@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProductDetails } from './ProductDetails';
 import { t } from '../i18n';
@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   deleteProduct: vi.fn(),
   user: { userId: 'user-1' } as { userId: string; role?: string } | null,
   profile: null as unknown,
+  userMeals: [] as unknown[],
   getConsumedForDay: vi.fn(),
 }));
 
@@ -45,6 +46,7 @@ vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     user: mocks.user,
     profile: mocks.profile,
+    userMeals: mocks.userMeals,
     refreshMeals: vi.fn().mockResolvedValue(undefined),
     getConsumedForDay: mocks.getConsumedForDay,
   }),
@@ -74,6 +76,7 @@ function openMenu() {
 
 beforeEach(() => {
   mocks.profile = null;
+  mocks.userMeals = [];
   mocks.getConsumedForDay.mockImplementation(() => ({ kcal: 0, protein: 0, fat: 0, carbs: 0 }));
   mocks.addMeal.mockResolvedValue({});
   mocks.updateMeal.mockResolvedValue({});
@@ -272,6 +275,37 @@ describe('ProductDetails measures', () => {
 
     await screen.findByText('plan screen');
     expect(mocks.updateMeal).toHaveBeenCalledWith('m1', { portions_consumed: 240, measure_code: null, measure_amount: null });
+  });
+
+  it('shows the saved amount at once for an item already loaded in the plan', async () => {
+    mocks.userMeals = [{ id: 'm1', portions_consumed: 240, measure_code: 'piece', measure_amount: 2 }];
+    mocks.getProduct.mockResolvedValue(BANANA);
+    renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
+
+    expect(await screen.findByLabelText(PIECES)).toHaveProperty('value', '2');
+    expect(mocks.getAllMeals).not.toHaveBeenCalled();
+  });
+
+  it('never shows the default amount while the plan item is still loading', async () => {
+    let finishMeals: (meals: unknown[]) => void = () => {};
+    mocks.getAllMeals.mockReturnValue(new Promise(resolve => { finishMeals = resolve; }));
+    mocks.getProduct.mockResolvedValue(withMeasures(SKYR, measure('package', 450)));
+    renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
+
+    await act(async () => {});
+    expect(screen.queryByDisplayValue('100')).toBeNull();
+
+    await act(async () => finishMeals([{ id: 'm1', portions_consumed: 450, measure_code: 'package', measure_amount: 1 }]));
+    expect(screen.getByLabelText(PACKAGES)).toHaveProperty('value', '1');
+  });
+
+  it('shows the product with its default amount when the plan item cannot be loaded', async () => {
+    mocks.getAllMeals.mockRejectedValue(new Error('offline'));
+    mocks.getProduct.mockResolvedValue(BANANA);
+    renderDetails('?selectDate=2026-10-17&selectType=lunch&mealId=m1');
+
+    expect(await screen.findByLabelText(PIECES)).toHaveProperty('value', '1');
+    expect(screen.getByRole('button', { name: t('recipeDetails.update') })).toHaveProperty('disabled', true);
   });
 
   it('opens a plan item in its saved grams when the measure weight has changed since', async () => {

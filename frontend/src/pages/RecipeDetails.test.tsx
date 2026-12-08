@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getAllMeals: vi.fn(),
   refreshMeals: vi.fn(),
   refreshRecipes: vi.fn(),
+  userMeals: [] as unknown[],
   announceDeletedRecipe: vi.fn(),
   profile: null as unknown,
   getConsumedForDay: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     user: { userId: 'user-1' },
     profile: mocks.profile,
+    userMeals: mocks.userMeals,
     refreshMeals: mocks.refreshMeals,
     refreshRecipes: mocks.refreshRecipes,
     getConsumedForDay: mocks.getConsumedForDay,
@@ -114,6 +116,7 @@ beforeEach(() => {
   mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 2, measure_code: 'g', measure_amount: 200 }]);
   mocks.refreshMeals.mockResolvedValue(undefined);
   mocks.refreshRecipes.mockResolvedValue(undefined);
+  mocks.userMeals = [];
 });
 
 afterEach(() => {
