@@ -8,7 +8,7 @@
 		<version>4.1.1</version>
 		<relativePath/>
 	</parent>
-	<groupId>com.calendories</groupId>
+	<groupId>com.mealories</groupId>
 	<artifactId>backend</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>backend</name>
@@ -21,7 +21,7 @@
 		<jsoup.version>1.23.2</jsoup.version>
 		<pdfbox.version>3.0.6</pdfbox.version>
 		<jacoco.version>0.8.15</jacoco.version>
-		<exec.mainClass>com.calendories.server.off.OffCandidatesExport</exec.mainClass>
+		<exec.mainClass>com.mealories.server.off.OffCandidatesExport</exec.mainClass>
 	</properties>
 
 	<dependencies>
