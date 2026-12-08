@@ -10,6 +10,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -41,6 +43,21 @@ class UploadMemoryTest {
 
         first.close();
         assertThatCode(() -> memory.reserve(files(10))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void letsASmallFileThroughWhileALargeOneWaits() throws Exception {
+        UploadMemory patient = new UploadMemory(DataSize.ofKilobytes(10), Duration.ofSeconds(20));
+        UploadMemory.Reservation running = patient.reserve(files(6));
+        Thread waiting = Thread.ofVirtual().start(() -> patient.reserve(files(7)));
+        while (waiting.getState() != Thread.State.TIMED_WAITING) {
+            Thread.sleep(5);
+        }
+
+        assertThat(CompletableFuture.supplyAsync(() -> patient.reserve(files(1))).get(5, TimeUnit.SECONDS)).isNotNull();
+
+        running.close();
+        assertThat(waiting.join(Duration.ofSeconds(5))).isTrue();
     }
 
     @Test

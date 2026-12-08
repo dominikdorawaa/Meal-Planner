@@ -1,5 +1,6 @@
 package com.calendories.server.filter;
 
+import com.calendories.server.handler.ApiException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -7,33 +8,48 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.LocaleResolver;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestSizeFilter extends OncePerRequestFilter {
 
     static final int MAX_BYTES = 256 * 1024;
     static final int SMALL_BYTES = 16 * 1024;
     static final int MAX_LARGE_REQUESTS = 4;
+    static final int MAX_WAITING_REQUESTS = 20;
+    static final String TOO_LARGE = "error.request-too-large";
+    static final String BUSY = "error.busy";
 
-    private final Semaphore largeRequests = new Semaphore(MAX_LARGE_REQUESTS, true);
+    private static final int BUFFER_SIZE = 8192;
+
+    private final Semaphore admitted = new Semaphore(MAX_WAITING_REQUESTS);
+    private final Semaphore processed = new Semaphore(MAX_LARGE_REQUESTS, true);
+    private final LocaleResolver localeResolver;
+    private final HandlerExceptionResolver exceptionResolver;
     private final Duration maxWait;
 
-    public RequestSizeFilter(@Value("${requests.max-wait:10s}") Duration maxWait) {
+    public RequestSizeFilter(LocaleResolver localeResolver,
+                             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
+                             @Value("${requests.max-wait:5s}") Duration maxWait) {
+        this.localeResolver = localeResolver;
+        this.exceptionResolver = exceptionResolver;
         this.maxWait = maxWait;
     }
 
@@ -47,50 +63,84 @@ public class RequestSizeFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_BYTES) {
-            response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
-            return;
-        }
-        if (request.getContentLengthLong() <= SMALL_BYTES && request.getHeader("Transfer-Encoding") == null) {
+        boolean unknownSize = request.getHeader("Transfer-Encoding") != null;
+        if (!unknownSize && request.getContentLengthLong() <= SMALL_BYTES) {
             filterChain.doFilter(request, response);
             return;
         }
-        byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);
-        if (body.length > MAX_BYTES) {
-            response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
+        int limit = request.getUserPrincipal() == null ? SMALL_BYTES : MAX_BYTES;
+        if (request.getContentLengthLong() > limit) {
+            reject(request, response, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE);
             return;
         }
-        if (body.length <= SMALL_BYTES) {
-            filterChain.doFilter(new ReadRequest(request, body), response);
-            return;
-        }
-        if (!startLargeRequest()) {
-            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+        if (!admitted.tryAcquire()) {
+            reject(request, response, HttpStatus.SERVICE_UNAVAILABLE, BUSY);
             return;
         }
         try {
-            filterChain.doFilter(new ReadRequest(request, body), response);
+            handleLarge(request, response, filterChain, limit);
         } finally {
-            largeRequests.release();
+            admitted.release();
         }
     }
 
-    private boolean startLargeRequest() {
+    private void handleLarge(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain,
+                             int limit) throws ServletException, IOException {
+        byte[] body = read(request.getInputStream(), limit);
+        if (body == null) {
+            reject(request, response, HttpStatus.REQUEST_TIMEOUT, BUSY);
+            return;
+        }
+        if (body.length > limit) {
+            reject(request, response, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE);
+            return;
+        }
+        if (!startProcessing()) {
+            reject(request, response, HttpStatus.SERVICE_UNAVAILABLE, BUSY);
+            return;
+        }
         try {
-            return largeRequests.tryAcquire(maxWait.toMillis(), TimeUnit.MILLISECONDS);
+            filterChain.doFilter(new BufferedRequest(request, body), response);
+        } finally {
+            processed.release();
+        }
+    }
+
+    private byte[] read(InputStream input, int limit) throws IOException {
+        long deadline = System.nanoTime() + maxWait.toNanos();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        byte[] buffer = new byte[BUFFER_SIZE];
+        int read;
+        while (body.size() <= limit && (read = input.read(buffer)) != -1) {
+            if (System.nanoTime() > deadline) {
+                return null;
+            }
+            body.write(buffer, 0, read);
+        }
+        return body.toByteArray();
+    }
+
+    private boolean startProcessing() {
+        try {
+            return processed.tryAcquire(maxWait.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return false;
         }
     }
 
-    private static final class ReadRequest extends HttpServletRequestWrapper {
+    private void reject(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String messageKey) {
+        LocaleContextHolder.setLocale(localeResolver.resolveLocale(request));
+        exceptionResolver.resolveException(request, response, null, new ApiException(status, messageKey));
+    }
+
+    private static final class BufferedRequest extends HttpServletRequestWrapper {
 
         private final ServletInputStream body;
 
-        ReadRequest(HttpServletRequest request, byte[] body) {
+        BufferedRequest(HttpServletRequest request, byte[] body) {
             super(request);
-            this.body = new ReadBody(body);
+            this.body = new BufferedBody(body);
         }
 
         @Override
@@ -99,11 +149,11 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         }
     }
 
-    private static final class ReadBody extends ServletInputStream {
+    private static final class BufferedBody extends ServletInputStream {
 
         private final ByteArrayInputStream content;
 
-        ReadBody(byte[] content) {
+        BufferedBody(byte[] content) {
             this.content = new ByteArrayInputStream(content);
         }
 

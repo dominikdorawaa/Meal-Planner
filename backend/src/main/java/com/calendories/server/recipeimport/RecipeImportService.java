@@ -63,6 +63,8 @@ public class RecipeImportService {
 
     public RecipeImportResult importRecipes(List<MultipartFile> files, String text, String email) {
         UUID userId = userService.requireUser(email).getId();
+        checkPhotos(files);
+        quota.check(userId);
         try (UploadMemory.Reservation memory = uploadMemory.reserve(files)) {
             return importRecipes(files, text, userId, email);
         }
@@ -184,19 +186,26 @@ public class RecipeImportService {
         if (images.isEmpty() && trimmed.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, SOURCE_MISSING);
         }
-        if (images.size() > MAX_IMAGES) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, TOO_MANY_IMAGES);
-        }
-        if (images.size() > 1 && images.stream().mapToLong(MultipartFile::getSize).sum() > MAX_TOTAL_IMAGE_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGES_TOO_LARGE);
-        }
+        checkPhotos(images);
         return new ImportSource(trimmed, images.stream().map(RecipeImportService::image).toList());
     }
 
-    private static ImportSource.Image image(MultipartFile file) {
-        if (file.getSize() > MAX_IMAGE_BYTES) {
+    static void checkPhotos(List<MultipartFile> images) {
+        if (images == null) {
+            return;
+        }
+        if (images.stream().filter(image -> !image.isEmpty()).count() > MAX_IMAGES) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, TOO_MANY_IMAGES);
+        }
+        if (images.stream().anyMatch(image -> image.getSize() > MAX_IMAGE_BYTES)) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGE_TOO_LARGE);
         }
+        if (images.stream().mapToLong(MultipartFile::getSize).sum() > MAX_TOTAL_IMAGE_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGES_TOO_LARGE);
+        }
+    }
+
+    private static ImportSource.Image image(MultipartFile file) {
         byte[] content = read(file);
         RecipeImageType type = RecipeImageType.detect(content)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, IMAGE_UNSUPPORTED));

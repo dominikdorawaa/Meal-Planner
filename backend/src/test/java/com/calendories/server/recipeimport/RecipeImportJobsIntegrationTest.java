@@ -11,6 +11,7 @@ import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
 import com.calendories.server.recipe.RecipeRepository;
 import com.calendories.server.recipe.RecipeStep;
+import com.calendories.server.recipe.UploadMemory;
 import com.calendories.server.user.User;
 import com.calendories.server.user.UserRepository;
 import com.calendories.server.user.UserRole;
@@ -35,9 +36,14 @@ import tools.jackson.databind.json.JsonMapper;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,11 +96,17 @@ class RecipeImportJobsIntegrationTest {
     @Autowired
     private RecipeImportJobs jobs;
 
+    @Autowired
+    private UploadMemory uploadMemory;
+
     @MockitoBean
     private RecipeReader reader;
 
     @MockitoBean
     private RecipeImageStorage storage;
+
+    @MockitoSpyBean
+    private RecipeImportWorker worker;
 
     @MockitoSpyBean
     private IngredientMatcher matcher;
@@ -235,6 +247,72 @@ class RecipeImportJobsIntegrationTest {
         awaitFinished(user, first);
         mockMvc.perform(authorized(delete(JOBS + "/" + first + "/recipes/0"), user)).andExpect(status().isNoContent());
         mockMvc.perform(submit(user, "4")).andExpect(status().isAccepted());
+    }
+
+    @Test
+    void freesUploadMemoryWhenTheImportCannotStart() throws Exception {
+        doThrow(new RejectedExecutionException()).when(worker).execute(any());
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            mockMvc.perform(submitPhotos(saveUser(), 2, 4 * 1024 * 1024))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.status").value("FAILED"));
+        }
+    }
+
+    @Test
+    void checksSizesAndLimitsBeforeWaitingForUploadMemory() throws Exception {
+        User limited = saveUser();
+        for (int index = 0; index < RecipeImportJobs.MAX_PENDING; index++) {
+            imports.save(new RecipeImport(limited.getId(), attempts.save(new RecipeImportAttempt(limited.getId(),
+                    ImportAttemptStatus.SUCCEEDED, Instant.now())).getId(), "pl", Instant.now()));
+        }
+        try (UploadMemory.Reservation everything = uploadMemory.reserve(
+                List.of(new MockMultipartFile("files", new byte[24 * 1024 * 1024])))) {
+            mockMvc.perform(submitPhotos(saveUser(), 3, 4 * 1024 * 1024)).andExpect(status().isPayloadTooLarge());
+            mockMvc.perform(submitPhotos(limited, 1, 1024)).andExpect(status().isConflict());
+            mockMvc.perform(submitPhotos(saveUser(), 1, 1024))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("Serwer jest teraz zajęty. Spróbuj za chwilę."));
+        }
+    }
+
+    @Test
+    void readsTwoDocumentsAtOnce() throws Exception {
+        CountDownLatch reading = new CountDownLatch(2);
+        CountDownLatch finish = new CountDownLatch(1);
+        AtomicInteger started = new AtomicInteger();
+        when(webSource.read(any(), any())).thenAnswer(invocation -> {
+            started.incrementAndGet();
+            reading.countDown();
+            finish.await();
+            return new ImportSource("Omelette", List.of());
+        });
+        when(reader.read(any(), any())).thenReturn(List.of(omelette(0)));
+        List<User> users = List.of(saveUser(), saveUser(), saveUser());
+        for (User user : users) {
+            mockMvc.perform(submitLink(user, "https://example.com/recipe")).andExpect(status().isAccepted());
+        }
+
+        assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+        Thread.sleep(200);
+        assertThat(started).hasValue(2);
+
+        finish.countDown();
+        for (User user : users) {
+            awaitFinished(user, imports.findAll().stream().filter(found -> found.getUserId().equals(user.getId()))
+                    .findFirst().orElseThrow().getId());
+        }
+        assertThat(started).hasValue(3);
+    }
+
+    private MockMultipartHttpServletRequestBuilder submitPhotos(User user, int count, int size) {
+        MockMultipartHttpServletRequestBuilder request = multipart(JOBS);
+        for (int index = 0; index < count; index++) {
+            request.file(new MockMultipartFile("files", "page.png", "image/png", Arrays.copyOf(PNG, size)));
+        }
+        request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(user.getId(), user.getEmail()));
+        return request;
     }
 
     @Test

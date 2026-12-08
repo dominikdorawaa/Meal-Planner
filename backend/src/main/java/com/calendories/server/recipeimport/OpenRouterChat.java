@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StreamUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -13,9 +14,11 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.OutputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 @Slf4j
@@ -80,13 +83,15 @@ public class OpenRouterChat {
             throw new RecipeReaderException(RecipeReaderException.Reason.FAILED, "No time left for OpenRouter");
         }
         RestClient client = timeLeft == null || timeLeft.compareTo(timeout) >= 0 ? restClient : client(baseUrl, timeLeft);
+        Map<String, Object> request = request(models, systemPrompt, userContent);
         String response;
         try {
             response = client.post()
                     .uri("/chat/completions")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(MAPPER.writeValueAsBytes(request(models, systemPrompt, userContent)))
+                    .contentLength(size(request))
+                    .body(output -> MAPPER.writeValue(StreamUtils.nonClosing(output), request))
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException exception) {
@@ -95,6 +100,22 @@ public class OpenRouterChat {
             throw new RecipeReaderException(RecipeReaderException.Reason.FAILED, exception);
         }
         return content(response);
+    }
+
+    private static long size(Map<String, Object> request) {
+        AtomicLong size = new AtomicLong();
+        MAPPER.writeValue(new OutputStream() {
+            @Override
+            public void write(int value) {
+                size.incrementAndGet();
+            }
+
+            @Override
+            public void write(byte[] content, int offset, int length) {
+                size.addAndGet(length);
+            }
+        }, request);
+        return size.get();
     }
 
     static Map<String, Object> request(List<String> models, String systemPrompt, Object userContent) {

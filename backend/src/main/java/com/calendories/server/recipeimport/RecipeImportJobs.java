@@ -36,6 +36,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -46,6 +48,7 @@ public class RecipeImportJobs {
     static final Duration EXPIRY = Duration.ofDays(7);
     static final Duration UNDO_WINDOW = Duration.ofHours(1);
     static final int MAX_PENDING = 3;
+    static final int MAX_DOCUMENTS = 2;
     static final List<RecipeImportStatus> PENDING = List.of(RecipeImportStatus.QUEUED, RecipeImportStatus.READING,
             RecipeImportStatus.MATCHING, RecipeImportStatus.READY);
     static final String TOO_MANY_PENDING = "recipe-import.too-many-pending";
@@ -77,6 +80,7 @@ public class RecipeImportJobs {
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
+    private final Semaphore documents = new Semaphore(MAX_DOCUMENTS, true);
     private final Duration timeBudget;
     private final Clock clock;
     private final Instant bootedAt;
@@ -110,6 +114,8 @@ public class RecipeImportJobs {
 
     public RecipeImportView submit(List<MultipartFile> files, String text, String link, String email) {
         UUID userId = userService.requireUser(email).getId();
+        checkFiles(files);
+        checkLimits(userId, clock.instant());
         UploadMemory.Reservation memory = uploadMemory.reserve(files);
         try {
             return submit(source(files, text, link), userId, email, memory);
@@ -144,14 +150,62 @@ public class RecipeImportJobs {
     private record Source(SourceLoader loader, String label) {
     }
 
+    private static List<MultipartFile> uploaded(List<MultipartFile> files) {
+        return files == null ? List.of() : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+    }
+
+    private static void checkFiles(List<MultipartFile> files) {
+        List<MultipartFile> uploaded = uploaded(files);
+        if (uploaded.stream().noneMatch(RecipeImportJobs::isPdf)) {
+            RecipeImportService.checkPhotos(uploaded);
+            return;
+        }
+        if (uploaded.size() > 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
+        }
+        if (uploaded.getFirst().getSize() > PdfRecipeSource.MAX_PDF_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
+        }
+    }
+
+    private void checkLimits(UUID userId, Instant now) {
+        if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
+                now.minus(EXPIRY)) >= MAX_PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
+        }
+        quota.check(userId);
+    }
+
+    private SourceLoader inTurn(SourceLoader loader) {
+        return timeLeft -> {
+            long deadline = System.nanoTime() + timeLeft.toNanos();
+            if (!startDocument(timeLeft)) {
+                throw new ImportSourceException(TIMED_OUT);
+            }
+            try {
+                return loader.load(Duration.ofNanos(deadline - System.nanoTime()));
+            } finally {
+                documents.release();
+            }
+        };
+    }
+
+    private boolean startDocument(Duration timeLeft) {
+        try {
+            return documents.tryAcquire(timeLeft.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     private Source source(List<MultipartFile> files, String text, String link) {
-        List<MultipartFile> uploaded = files == null ? List.of()
-                : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
+        List<MultipartFile> uploaded = uploaded(files);
         boolean hasText = text != null && !text.isBlank();
         boolean hasLink = link != null && !link.isBlank();
         List<MultipartFile> pdfs = uploaded.stream().filter(RecipeImportJobs::isPdf).toList();
         if (!pdfs.isEmpty()) {
-            if (uploaded.size() > 1 || hasText || hasLink) {
+            if (hasText || hasLink) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
             }
             return pdf(pdfs.getFirst());
@@ -171,15 +225,12 @@ public class RecipeImportJobs {
         if (RecipeLinks.needsScreenshot(uri)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.SCREENSHOT_NEEDED);
         }
-        return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri));
+        return new Source(inTurn(timeLeft -> webSource.read(uri, timeLeft)), RecipeLinks.label(uri));
     }
 
     private Source pdf(MultipartFile file) {
-        if (file.getSize() > PdfRecipeSource.MAX_PDF_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, PdfRecipeSource.PDF_TOO_LARGE);
-        }
         byte[] content = content(file);
-        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()));
+        return new Source(inTurn(timeLeft -> pdfSource.read(content, null, timeLeft)), fileLabel(file.getOriginalFilename()));
     }
 
     private static boolean isPdf(MultipartFile file) {
@@ -208,10 +259,7 @@ public class RecipeImportJobs {
 
     private synchronized RecipeImport reserve(UUID userId, Locale language, String sourceLabel) {
         Instant now = clock.instant();
-        if (repository.countByUserIdAndResolvedAtIsNullAndStatusInAndCreatedAtGreaterThan(userId, PENDING,
-                now.minus(EXPIRY)) >= MAX_PENDING) {
-            throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_PENDING);
-        }
+        checkLimits(userId, now);
         RecipeImportAttempt attempt = quota.start(userId);
         RecipeImport recipeImport = new RecipeImport(userId, attempt.getId(), language.toLanguageTag(), now);
         recipeImport.setSourceLabel(sourceLabel);
