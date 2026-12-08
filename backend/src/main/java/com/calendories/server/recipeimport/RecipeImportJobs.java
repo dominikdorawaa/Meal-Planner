@@ -6,6 +6,7 @@ import com.calendories.server.push.PushNotifier;
 import com.calendories.server.recipe.Recipe;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeService;
+import com.calendories.server.recipe.UploadMemory;
 import com.calendories.server.user.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,6 +73,7 @@ public class RecipeImportJobs {
     private final WebRecipeSource webSource;
     private final PdfRecipeSource pdfSource;
     private final PushNotifier notifier;
+    private final UploadMemory uploadMemory;
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
@@ -83,6 +85,7 @@ public class RecipeImportJobs {
                             RecipeImportRepository repository, RecipeImportAttemptRepository attempts,
                             RecipeService recipeService, RecipeImageStorage storage, RecipeImportWorker worker,
                             WebRecipeSource webSource, PdfRecipeSource pdfSource, PushNotifier notifier,
+                            UploadMemory uploadMemory,
                             MessageSource messages, JsonMapper mapper, PlatformTransactionManager transactionManager,
                             @Value("${recipe-import.time-budget:45s}") Duration timeBudget) {
         this.userService = userService;
@@ -96,6 +99,7 @@ public class RecipeImportJobs {
         this.webSource = webSource;
         this.pdfSource = pdfSource;
         this.notifier = notifier;
+        this.uploadMemory = uploadMemory;
         this.messages = messages;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -106,12 +110,26 @@ public class RecipeImportJobs {
 
     public RecipeImportView submit(List<MultipartFile> files, String text, String link, String email) {
         UUID userId = userService.requireUser(email).getId();
-        Source source = source(files, text, link);
+        UploadMemory.Reservation memory = uploadMemory.reserve(files);
+        try {
+            return submit(source(files, text, link), userId, email, memory);
+        } catch (RuntimeException exception) {
+            memory.close();
+            throw exception;
+        }
+    }
+
+    private RecipeImportView submit(Source source, UUID userId, String email, UploadMemory.Reservation memory) {
         Locale language = LocaleContextHolder.getLocale();
         RecipeImport created = reserve(userId, language, source.label());
         try {
-            worker.execute(() -> run(created.getId(), source.loader(), userId, email, language));
+            worker.execute(() -> {
+                try (memory) {
+                    run(created.getId(), source.loader(), userId, email, language);
+                }
+            });
         } catch (RejectedExecutionException exception) {
+            memory.close();
             fail(created.getId(), INTERRUPTED);
             return view(repository.findById(created.getId()).orElse(created));
         }

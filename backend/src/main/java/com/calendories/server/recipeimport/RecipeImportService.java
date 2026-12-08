@@ -3,6 +3,7 @@ package com.calendories.server.recipeimport;
 import com.calendories.server.handler.ApiException;
 import com.calendories.server.recipe.RecipeImageStorage;
 import com.calendories.server.recipe.RecipeImageType;
+import com.calendories.server.recipe.UploadMemory;
 import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,12 +31,14 @@ import java.util.concurrent.TimeoutException;
 public class RecipeImportService {
 
     static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+    static final long MAX_TOTAL_IMAGE_BYTES = 10L * 1024 * 1024;
     static final int MAX_IMAGES = 5;
     static final int MAX_TEXT_LENGTH = 20_000;
     static final Duration TIME_BUDGET = Duration.ofSeconds(25);
     static final String SOURCE_MISSING = "recipe-import.source-missing";
     static final String TEXT_TOO_LONG = "recipe-import.text-too-long";
     static final String IMAGE_TOO_LARGE = "recipe-import.image-too-large";
+    static final String IMAGES_TOO_LARGE = "recipe-import.images-too-large";
     static final String TOO_MANY_IMAGES = "recipe-import.too-many-images";
     static final String IMAGE_UNSUPPORTED = "recipe-import.image-unsupported";
     static final String NO_RECIPE = "recipe-import.no-recipe";
@@ -52,6 +55,7 @@ public class RecipeImportService {
     private final IngredientMatcher matcher;
     private final RecipeImageStorage storage;
     private final WebRecipeSource webSource;
+    private final UploadMemory uploadMemory;
 
     public ImportQuotaStatus quota(String email) {
         return quota.status(userService.requireUser(email).getId());
@@ -59,6 +63,12 @@ public class RecipeImportService {
 
     public RecipeImportResult importRecipes(List<MultipartFile> files, String text, String email) {
         UUID userId = userService.requireUser(email).getId();
+        try (UploadMemory.Reservation memory = uploadMemory.reserve(files)) {
+            return importRecipes(files, text, userId, email);
+        }
+    }
+
+    private RecipeImportResult importRecipes(List<MultipartFile> files, String text, UUID userId, String email) {
         ImportSource source = source(files, text);
         long deadline = System.nanoTime() + TIME_BUDGET.toNanos();
         RecipeImportAttempt attempt = quota.start(userId);
@@ -176,6 +186,9 @@ public class RecipeImportService {
         }
         if (images.size() > MAX_IMAGES) {
             throw new ApiException(HttpStatus.BAD_REQUEST, TOO_MANY_IMAGES);
+        }
+        if (images.size() > 1 && images.stream().mapToLong(MultipartFile::getSize).sum() > MAX_TOTAL_IMAGE_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, IMAGES_TOO_LARGE);
         }
         return new ImportSource(trimmed, images.stream().map(RecipeImportService::image).toList());
     }

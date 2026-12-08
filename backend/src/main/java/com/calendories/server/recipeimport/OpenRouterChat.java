@@ -86,7 +86,7 @@ public class OpenRouterChat {
                     .uri("/chat/completions")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(MAPPER.writeValueAsString(request(models, systemPrompt, userContent)))
+                    .body(MAPPER.writeValueAsBytes(request(models, systemPrompt, userContent)))
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException exception) {
