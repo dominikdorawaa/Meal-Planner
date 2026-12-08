@@ -7,7 +7,7 @@ import type { ImportQuota, RecipeImportJob, RecipeImportJobs } from './recipeImp
 const API_BASE_URL = import.meta.env.VITE_API_URL || (
   import.meta.env.MODE === 'development'
     ? 'http://localhost:8080'
-    : 'https://calendories-a6350b0423bd.herokuapp.com'
+    : 'https://api.mealories.com'
 );
 
 const TOKEN_KEY = 'mp_auth_token';
