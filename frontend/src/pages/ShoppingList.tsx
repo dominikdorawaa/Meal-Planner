@@ -95,11 +95,12 @@ function restoreAt(list: ShoppingItem[], target: ShoppingItem, index: number): S
 
 export function ShoppingList() {
   const navigate = useNavigate();
-  const { shoppingList, shoppingListRecipes, loadFailed, refreshShoppingList, setShoppingList, userMeals, recipes, profile } = useAppData();
+  const { shoppingList, shoppingListRecipes, loading, loadFailed, refreshShoppingList, setShoppingList, userMeals, recipes, profile } = useAppData();
   const items: ShoppingItem[] = shoppingList || [];
   const sourceRecipes: SourceRecipe[] = shoppingListRecipes || [];
   const [activeTab, setActiveTab] = useState<'products' | 'recipes'>('products');
   const tabFailed = activeTab === 'products' ? loadFailed.shoppingList : loadFailed.shoppingListRecipes;
+  const canClear = !loading && !loadFailed.shoppingList;
   const [grouped, setGrouped] = useState(readGrouped);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -297,7 +298,7 @@ export function ShoppingList() {
           <button
             type="button"
             onClick={() => setShowConfirm(true)}
-            disabled={loadFailed.shoppingList}
+            disabled={!canClear}
             aria-label={t('shopping.clearConfirm')}
             className="w-10 h-10 -my-1 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high active:scale-95 transition-colors disabled:opacity-40"
           >
@@ -468,6 +469,7 @@ export function ShoppingList() {
           title={t('shopping.clearQuestion')}
           description={t('shopping.clearText')}
           confirmLabel={t('shopping.clearConfirm')}
+          confirmDisabled={!canClear}
           onConfirm={clearList}
           onCancel={() => setShowConfirm(false)}
         />

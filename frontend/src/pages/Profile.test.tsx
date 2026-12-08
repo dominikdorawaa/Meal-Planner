@@ -3,9 +3,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { Profile } from './Profile';
 import { api } from '../lib/apiClient';
+import { t } from '../i18n';
 
 const mocks = vi.hoisted(() => ({
   profile: {} as Record<string, unknown> | null,
+  profileStatus: 'ready',
+  refreshProfile: vi.fn(),
   saveProfile: vi.fn(),
   user: { userId: 'user-1' } as { userId: string } | null,
 }));
@@ -21,6 +24,8 @@ vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     user: { userId: 'user-1', name: 'Ola', email: 'ola@example.com' },
     profile: mocks.profile,
+    profileStatus: mocks.profileStatus,
+    refreshProfile: mocks.refreshProfile,
     onLogout: vi.fn(),
     saveProfile: mocks.saveProfile,
   }),
@@ -76,6 +81,8 @@ function lastSaved() {
 
 beforeEach(() => {
   mocks.profile = { ...baseProfile };
+  mocks.profileStatus = 'ready';
+  mocks.refreshProfile.mockReset().mockResolvedValue(undefined);
   mocks.user = { userId: 'user-1' };
   mocks.saveProfile.mockReset().mockResolvedValue({});
 });
@@ -116,6 +123,44 @@ describe('Profile overview', () => {
     renderProfile();
 
     expect((await screen.findByText('90')).closest('button')?.textContent).toContain('80');
+  });
+});
+
+describe('Profile that is not loaded', () => {
+  const editableSettings = /Cel wagi|Dzienny cel|Masa ciała|Aktywność|Posiłki/;
+
+  it('hides the editable settings and offers a retry when loading failed', async () => {
+    mocks.profile = null;
+    mocks.profileStatus = 'failed';
+    renderProfile();
+    await act(async () => {});
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.profile'));
+    expect(screen.queryByRole('button', { name: editableSettings })).toBeNull();
+    expect(screen.getByRole('button', { name: new RegExp(t('settings.logout')) })).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: t('loadFailed.retry') })));
+
+    expect(mocks.refreshProfile).toHaveBeenCalledOnce();
+  });
+
+  it('hides the editable settings without an error while loading', async () => {
+    mocks.profile = null;
+    mocks.profileStatus = 'loading';
+    renderProfile();
+    await act(async () => {});
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: editableSettings })).toBeNull();
+  });
+
+  it('keeps the settings editable for an account without a profile', async () => {
+    mocks.profile = null;
+    mocks.profileStatus = 'needsOnboarding';
+    renderProfile();
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: /Cel wagi/ })).toBeTruthy();
   });
 });
 
