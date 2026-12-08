@@ -4,7 +4,6 @@ import { t } from '../i18n';
 
 export function BackendLoader() {
   const [isLoading, setIsLoading] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
     const handleLoading = (e: Event) => {
@@ -18,41 +17,11 @@ export function BackendLoader() {
     };
   }, []);
 
-  useEffect(() => {
-    let interval: number;
-    if (isLoading) {
-      setElapsed(0);
-      interval = window.setInterval(() => {
-        setElapsed(prev => prev + 1);
-      }, 1000);
-    } else {
-      setElapsed(0);
-    }
-    return () => window.clearInterval(interval);
-  }, [isLoading]);
-
   if (!isLoading) return null;
 
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
   return (
-    <div data-scroll-lock className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-surface rounded-2xl p-6 md:p-8 max-w-sm w-full shadow-2xl flex flex-col items-center text-center space-y-4">
-        <Loader2 className="w-12 h-12 text-primary animate-spin" />
-        <div>
-          <h3 className="font-headline text-xl text-on-surface mb-2">{t('backendLoader.title')}</h3>
-          <p className="text-on-surface-variant text-sm mb-4">
-            {t('backendLoader.text')}
-          </p>
-          <div className="font-headline text-3xl text-primary font-bold tracking-widest tabular-nums">
-            {formatTime(elapsed)}
-          </div>
-        </div>
-      </div>
+    <div role="status" aria-label={t('backendLoader.label')} className="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-none">
+      <Loader2 aria-hidden="true" className="w-12 h-12 text-primary animate-spin" />
     </div>
   );
 }

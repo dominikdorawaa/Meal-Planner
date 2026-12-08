@@ -1,8 +1,7 @@
 {
   "api.sessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
   "api.serverError": "Błąd serwera ({status})",
-  "backendLoader.title": "To trwa dłużej niż zwykle",
-  "backendLoader.text": "Czekamy na odpowiedź serwera.",
+  "backendLoader.label": "Ładowanie",
   "onboarding.profileSaveFailed": "Nie udało się zapisać profilu. Spróbuj ponownie za chwilę.",
   "install.title": "Zainstaluj aplikację",
   "install.iosHint": "W Safari stuknij Udostępnij, a potem Do ekranu początkowego",

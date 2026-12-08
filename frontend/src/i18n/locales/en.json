@@ -1,8 +1,7 @@
 {
   "api.sessionExpired": "Your session has expired. Please sign in again.",
   "api.serverError": "Server error ({status})",
-  "backendLoader.title": "This is taking longer than usual",
-  "backendLoader.text": "Waiting for the server to respond.",
+  "backendLoader.label": "Loading",
   "onboarding.profileSaveFailed": "Could not save your profile. Please try again in a moment.",
   "install.title": "Install the app",
   "install.iosHint": "In Safari, tap Share and then Add to Home Screen",
