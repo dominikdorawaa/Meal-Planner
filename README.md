@@ -26,16 +26,16 @@ Mealories lets you compose the coming days from recipes and products, shows calo
 | Backend    | Java 25, Spring Boot 4, Spring Security, JWT, Spring Data JPA, Flyway, PostgreSQL    |
 | Frontend   | React 19, TypeScript, Vite, Tailwind CSS, React Router, dnd-kit, vite-plugin-pwa      |
 | Testing    | JUnit 5, Spring Boot Test, Testcontainers, JaCoCo, Vitest, Testing Library           |
-| Delivery   | Docker Compose, GitHub Actions, Heroku (backend and database), Vercel (frontend)     |
+| Delivery   | Docker Compose, GitHub Actions, Heroku (backend and database), Cloudflare (frontend) |
 | Storage    | Supabase Storage for recipe images                                                  |
 
 ## Architecture
 
 ```
-React PWA (Vercel)  --REST + JWT-->  Spring Boot API (Heroku)  -->  PostgreSQL (Heroku)
-                                          |
-                                          +--> Open Food Facts API (barcode lookup)
-                                          +--> Supabase Storage (recipe images)
+React PWA (Cloudflare Pages)  --REST + JWT-->  Spring Boot API (Heroku)  -->  PostgreSQL (Heroku)
+                                                    |
+                                                    +--> Open Food Facts API (barcode lookup)
+                                                    +--> Supabase Storage (recipe images)
 ```
 
 The backend is organized by feature (`auth`, `meal`, `recipe`, `product`, `shoppinglist`, `user`, `off`), each with its own controller, service and repository. The frontend keeps screens in `pages`, reusable UI in `components` and pure, unit tested domain logic (nutrition, measures, plan dates, calorie target) in `lib`.
@@ -44,7 +44,7 @@ The backend is organized by feature (`auth`, `meal`, `recipe`, `product`, `shopp
 
 - **Data import pipeline.** A repeatable importer streams the multi-gigabyte Open Food Facts dump, keeps only products sold in Poland with a Polish name, valid nutrition values and a unique barcode, and reports skip reasons. It never duplicates, overwrites user products or restores deleted ones.
 - **Tested end to end.** Backend integration tests run against a real PostgreSQL in Testcontainers; the frontend has unit and component tests next to the code. Changes are held to at least 80% line coverage, and both reports are published by CI.
-- **Continuous delivery.** Every pull request runs backend tests and frontend type checks and tests. Merges to `main` deploy the frontend to Vercel, and the backend to Heroku only when backend code changed, followed by a health check.
+- **Continuous delivery.** Every pull request runs backend tests and frontend type checks and tests. Merges to `main` deploy only the changed parts: the backend to Heroku, followed by a health check, and the frontend to Cloudflare Pages.
 - **Safe schema evolution.** All schema and data changes go through versioned Flyway migrations that are never edited after release.
 - **Security.** Stateless JWT authentication with token refresh, role-based access (`USER`, `ADMIN`) and rate limiting of outgoing Open Food Facts requests.
 - **Internationalization.** The interface is translated (Polish by default, English available) while code and data stay in English.

@@ -6,10 +6,11 @@ Backend i baza działają na Heroku od 10 listopada 2026, wcześniej działały 
 
 | Część | Usługa |
 | --- | --- |
-| Backend | Heroku, aplikacja `calendories`, region `eu`, stack `container` (obraz z `heroku.yml` i `backend/Dockerfile`), jedno dyno Basic |
+| Backend | `https://api.mealories.com`, Heroku, aplikacja `calendories`, region `eu`, stack `container` (obraz z `heroku.yml` i `backend/Dockerfile`), jedno dyno Basic |
 | Baza danych | Heroku Postgres Essential-0 (limit 20 połączeń), adres w zmiennej `DATABASE_URL` |
 | Zdjęcia przepisów | Supabase Storage, bucket `recipe-images` (bez zmian) |
-| Frontend | Vercel, wdraża `main` automatycznie; adres API jest wpisany w `frontend/src/lib/apiClient.ts` |
+| Frontend | `https://mealories.com`, Cloudflare Pages, projekt `mealories`; adres API jest wpisany w `frontend/src/lib/apiClient.ts` |
+| Domena i DNS | Cloudflare, strefa `mealories.com` |
 | Wdrażanie | GitHub Actions, `.github/workflows/deploy.yml` |
 
 Budżet to kredyt studencki 13 USD miesięcznie: Basic kosztuje 7 USD, Essential-0 5 USD. Dlatego:
@@ -22,13 +23,37 @@ Pula połączeń backendu (`maximum-pool-size: 5`) mieści się w limicie bazy r
 
 ## Wdrażanie
 
-Workflow `deploy.yml` uruchamia się po pushu na `main` i ręcznie (Actions, Deploy, Run workflow). Gdy zmienił się `backend/` lub `heroku.yml`, uruchamia testy backendu, robi `git push` do Heroku, które buduje obraz, a potem czeka na `200` z `/health`. Wymaga sekretu repozytorium `HEROKU_API_KEY` z osobnej autoryzacji:
+Workflow `deploy.yml` uruchamia się po pushu na `main` i ręcznie (Actions, Deploy, Run workflow). Gdy zmienił się `backend/` lub `heroku.yml`, uruchamia testy backendu, robi `git push` do Heroku, które buduje obraz, a potem czeka na `200` z `/health`. Gdy zmienił się `frontend/`, uruchamia testy frontendu, buduje go i wysyła na Cloudflare Pages, ale dopiero po udanym wdrożeniu backendu lub gdy backend się nie zmienił. Uruchomienie ręczne wdraża obie części.
+
+Wdrożenie backendu wymaga sekretu repozytorium `HEROKU_API_KEY` z osobnej autoryzacji:
 
 ```bash
 heroku authorizations:create -d "GitHub Actions Calendories deploy"
 ```
 
 Autoryzację odwołuje `heroku authorizations:revoke <id>`.
+
+Wdrożenie frontendu wymaga sekretów `CLOUDFLARE_API_TOKEN` (token z jednym uprawnieniem `Account / Cloudflare Pages / Edit`) i `CLOUDFLARE_ACCOUNT_ID`.
+
+## Domena i Cloudflare
+
+Kolejność ma znaczenie: `api.mealories.com` musi działać, zanim frontend z tym adresem trafi na `main`.
+
+1. Adres API na Heroku (certyfikat ACM jest bezpłatny na dyno Basic):
+
+   ```bash
+   heroku domains:add api.mealories.com -a calendories
+   heroku certs:auto:enable -a calendories
+   heroku domains -a calendories
+   ```
+
+2. W Cloudflare rekord CNAME `api` na DNS Target z ostatniego polecenia, na początku bez proxy (DNS only). Gdy `heroku certs:auto -a calendories` pokaże `Cert issued`, ustaw SSL/TLS na Full (strict) i włącz proxy.
+3. „Always Use HTTPS” zostaje wyłączone. HTTP na HTTPS dla `api.mealories.com` przekierowuje osobna reguła (308) z wyjątkiem ścieżek `/.well-known/acme-challenge/`, których ACM używa do odnawiania certyfikatu.
+4. Reguła cache dla `api.mealories.com` wyłącza cache (Bypass cache), a Browser Cache TTL strefy ma wartość „Respect Existing Headers”, żeby przeglądarki od razu widziały nowy `sw.js`.
+5. Projekt Pages `mealories` typu Direct Upload, z gałęzią produkcyjną `main` i domeną `mealories.com`. `www` ma rekord z proxy i regułę przekierowania 301 na `https://mealories.com` z zachowaniem ścieżki i parametrów.
+6. `corsAllowedOrigins` na Heroku zawiera `https://mealories.com`. Podglądy `*.pages.dev` nie mają dostępu do API.
+
+Bezpośrednie wejście na podstronę, np. `/recipes`, otwiera aplikację, bo Pages bez pliku `404.html` zwraca `index.html` dla nieznanych ścieżek. Nie dodawaj reguły `/* /index.html 200` w `_redirects`, Cloudflare ignoruje ją jako pętlę.
 
 ## Jednorazowa konfiguracja Heroku
 
@@ -49,7 +74,7 @@ Zmienne konfiguracyjne:
 | `PORT` | ustawia Heroku |
 | `JWT_SECRET` | ta sama wartość co na Render, wtedy użytkownicy zostają zalogowani |
 | `JWT_EXPIRATION_MS` | opcjonalna, domyślnie 60 dni |
-| `CORSALLOWEDORIGINS` | adres frontendu, kilka adresów oddzielonych przecinkami; bez niej działa tylko `http://localhost:5173` |
+| `corsAllowedOrigins` | adres frontendu, kilka adresów oddzielonych przecinkami; bez niej działa tylko `http://localhost:5173` |
 | `SUPABASE_URL` | adres projektu Supabase do zapisu zdjęć |
 | `SUPABASE_SERVICE_ROLE_KEY` | klucz `service_role` z Supabase |
 | `SUPABASE_RECIPE_IMAGES_BUCKET` | opcjonalna, domyślnie `recipe-images` |
@@ -57,7 +82,7 @@ Zmienne konfiguracyjne:
 ```bash
 read -rs JWT_SECRET && export JWT_SECRET
 read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY
-heroku config:set -a calendories JWT_SECRET="$JWT_SECRET" SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY" SUPABASE_URL=https://twoj-projekt.supabase.co CORSALLOWEDORIGINS=https://twoj-frontend.example.com > /dev/null
+heroku config:set -a calendories JWT_SECRET="$JWT_SECRET" SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY" SUPABASE_URL=https://twoj-projekt.supabase.co corsAllowedOrigins=https://twoj-frontend.example.com > /dev/null
 ```
 
 Przekierowanie do `/dev/null` jest potrzebne, bo Heroku wypisuje ustawione wartości. Nie ustawiamy na Heroku `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` ani `SPRING_PROFILES_ACTIVE=dev` (profil `dev` dodaje przykładowe dane). Każda zmiana zmiennej restartuje dyno.
@@ -152,13 +177,13 @@ Dane przenosimy ręcznie z własnego komputera, klientem Postgres z Dockera. Kop
 
    W logach Flyway powinien zgłosić, że schemat jest aktualny, bez nowych migracji. Tabela historii Flyway (`flyway_schema_history`) jest w schemacie `public`, więc trafia do zrzutu razem z danymi. Flyway widzi na Heroku te same wykonane migracje i sumy kontrolne co na Supabase, a Hibernate (`ddl-auto: validate`) ten sam schemat.
 
-9. Przełączenie frontendu: build produkcyjny używa adresu Heroku wpisanego domyślnie w `frontend/src/lib/apiClient.ts`, więc wystarczy, że ta zmiana jest na `main`. Zmienna `VITE_API_URL` ma pierwszeństwo przed adresem z kodu, dlatego w projekcie na Vercel nie powinna być ustawiona. `CORSALLOWEDORIGINS` na Heroku musi zawierać adres frontendu. Potem sprawdź w przeglądarce logowanie, przepisy z dodaniem zdjęcia, produkty i plan dnia.
+9. Przełączenie frontendu: build produkcyjny używa adresu API wpisanego domyślnie w `frontend/src/lib/apiClient.ts`, więc wystarczy, że ta zmiana jest na `main`. Zmienna `VITE_API_URL` ma pierwszeństwo przed adresem z kodu, dlatego przy buildzie produkcyjnym nie powinna być ustawiona. `corsAllowedOrigins` na Heroku musi zawierać adres frontendu. Potem sprawdź w przeglądarce logowanie, przepisy z dodaniem zdjęcia, produkty i plan dnia.
 
 Plik zrzutu zawiera dane użytkowników. Nigdy go nie commitujemy (`*.dump` jest w `.gitignore`), a po udanym przełączeniu usuwamy razem z `source.txt` i `target.txt`.
 
 ## Powrót do starego środowiska
 
-Przełączenie odbyło się 10 listopada 2026. Backend na Render jest wstrzymany (Suspend), a baza Supabase zawiera dane z chwili zrzutu. Przy problemie na Heroku wznów backend na Render (Resume) i ustaw na Vercel `VITE_API_URL` na jego adres, a potem wdroż frontend ponownie. Wszystko, co zapisano na Heroku od przełączenia, nie trafi wtedy do Supabase i zostanie utracone, chyba że przeniesiesz dane w drugą stronę tą samą procedurą. Usługę Render i bazę Supabase usuwamy dopiero po kilku dniach stabilnej pracy na Heroku i po pierwszej kopii zapasowej Heroku.
+Przełączenie odbyło się 10 listopada 2026. Backend na Render jest wstrzymany (Suspend), a baza Supabase zawiera dane z chwili zrzutu. Przy problemie na Heroku wznów backend na Render (Resume) i ustaw `VITE_API_URL` na jego adres w `deploy.yml`, a potem wdroż frontend ponownie. Wszystko, co zapisano na Heroku od przełączenia, nie trafi wtedy do Supabase i zostanie utracone, chyba że przeniesiesz dane w drugą stronę tą samą procedurą. Usługę Render i bazę Supabase usuwamy dopiero po kilku dniach stabilnej pracy na Heroku i po pierwszej kopii zapasowej Heroku.
 
 ## Pamięć, logi i kopie zapasowe
 

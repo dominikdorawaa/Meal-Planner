@@ -246,11 +246,11 @@ describe('apiClient base address', () => {
     return fetchMock.mock.calls[0][0];
   }
 
-  it('uses the Heroku backend in production when no address is configured', async () => {
+  it('uses the production backend in production when no address is configured', async () => {
     vi.stubEnv('VITE_API_URL', '');
     vi.stubEnv('MODE', 'production');
 
-    expect(await requestedUrl()).toMatch(/^https:\/\/calendories-a6350b0423bd\.herokuapp\.com\/api\//);
+    expect(await requestedUrl()).toMatch(/^https:\/\/api\.mealories\.com\/api\//);
   });
 
   it('uses the local backend in development when no address is configured', async () => {
