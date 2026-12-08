@@ -168,7 +168,7 @@ public final class RecipeImportBenchmark {
                 .timeout(timeout)
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
-                .header("X-Title", "Calendories benchmark")
+                .header("X-Title", "Mealories benchmark")
                 .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(body)))
                 .build();
         long start = System.nanoTime();

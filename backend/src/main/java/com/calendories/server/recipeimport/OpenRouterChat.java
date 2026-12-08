@@ -60,7 +60,7 @@ public class OpenRouterChat {
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
-                .defaultHeader("X-Title", "Calendories")
+                .defaultHeader("X-Title", "Mealories")
                 .build();
     }
 

@@ -8,20 +8,20 @@ import { SelectionCheckbox } from './PlanSelectionControls';
 interface ItemBadgesProps {
   own: boolean;
   unverified: boolean;
-  mealories?: boolean;
+  baseProduct?: boolean;
   singleLine?: boolean;
 }
 
-export function ItemBadges({ own, unverified, mealories = false, singleLine = false }: ItemBadgesProps) {
-  if (!own && !unverified && !mealories) return null;
+export function ItemBadges({ own, unverified, baseProduct = false, singleLine = false }: ItemBadgesProps) {
+  if (!own && !unverified && !baseProduct) return null;
   return (
     <span className={`flex gap-1 ${singleLine ? 'flex-nowrap min-w-0' : 'flex-wrap'}`}>
-      {mealories && (
+      {baseProduct && (
         <span className="inline-flex shrink-0 items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-primary/10 text-primary text-[9px] font-black uppercase tracking-wider">
           <span aria-hidden="true" className="material-symbols-outlined text-[11px] leading-none" style={{ fontVariationSettings: "'FILL' 1" }}>
             verified
           </span>
-          {t('food.mealoriesBadge')}
+          {t('food.baseProductBadge')}
         </span>
       )}
       {own && (
@@ -44,22 +44,22 @@ interface FoodRowProps {
   amount: string;
   own: boolean;
   unverified: boolean;
-  mealories?: boolean;
+  baseProduct?: boolean;
   selected: boolean;
   onOpen: () => void;
   onToggleSelected: () => void;
 }
 
-function rowDetails({ own, unverified, mealories }: Pick<FoodRowProps, 'own' | 'unverified' | 'mealories'>) {
+function rowDetails({ own, unverified, baseProduct }: Pick<FoodRowProps, 'own' | 'unverified' | 'baseProduct'>) {
   return [
-    mealories && t('food.mealoriesBadge'),
+    baseProduct && t('food.baseProductBadge'),
     own && t('food.ownBadge'),
     unverified && t('food.unverifiedBadge'),
   ].filter(Boolean) as string[];
 }
 
-function FoodRow({ name, kcal, amount, own, unverified, mealories, selected, onOpen, onToggleSelected, children }: FoodRowProps & { children: ReactNode }) {
-  const details = rowDetails({ own, unverified, mealories });
+function FoodRow({ name, kcal, amount, own, unverified, baseProduct, selected, onOpen, onToggleSelected, children }: FoodRowProps & { children: ReactNode }) {
+  const details = rowDetails({ own, unverified, baseProduct });
   return (
     <div
       onClick={onOpen}

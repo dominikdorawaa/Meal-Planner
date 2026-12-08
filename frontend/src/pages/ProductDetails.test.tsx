@@ -440,7 +440,7 @@ describe('ProductDetails saving and ownership', () => {
     }));
   });
 
-  it('marks Mealories base products', async () => {
+  it('marks base products', async () => {
     mocks.getProduct.mockResolvedValue({ ...BASE, source: 'BASIC', bar_code: null });
     renderDetails();
 
@@ -448,7 +448,7 @@ describe('ProductDetails saving and ownership', () => {
     expect(screen.queryByText('niezweryfikowany')).toBeNull();
   });
 
-  it('does not mark Open Food Facts products as Mealories products', async () => {
+  it('does not mark Open Food Facts products as base products', async () => {
     mocks.getProduct.mockResolvedValue(BASE);
     renderDetails();
 

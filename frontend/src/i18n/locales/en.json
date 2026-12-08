@@ -477,7 +477,7 @@
   "food.loading": "Loading database",
   "food.ownBadge": "Yours",
   "food.unverifiedBadge": "unverified",
-  "food.mealoriesBadge": "Mealories",
+  "food.baseProductBadge": "Mealories",
   "food.save": "Add to saved: {name}",
   "food.unsave": "Remove from saved: {name}",
   "food.portion": "{count} serving",

@@ -133,7 +133,7 @@ class OffLookupIntegrationTest {
     static void openFoodFacts(DynamicPropertyRegistry registry) {
         registry.add("off.api.base-url", () -> "http://127.0.0.1:" + SERVER.getAddress().getPort());
         registry.add("off.api.timeout", () -> "500ms");
-        registry.add("off.api.user-agent", () -> "Calendories-Test/1.0");
+        registry.add("off.api.user-agent", () -> "Mealories-Test/1.0");
     }
 
     @AfterAll
@@ -176,7 +176,7 @@ class OffLookupIntegrationTest {
         assertThat(saved.getSalt()).isEqualTo(0.1);
         assertThat(saved.getMeasures()).extracting(Measure::code, Measure::baseAmount)
                 .containsExactly(tuple("piece", 125.0), tuple("package", 500.0), tuple("g", 1.0));
-        assertThat(USER_AGENTS).containsExactly("Calendories-Test/1.0");
+        assertThat(USER_AGENTS).containsExactly("Mealories-Test/1.0");
 
         mockMvc.perform(get("/api/products/barcode/" + COMPLETE)).andExpect(status().isOk());
         assertThat(REQUESTS.get(COMPLETE)).isEqualTo(1);

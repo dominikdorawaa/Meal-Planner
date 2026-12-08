@@ -697,7 +697,7 @@ describe('AddFood tabs', () => {
     expect((screen.getByPlaceholderText(t('food.searchPlaceholder')) as HTMLInputElement).value).toBe('');
   });
 
-  it('marks Mealories base products in search results', () => {
+  it('marks base products in search results', () => {
     mocks.searchItems = [
       { id: 'p5', name: 'Czosnek', kcal: 149, status: 'VERIFIED', source: 'BASIC' },
       { id: 'p6', name: 'Czosnek', brand: 'Example Farm', kcal: 140, status: 'VERIFIED', source: 'OPEN_FOOD_FACTS' },

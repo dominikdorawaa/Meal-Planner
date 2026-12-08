@@ -477,7 +477,7 @@
   "food.loading": "Ładowanie bazy",
   "food.ownBadge": "Twój",
   "food.unverifiedBadge": "niezweryfikowany",
-  "food.mealoriesBadge": "Mealories",
+  "food.baseProductBadge": "Mealories",
   "food.save": "Dodaj do zapisanych: {name}",
   "food.unsave": "Usuń z zapisanych: {name}",
   "food.portion": "{count} porcja",
