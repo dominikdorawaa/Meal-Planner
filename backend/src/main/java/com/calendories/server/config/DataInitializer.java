@@ -72,10 +72,8 @@ public class DataInitializer implements CommandLineRunner {
 
     private void seedRecipes() {
         if (recipeRepository.count() == 0) {
-            System.out.println("DEBUG: Seeding sample recipes...");
             Map<String, Product> products = basicProducts();
             recipeRepository.saveAll(SAMPLE_RECIPES.stream().map(sample -> createRecipe(sample, products)).toList());
-            System.out.println("DEBUG: Seeding recipes complete.");
         }
     }
 

@@ -36,7 +36,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
             if (jwtService.isTokenValid(token)) {
                 String email = jwtService.getEmail(token);
-                System.out.println("DEBUG: Token valid for email: " + email);
 
                 userRepository.findByEmail(email).ifPresent(user -> {
                     UsernamePasswordAuthenticationToken authentication =
@@ -47,8 +46,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 });
-            } else {
-                System.out.println("DEBUG: Token invalid!");
             }
         }
 

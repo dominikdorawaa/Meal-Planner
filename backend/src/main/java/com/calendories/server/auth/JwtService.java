@@ -55,8 +55,6 @@ public class JwtService {
             parseClaims(token);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
-            System.out.println("DEBUG JWT EXCEPTION: " + e.getMessage());
-            e.printStackTrace();
             return false;
         }
     }
