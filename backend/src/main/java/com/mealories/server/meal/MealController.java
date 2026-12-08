@@ -1,6 +1,6 @@
 package com.mealories.server.meal;
 
-import com.mealories.server.handler.ApiException;
+import com.mealories.server.handler.InputChecks;
 import com.mealories.server.product.ProductService;
 import com.mealories.server.recipe.RecipeService;
 import com.mealories.server.user.User;
@@ -8,7 +8,6 @@ import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
@@ -70,8 +69,9 @@ public class MealController {
         String email = authentication.getName();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        if (meal.getMealDate() == null)
-            throw new ApiException(HttpStatus.BAD_REQUEST, "error.validation-failed");
+        InputChecks.require(meal.getMealDate() != null, "meal.date-missing");
+        InputChecks.requireName(meal.getMealType(), "meal.type-missing");
+        validateAmounts(meal);
         meal.setId(null);
         meal.setUser(user);
         meal.setProduct(productService.findReferenced(meal.getProduct(), email));
@@ -84,6 +84,7 @@ public class MealController {
     public ResponseEntity<?> updateMeal(@PathVariable UUID id, @RequestBody UserMeal mealDetails,
             Authentication authentication) {
         return findOwnMeal(id, authentication).map(meal -> {
+            validateAmounts(mealDetails);
             meal.setManualName(mealDetails.getManualName());
             meal.setManualKcal(mealDetails.getManualKcal());
             meal.setManualProtein(mealDetails.getManualProtein());
@@ -102,6 +103,13 @@ public class MealController {
             userMealRepository.delete(meal);
             return ResponseEntity.ok().<Void>build();
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private static void validateAmounts(UserMeal meal) {
+        InputChecks.requireNameLength(meal.getManualName());
+        InputChecks.requireNutrition(meal.getManualKcal(), meal.getManualProtein(), meal.getManualFat(),
+                meal.getManualCarbs());
+        InputChecks.requirePortions(meal.getPortionsConsumed());
     }
 
     private Optional<UserMeal> findOwnMeal(UUID id, Authentication authentication) {

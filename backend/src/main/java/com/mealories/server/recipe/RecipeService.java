@@ -1,6 +1,7 @@
 package com.mealories.server.recipe;
 
 import com.mealories.server.handler.ApiException;
+import com.mealories.server.handler.InputChecks;
 import com.mealories.server.product.Product;
 import com.mealories.server.product.ProductRepository;
 import com.mealories.server.user.User;
@@ -32,6 +33,9 @@ public class RecipeService {
     static final String NOT_FOUND = "error.not-found";
     static final String FORBIDDEN = "error.forbidden";
     static final String INGREDIENT_PRODUCT_REQUIRED = "recipe.ingredient-product-required";
+    static final String NAME_MISSING = "recipe.name-missing";
+    static final String INGREDIENT_NAME_MISSING = "recipe.ingredient-name-missing";
+    static final String INGREDIENT_AMOUNT_MISSING = "recipe.ingredient-amount-missing";
     static final String STEP_NAME_TOO_LONG = "recipe.step-name-too-long";
     static final String TOO_MANY_IMAGES = "recipe.too-many-images";
     static final String SOURCE_URL_INVALID = "recipe.source-url-invalid";
@@ -77,6 +81,7 @@ public class RecipeService {
     public Recipe create(Recipe recipe, String email) {
         User user = userService.requireUser(email);
         UUID userId = user.getId();
+        validate(recipe);
         recipe.setId(null);
         recipe.setCreatedBy(userId);
         recipe.setVisibility(RecipeVisibility.PRIVATE);
@@ -100,6 +105,7 @@ public class RecipeService {
         User user = userService.requireUser(email);
         UUID userId = user.getId();
         Recipe recipe = findEditable(id, userId);
+        validate(details);
         recipe.setName(details.getName());
         if (details.isImagesSent()) {
             List<RecipeImage> images = cleanImages(details.getImages());
@@ -152,6 +158,21 @@ public class RecipeService {
     public void unsave(UUID id, String email) {
         UUID userId = userService.requireUser(email).getId();
         savedRecipeRepository.deleteByUserIdAndRecipeId(userId, id);
+    }
+
+    private static void validate(Recipe recipe) {
+        InputChecks.requireName(recipe.getName(), NAME_MISSING);
+        List<RecipeIngredient> ingredients = recipe.getIngredients() == null ? List.of() : recipe.getIngredients();
+        ingredients.forEach(RecipeService::validate);
+        InputChecks.requireNutrition(recipe.getKcal(), recipe.getProtein(), recipe.getFat(), recipe.getCarbs());
+        InputChecks.requirePortions(recipe.getPortions());
+    }
+
+    private static void validate(RecipeIngredient ingredient) {
+        InputChecks.require(ingredient != null && productId(ingredient) != null, INGREDIENT_PRODUCT_REQUIRED);
+        InputChecks.requireName(ingredient.getName(), INGREDIENT_NAME_MISSING);
+        InputChecks.require(ingredient.getAmount() != null && InputChecks.isNotNegative(ingredient.getAmount())
+                && ingredient.getUnit() != null && !ingredient.getUnit().isBlank(), INGREDIENT_AMOUNT_MISSING);
     }
 
     static Integer cleanOvenTemperature(Integer temperature) {

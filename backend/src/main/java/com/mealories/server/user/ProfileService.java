@@ -1,5 +1,6 @@
 package com.mealories.server.user;
 
+import com.mealories.server.handler.InputChecks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class ProfileService {
     public UserProfile saveProfile(String email, UserProfile updatedProfile) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        validate(updatedProfile);
 
         // Pobierz istniejący profil lub utwórz nowy
         UserProfile existing = profileRepository.findById(user.getId())
@@ -72,5 +74,15 @@ public class ProfileService {
         if (updatedProfile.getVisibleMeals() != null) existing.setVisibleMeals(updatedProfile.getVisibleMeals());
 
         return profileRepository.save(existing);
+    }
+
+    private static void validate(UserProfile profile) {
+        InputChecks.requireNameLength(profile.getDisplayName());
+        InputChecks.requireNotNegative("validation.profile.negative", profile.getAge(), profile.getWeight(),
+                profile.getTargetWeight(), profile.getHeight());
+        InputChecks.requireNutrition(profile.getTargetKcal(), profile.getTargetProtein(), profile.getTargetFat(),
+                profile.getTargetCarbs(), profile.getTargetProteinMin(), profile.getTargetProteinMax(),
+                profile.getTargetFatMin(), profile.getTargetFatMax(), profile.getTargetCarbsMin(),
+                profile.getTargetCarbsMax());
     }
 }

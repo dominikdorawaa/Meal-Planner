@@ -1,6 +1,7 @@
 package com.mealories.server.product;
 
 import com.mealories.server.handler.ApiException;
+import com.mealories.server.handler.InputChecks;
 import com.mealories.server.meal.UserMealRepository;
 import com.mealories.server.recipe.RecipeIngredientRepository;
 import com.mealories.server.user.User;
@@ -239,6 +240,8 @@ public class ProductService {
     }
 
     private void validate(Product product) {
+        InputChecks.requireNameLength(product.getName());
+        InputChecks.requireNameLength(product.getBrand());
         NutritionCheck check = NutritionValidator.check(product);
         if (!check.isValid()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, check.errors().getFirst().messageKey());
