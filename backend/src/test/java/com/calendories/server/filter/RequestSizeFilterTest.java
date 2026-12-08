@@ -92,7 +92,7 @@ class RequestSizeFilterTest {
 
     @Test
     void handlesFourLargeRequestsAtOnce() throws Exception {
-        RequestSizeFilter filter = filter(Duration.ofMillis(50));
+        RequestSizeFilter filter = filter(Duration.ofMillis(500));
 
         whileBusy(filter, 4, () -> {
             assertThat(send(filter, LARGE)).isEqualTo(503);
@@ -111,6 +111,38 @@ class RequestSizeFilterTest {
             assertThat(send(filter, LARGE)).isEqualTo(503);
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
         });
+    }
+
+    @Test
+    void anonymousRequestsDoNotTakePlacesOfSignedInUsers() throws Exception {
+        RequestSizeFilter filter = filter(Duration.ofSeconds(20));
+        CountDownLatch reading = new CountDownLatch(RequestSizeFilter.MAX_ADMITTED_REQUESTS);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int index = 0; index < RequestSizeFilter.MAX_ADMITTED_REQUESTS; index++) {
+                MockHttpServletRequest stalled = new MockHttpServletRequest("POST", "/api/auth/login") {
+                    @Override
+                    public ServletInputStream getInputStream() {
+                        reading.countDown();
+                        try {
+                            finish.await();
+                        } catch (InterruptedException exception) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return super.getInputStream();
+                    }
+                };
+                stalled.addHeader("Transfer-Encoding", "chunked");
+                executor.submit(() -> send(filter, stalled, (request, response) -> {
+                }));
+            }
+            try {
+                assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(send(filter, LARGE)).isEqualTo(200);
+            } finally {
+                finish.countDown();
+            }
+        }
     }
 
     @Test

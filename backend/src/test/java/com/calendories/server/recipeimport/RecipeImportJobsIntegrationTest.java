@@ -66,7 +66,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "recipe-import.app-daily-limit=100000")
+@SpringBootTest(properties = {"recipe-import.app-daily-limit=100000", "uploads.max-wait=1s"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class RecipeImportJobsIntegrationTest {
@@ -278,7 +278,7 @@ class RecipeImportJobsIntegrationTest {
     }
 
     @Test
-    void readsTwoDocumentsAtOnce() throws Exception {
+    void runsTwoLinkImportsAtOnceWithoutHoldingUpOtherImports() throws Exception {
         CountDownLatch reading = new CountDownLatch(2);
         CountDownLatch finish = new CountDownLatch(1);
         AtomicInteger started = new AtomicInteger();
@@ -295,7 +295,8 @@ class RecipeImportJobsIntegrationTest {
         }
 
         assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
-        Thread.sleep(200);
+        User other = saveUser();
+        awaitFinished(other, start(other, "Omelette"));
         assertThat(started).hasValue(2);
 
         finish.countDown();

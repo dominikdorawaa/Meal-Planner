@@ -36,8 +36,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -48,7 +46,6 @@ public class RecipeImportJobs {
     static final Duration EXPIRY = Duration.ofDays(7);
     static final Duration UNDO_WINDOW = Duration.ofHours(1);
     static final int MAX_PENDING = 3;
-    static final int MAX_DOCUMENTS = 2;
     static final List<RecipeImportStatus> PENDING = List.of(RecipeImportStatus.QUEUED, RecipeImportStatus.READING,
             RecipeImportStatus.MATCHING, RecipeImportStatus.READY);
     static final String TOO_MANY_PENDING = "recipe-import.too-many-pending";
@@ -80,7 +77,6 @@ public class RecipeImportJobs {
     private final MessageSource messages;
     private final JsonMapper mapper;
     private final TransactionTemplate transactions;
-    private final Semaphore documents = new Semaphore(MAX_DOCUMENTS, true);
     private final Duration timeBudget;
     private final Clock clock;
     private final Instant bootedAt;
@@ -128,12 +124,17 @@ public class RecipeImportJobs {
     private RecipeImportView submit(Source source, UUID userId, String email, UploadMemory.Reservation memory) {
         Locale language = LocaleContextHolder.getLocale();
         RecipeImport created = reserve(userId, language, source.label());
+        Runnable task = () -> {
+            try (memory) {
+                run(created.getId(), source.loader(), userId, email, language);
+            }
+        };
         try {
-            worker.execute(() -> {
-                try (memory) {
-                    run(created.getId(), source.loader(), userId, email, language);
-                }
-            });
+            if (source.document()) {
+                worker.executeDocument(task);
+            } else {
+                worker.execute(task);
+            }
         } catch (RejectedExecutionException exception) {
             memory.close();
             fail(created.getId(), INTERRUPTED);
@@ -147,7 +148,7 @@ public class RecipeImportJobs {
         ImportSource load(Duration timeLeft);
     }
 
-    private record Source(SourceLoader loader, String label) {
+    private record Source(SourceLoader loader, String label, boolean document) {
     }
 
     private static List<MultipartFile> uploaded(List<MultipartFile> files) {
@@ -176,29 +177,6 @@ public class RecipeImportJobs {
         quota.check(userId);
     }
 
-    private SourceLoader inTurn(SourceLoader loader) {
-        return timeLeft -> {
-            long deadline = System.nanoTime() + timeLeft.toNanos();
-            if (!startDocument(timeLeft)) {
-                throw new ImportSourceException(TIMED_OUT);
-            }
-            try {
-                return loader.load(Duration.ofNanos(deadline - System.nanoTime()));
-            } finally {
-                documents.release();
-            }
-        };
-    }
-
-    private boolean startDocument(Duration timeLeft) {
-        try {
-            return documents.tryAcquire(timeLeft.toNanos(), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
     private Source source(List<MultipartFile> files, String text, String link) {
         List<MultipartFile> uploaded = uploaded(files);
         boolean hasText = text != null && !text.isBlank();
@@ -212,7 +190,7 @@ public class RecipeImportJobs {
         }
         if (!hasLink) {
             ImportSource source = RecipeImportService.source(files, text);
-            return new Source(timeLeft -> source, null);
+            return new Source(timeLeft -> source, null, false);
         }
         if (!uploaded.isEmpty() || hasText) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ONE_SOURCE);
@@ -225,12 +203,12 @@ public class RecipeImportJobs {
         if (RecipeLinks.needsScreenshot(uri)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, RecipeLinks.SCREENSHOT_NEEDED);
         }
-        return new Source(inTurn(timeLeft -> webSource.read(uri, timeLeft)), RecipeLinks.label(uri));
+        return new Source(timeLeft -> webSource.read(uri, timeLeft), RecipeLinks.label(uri), true);
     }
 
     private Source pdf(MultipartFile file) {
         byte[] content = content(file);
-        return new Source(inTurn(timeLeft -> pdfSource.read(content, null, timeLeft)), fileLabel(file.getOriginalFilename()));
+        return new Source(timeLeft -> pdfSource.read(content, null, timeLeft), fileLabel(file.getOriginalFilename()), true);
     }
 
     private static boolean isPdf(MultipartFile file) {

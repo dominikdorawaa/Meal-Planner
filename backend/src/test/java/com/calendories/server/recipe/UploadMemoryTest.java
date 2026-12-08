@@ -2,6 +2,7 @@ package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.util.unit.DataSize;
@@ -46,6 +47,7 @@ class UploadMemoryTest {
     }
 
     @Test
+    @Timeout(30)
     void letsASmallFileThroughWhileALargeOneWaits() throws Exception {
         UploadMemory patient = new UploadMemory(DataSize.ofKilobytes(10), Duration.ofSeconds(20));
         UploadMemory.Reservation running = patient.reserve(files(6));

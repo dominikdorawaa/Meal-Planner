@@ -56,6 +56,9 @@ supabase:
 corsAllowedOrigins: http://localhost:5173
 
 server:
+  tomcat:
+    connection-timeout: 20s
+    keep-alive-timeout: 60s
   port: ${PORT:8080}
   shutdown: graceful
 

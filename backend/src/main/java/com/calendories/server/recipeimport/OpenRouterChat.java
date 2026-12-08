@@ -96,7 +96,7 @@ public class OpenRouterChat {
                     .body(String.class);
         } catch (RestClientResponseException exception) {
             throw failure(exception);
-        } catch (RestClientException exception) {
+        } catch (RestClientException | JacksonException exception) {
             throw new RecipeReaderException(RecipeReaderException.Reason.FAILED, exception);
         }
         return content(response);

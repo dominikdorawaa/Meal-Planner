@@ -33,13 +33,14 @@ public class RequestSizeFilter extends OncePerRequestFilter {
     static final int MAX_BYTES = 256 * 1024;
     static final int SMALL_BYTES = 16 * 1024;
     static final int MAX_LARGE_REQUESTS = 4;
-    static final int MAX_WAITING_REQUESTS = 20;
+    static final int MAX_ADMITTED_REQUESTS = 20;
     static final String TOO_LARGE = "error.request-too-large";
     static final String BUSY = "error.busy";
 
     private static final int BUFFER_SIZE = 8192;
 
-    private final Semaphore admitted = new Semaphore(MAX_WAITING_REQUESTS);
+    private final Semaphore admittedSignedIn = new Semaphore(MAX_ADMITTED_REQUESTS);
+    private final Semaphore admittedAnonymous = new Semaphore(MAX_ADMITTED_REQUESTS);
     private final Semaphore processed = new Semaphore(MAX_LARGE_REQUESTS, true);
     private final LocaleResolver localeResolver;
     private final HandlerExceptionResolver exceptionResolver;
@@ -68,7 +69,9 @@ public class RequestSizeFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        int limit = request.getUserPrincipal() == null ? SMALL_BYTES : MAX_BYTES;
+        boolean anonymous = request.getUserPrincipal() == null;
+        int limit = anonymous ? SMALL_BYTES : MAX_BYTES;
+        Semaphore admitted = anonymous ? admittedAnonymous : admittedSignedIn;
         if (request.getContentLengthLong() > limit) {
             reject(request, response, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE);
             return;
@@ -93,6 +96,10 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         }
         if (body.length > limit) {
             reject(request, response, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE);
+            return;
+        }
+        if (body.length <= SMALL_BYTES) {
+            filterChain.doFilter(new BufferedRequest(request, body), response);
             return;
         }
         if (!startProcessing()) {
