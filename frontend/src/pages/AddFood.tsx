@@ -41,6 +41,7 @@ import { FIELD_CLASS, LABEL_CLASS, SECTION_LABEL_CLASS, blockNumberSigns } from 
 import { FormSheet, SheetSubmit } from '../components/FormSheet';
 import { FoodPlaceholder } from '../components/FoodPlaceholder';
 import { QuickMealFields } from '../components/QuickMealFields';
+import { MealHistoryNotice } from '../components/MealHistoryNotice';
 import { MEAL_LIMITS, acceptsLimitedNumber, isPositiveWithinLimit, numberFieldProps } from '../lib/inputLimits';
 
 type FoodTab = 'recent' | 'saved' | 'own';
@@ -180,7 +181,7 @@ export function AddFood() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { recipes, userMeals, mealHistory, profile, user, loading: contextLoading, refreshMeals } = useAppData();
+  const { recipes, userMeals, mealHistory, mealHistoryFailed, profile, user, loading: contextLoading, refreshMeals } = useAppData();
 
   const selectDate = searchParams.get('selectDate');
   const selectType = searchParams.get('selectType');
@@ -593,7 +594,9 @@ export function AddFood() {
             </>
           )}
 
-          {!contextLoading && selectedTab === 'recent' && (
+          {!contextLoading && selectedTab === 'recent' && <MealHistoryNotice className="mb-4" />}
+
+          {!contextLoading && selectedTab === 'recent' && (recentItems.length > 0 || !mealHistoryFailed) && (
             searching && recentItems.length === 0 ? <NoResults /> : (
               <FoodSection title={t('food.recentTitle')} empty={t('food.recentEmpty')}>
                 {recentItems.map(entry => entry.kind === 'product' ? renderProduct(entry.item) : renderRecipe(entry.item))}

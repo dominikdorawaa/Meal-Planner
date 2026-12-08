@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
+import { MealHistoryNotice } from './MealHistoryNotice';
 import { recentIngredientProducts } from '../lib/mealProducts';
 import { measureUnit } from '../lib/nutrients';
 import { productDisplayName } from '../lib/productName';
@@ -100,6 +101,8 @@ export function IngredientSearch({ onClose, onSelect, onAddProduct, onScan, init
             {t('recipeIngredients.minChars')}
           </p>
         )}
+
+        {!longEnough && <MealHistoryNotice className="mb-4" />}
 
         {!longEnough && recentProducts.length > 0 && (
           <section aria-labelledby="recent-ingredients-title">

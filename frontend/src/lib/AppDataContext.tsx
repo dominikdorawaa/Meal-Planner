@@ -22,6 +22,8 @@ interface AppData {
   recipes: any[];
   userMeals: any[];
   mealHistory: any[];
+  mealHistoryFailed: boolean;
+  refreshMealHistory: () => Promise<void>;
   mealDays: MealDays;
   shoppingList: any[];
   shoppingListRecipes: any[];
@@ -47,6 +49,8 @@ const AppDataContext = createContext<AppData>({
   recipes: [],
   userMeals: [],
   mealHistory: [],
+  mealHistoryFailed: false,
+  refreshMealHistory: async () => {},
   mealDays: { statusOf: () => 'loaded', load: async () => {}, retry: async () => {} },
   shoppingList: [],
   shoppingListRecipes: [],
@@ -135,7 +139,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
 
   const isActiveUser = useCallback((userId: string) => activeUserId.current === userId, []);
   const finishMeals = useCallback((succeeded: boolean) => finishPart('meals', succeeded), [finishPart]);
-  const { userMeals, setUserMeals, mealHistory, mealDays, refreshMeals, resetMeals } = useMealStore(user?.userId ?? null, isActiveUser, finishMeals);
+  const { userMeals, setUserMeals, mealHistory, mealHistoryFailed, refreshMealHistory, mealDays, refreshMeals, resetMeals } = useMealStore(user?.userId ?? null, isActiveUser, finishMeals);
 
   const refreshShoppingList = useCallback(async () => {
     if (!user) return;
@@ -248,7 +252,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
 
   return (
     <AppDataContext.Provider value={{
-      user, profile, profileStatus, recipes, userMeals, mealHistory, mealDays, shoppingList, shoppingListRecipes,
+      user, profile, profileStatus, recipes, userMeals, mealHistory, mealHistoryFailed, refreshMealHistory, mealDays, shoppingList, shoppingListRecipes,
       loading, loadFailed, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>

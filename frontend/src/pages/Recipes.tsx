@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LoadFailed } from '../components/LoadFailed';
+import { MealHistoryNotice } from '../components/MealHistoryNotice';
 import { BottomNav } from '../components/BottomNav';
 import { RecipeCoverImage } from '../components/RecipeCoverImage';
 import { RecipeFiltersSheet } from '../components/RecipeFiltersSheet';
@@ -506,6 +507,8 @@ export function Recipes() {
         {loading && <RecipesSkeleton view={view} />}
 
         {!loading && loadFailed.recipes && <LoadFailed title={t('loadFailed.recipes')} onRetry={refreshRecipes} />}
+
+        {listReady && sort === 'recent' && <MealHistoryNotice className="mt-1 mb-2" />}
 
         {listReady && visible.length > 0 && (
           <ul className={view === 'grid' ? 'grid grid-cols-2 gap-x-3 gap-y-4 pt-2 pb-4' : 'pb-4'}>

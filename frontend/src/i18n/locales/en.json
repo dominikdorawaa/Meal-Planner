@@ -109,6 +109,7 @@
   "loadFailed.profile": "Could not load your profile",
   "loadFailed.plan": "Could not load your plan",
   "loadFailed.day": "Could not load the day. Try again",
+  "loadFailed.history": "Could not load older history. Recently used items may be incomplete.",
   "loadFailed.recipes": "Could not load your recipes",
   "loadFailed.shopping": "Could not load your shopping list",
   "loadFailed.description": "Check your internet connection or wait for the server to start.",

@@ -109,6 +109,7 @@
   "loadFailed.profile": "Nie udało się wczytać profilu",
   "loadFailed.plan": "Nie udało się wczytać planu",
   "loadFailed.day": "Nie udało się wczytać dnia. Spróbuj ponownie",
+  "loadFailed.history": "Nie udało się wczytać starszej historii. Ostatnio używane mogą być niepełne.",
   "loadFailed.recipes": "Nie udało się wczytać przepisów",
   "loadFailed.shopping": "Nie udało się wczytać listy zakupów",
   "loadFailed.description": "Sprawdź połączenie z internetem albo poczekaj, aż serwer się uruchomi.",

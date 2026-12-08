@@ -7,6 +7,7 @@ import { t } from '../i18n';
 const data = vi.hoisted(() => ({
   recipes: [] as unknown[],
   mealHistory: [] as unknown[],
+  mealHistoryFailed: false,
   user: null,
   loading: false,
   loadFailed: { recipes: false },
@@ -79,6 +80,7 @@ function heart(name: string, saved: boolean) {
 
 beforeEach(() => {
   data.mealHistory = [];
+  data.mealHistoryFailed = false;
   data.loadFailed = { recipes: false };
   data.refreshRecipes = vi.fn().mockResolvedValue(undefined);
   api.recipes.save = vi.fn().mockResolvedValue(undefined);
@@ -624,6 +626,18 @@ describe('Recipes imports waiting for review', () => {
 });
 
 describe('Recipes that could not be loaded', () => {
+  it('reports missing history only for the recently used order and keeps the list', () => {
+    data.mealHistoryFailed = true;
+    renderRecipes();
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.history'));
+    expect(screen.getByText('Oatmeal')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('recipes.sort.label')}`) }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: t('recipes.sort.name') }));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('offers a retry instead of an empty list', async () => {
     data.loadFailed = { recipes: true };
     renderRecipes([]);

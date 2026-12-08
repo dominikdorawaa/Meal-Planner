@@ -34,6 +34,7 @@ function groupNeighbours(days: Iterable<string>): string[][] {
 export function useMealStore(userId: string | null, isCurrentUser: (userId: string) => boolean, onLoad: (succeeded: boolean) => void) {
   const [userMeals, setUserMeals] = useState<PlannedMeals>([]);
   const [recentMeals, setRecentMeals] = useState<PlannedMeals>([]);
+  const [mealHistoryFailed, setMealHistoryFailed] = useState(false);
   const [loadedDays, setLoadedDays] = useState(NO_DAYS);
   const [failedDays, setFailedDays] = useState(NO_DAYS);
   const lastRequest = useRef(0);
@@ -41,13 +42,16 @@ export function useMealStore(userId: string | null, isCurrentUser: (userId: stri
   const appliedDays = useRef(new Map<string, number>());
   const failedRequests = useRef(new Set<string>());
   const appliedRecent = useRef(0);
+  const historyLoaded = useRef(false);
 
   const resetMeals = useCallback(() => {
     requestedDays.current.clear();
     appliedDays.current.clear();
     failedRequests.current.clear();
     setUserMeals([]);
+    historyLoaded.current = false;
     setRecentMeals([]);
+    setMealHistoryFailed(false);
     setLoadedDays(NO_DAYS);
     setFailedDays(NO_DAYS);
   }, []);
@@ -85,20 +89,24 @@ export function useMealStore(userId: string | null, isCurrentUser: (userId: stri
     await Promise.all(groupNeighbours(days).map(fetchDays));
   }, [fetchDays]);
 
-  const refreshRecent = useCallback(async () => {
+  const refreshMealHistory = useCallback(async () => {
     if (!userId) return;
     const request = ++lastRequest.current;
     const recent = await api.meals.recent().catch(() => null);
-    if (!recent || !isCurrentUser(userId) || request < appliedRecent.current) return;
-    appliedRecent.current = request;
-    setRecentMeals(recent);
+    if (!isCurrentUser(userId)) return;
+    if (recent && request > appliedRecent.current) {
+      appliedRecent.current = request;
+      historyLoaded.current = true;
+      setRecentMeals(recent);
+    }
+    setMealHistoryFailed(!historyLoaded.current);
   }, [userId, isCurrentUser]);
 
   const refreshMeals = useCallback(async () => {
     const today = todayIsoDate();
     const startingDays = daysInRange(addDaysToIsoDate(today, -DAYS_BEFORE_TODAY), addDaysToIsoDate(today, DAYS_AFTER_TODAY));
-    await Promise.all([fetchGroups([...startingDays, ...requestedDays.current.keys()]), refreshRecent()]);
-  }, [fetchGroups, refreshRecent]);
+    await Promise.all([fetchGroups([...startingDays, ...requestedDays.current.keys()]), refreshMealHistory()]);
+  }, [fetchGroups, refreshMealHistory]);
 
   const load = useCallback(
     (from: string, to: string) => fetchGroups(
@@ -117,5 +125,5 @@ export function useMealStore(userId: string | null, isCurrentUser: (userId: stri
 
   const mealHistory = useMemo(() => [...recentMeals, ...userMeals], [recentMeals, userMeals]);
 
-  return { userMeals, setUserMeals, mealHistory, mealDays, refreshMeals, resetMeals };
+  return { userMeals, setUserMeals, mealHistory, mealHistoryFailed, refreshMealHistory, mealDays, refreshMeals, resetMeals };
 }

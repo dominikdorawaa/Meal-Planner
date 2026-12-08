@@ -17,6 +17,7 @@ export default defineConfig({
         'src/lib/useMealStore.ts',
         'src/lib/useShownMealDays.ts',
         'src/components/MealDayNotice.tsx',
+        'src/components/MealHistoryNotice.tsx',
         'src/components/PlanTargetSheet.tsx',
         'src/lib/nutritionCheck.ts',
         'src/components/LoadMoreTrigger.tsx',

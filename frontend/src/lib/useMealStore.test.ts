@@ -129,6 +129,24 @@ describe('useMealStore', () => {
     expect(store.current.mealHistory).toEqual([{ created_at: '2025-01-01T10:00:00Z', recipe: { id: 'r1' } }, meal('m1', '2026-10-14')])
   })
 
+  it('reports missing history until it loads for the first time, without failing the plan', async () => {
+    api.recent.mockRejectedValueOnce(new Error('down'))
+    const store = renderStore()
+    await act(() => store.current.refreshMeals())
+    expect(store.current.mealHistoryFailed).toBe(true)
+    expect(store.current.mealDays.statusOf('2026-10-14')).toBe('loaded')
+    expect(onLoad).not.toHaveBeenCalledWith(false)
+    api.getRange.mockClear()
+
+    await act(() => store.current.refreshMealHistory())
+    expect(store.current.mealHistoryFailed).toBe(false)
+    expect(api.getRange).not.toHaveBeenCalled()
+
+    api.recent.mockRejectedValueOnce(new Error('down'))
+    await act(() => store.current.refreshMealHistory())
+    expect(store.current.mealHistoryFailed).toBe(false)
+  })
+
   it('ignores an older list of recent items that arrives later', async () => {
     const older = deferred()
     api.recent.mockReturnValueOnce(older.promise).mockResolvedValueOnce([{ recipe: { id: 'new' } }])

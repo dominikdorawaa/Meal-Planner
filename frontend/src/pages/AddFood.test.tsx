@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   unsaveRecipe: vi.fn(),
   searchArgs: [] as { query: string; enabled: boolean }[],
   searchItems: [] as object[],
+  historyFailed: false,
   searchLoading: false,
   searchError: false,
   recipes: [] as object[],
@@ -52,7 +53,8 @@ vi.mock('../lib/AppDataContext', () => ({
     recipes: mocks.recipes,
     userMeals: [{ id: 'known', manual_name: 'Soup', manual_kcal: 300 }],
     mealDays: { statusOf: () => 'loaded', load: vi.fn(), retry: vi.fn() },
-    mealHistory: [
+    mealHistoryFailed: mocks.historyFailed,
+    mealHistory: mocks.historyFailed ? [] : [
       { recipe: { id: 'r1' }, created_at: '2026-10-16T10:00:00Z' },
       { product: { id: 'p1', name: 'Jogurt', kcal: 60 }, created_at: '2026-10-15T10:00:00Z' },
       { recipe: { id: 'r2' }, created_at: '2026-10-14T10:00:00Z' },
@@ -172,6 +174,7 @@ beforeEach(() => {
   mocks.addMeal.mockResolvedValue({});
   mocks.updateMeal.mockResolvedValue({});
   mocks.getMeal.mockResolvedValue(null);
+  mocks.historyFailed = false;
   mocks.refreshMeals.mockResolvedValue(undefined);
   mocks.getProduct.mockResolvedValue({ id: 'p1', name: 'Jogurt', kcal: 60, protein: 4, fat: 3, carbs: 5 });
   mocks.recipes = [
@@ -527,6 +530,14 @@ describe('AddFood item cards', () => {
 });
 
 describe('AddFood tabs', () => {
+  it('reports missing history in Ostatnie instead of calling it empty', () => {
+    mocks.historyFailed = true;
+    renderAddFood();
+
+    expect(screen.getByRole('alert').textContent).toContain(t('loadFailed.history'));
+    expect(screen.queryByText(t('food.recentEmpty'))).toBeNull();
+  });
+
   it('shows only Ostatnie, Zapisane and Własne tabs', () => {
     renderAddFood();
 
