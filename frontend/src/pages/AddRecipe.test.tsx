@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   searchProducts: vi.fn(),
   createProduct: vi.fn(),
   findProductByBarCode: vi.fn(),
-  showSavedRecipe: vi.fn(),
+  upsertRecipe: vi.fn(),
   uploadImage: vi.fn(),
   saveImportedRecipe: vi.fn(),
   dismissImportedRecipe: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('../lib/recipePhoto', () => ({
 }));
 
 vi.mock('../lib/AppDataContext', () => ({
-  useAppData: () => ({ user: { userId: 'user-1' }, showSavedRecipe: mocks.showSavedRecipe, ...mocks.appData }),
+  useAppData: () => ({ user: { userId: 'user-1' }, upsertRecipe: mocks.upsertRecipe, ...mocks.appData }),
 }));
 
 vi.mock('../lib/barcodeLookup', async importOriginal => ({
@@ -104,7 +104,7 @@ beforeEach(() => {
   }));
   mocks.createRecipe.mockResolvedValue({ id: 'r1' });
   mocks.updateRecipe.mockResolvedValue({ id: 'r1' });
-  mocks.showSavedRecipe.mockReturnValue(undefined);
+  mocks.upsertRecipe.mockReturnValue(undefined);
   mocks.resizeRecipePhoto.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
   mocks.uploadImage.mockResolvedValue('https://storage.example.com/recipe-images/u1/photo.jpg');
 });
@@ -1387,7 +1387,7 @@ describe('AddRecipe imported recipe', () => {
   });
 
   it('creates estimated products together and retries only the failed one', async () => {
-    const sauce = { ...PASTE, name: 'Sos rybny' };
+    const sauce = { ...PASTE, name: 'Fish sauce' };
     mocks.createProduct.mockImplementation((product: { name: string }) => product.name === sauce.name
       ? Promise.reject(new Error('offline'))
       : Promise.resolve({ ...PASTE, id: 'p9' }));
@@ -1395,7 +1395,7 @@ describe('AddRecipe imported recipe', () => {
     renderImported({
       importedRecipe: {
         ...withEstimate,
-        ingredients: [{ name: 'Sos rybny', amount: 1, unit: 'tbsp', product: sauce, estimated: true, search: 'sos rybny' }, ...withEstimate.ingredients],
+        ingredients: [{ name: 'Fish sauce', amount: 1, unit: 'tbsp', product: sauce, estimated: true, search: 'fish sauce' }, ...withEstimate.ingredients],
       },
     });
 
@@ -1406,7 +1406,7 @@ describe('AddRecipe imported recipe', () => {
 
     mocks.createProduct.mockResolvedValue({ ...sauce, id: 'p10' });
     fireEvent.click(screen.getByRole('button', { name: t('recipeForm.saveRecipe') }));
-    await waitFor(() => expect(mocks.showSavedRecipe).toHaveBeenCalledWith({ id: 'r9', name: 'Bibimbap' }));
+    await waitFor(() => expect(mocks.upsertRecipe).toHaveBeenCalledWith({ id: 'r9', name: 'Bibimbap' }));
     expect(mocks.createProduct).toHaveBeenCalledTimes(3);
   });
 
