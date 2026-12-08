@@ -57,7 +57,7 @@ public class PushNotifier {
         this.subscriptions = subscriptions;
         this.mapper = mapper;
         this.totalTimeout = totalTimeout;
-        this.client = PublicHttpClient.create(allowed, lookup, CONNECT_TIMEOUT, TOTAL_TIMEOUT, "Calendories/1.0");
+        this.client = PublicHttpClient.create(allowed, lookup, CONNECT_TIMEOUT, TOTAL_TIMEOUT, "Mealories/1.0");
     }
 
     public void send(UUID userId, PushMessage message) {

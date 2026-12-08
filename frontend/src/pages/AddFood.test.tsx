@@ -717,7 +717,7 @@ describe('AddFood tabs', () => {
     expect((screen.getByPlaceholderText(t('food.searchPlaceholder')) as HTMLInputElement).value).toBe('');
   });
 
-  it('marks Calendories base products in search results', () => {
+  it('marks base products in search results', () => {
     mocks.searchItems = [
       { id: 'p5', name: 'Czosnek', kcal: 149, status: 'VERIFIED', source: 'BASIC' },
       { id: 'p6', name: 'Czosnek', brand: 'Example Farm', kcal: 140, status: 'VERIFIED', source: 'OPEN_FOOD_FACTS' },
@@ -726,7 +726,7 @@ describe('AddFood tabs', () => {
     fireEvent.change(screen.getByPlaceholderText(t('food.searchPlaceholder')), { target: { value: 'czosnek' } });
 
     expect(screen.getByText('Czosnek (Example Farm)')).toBeTruthy();
-    expect(screen.getAllByText('Calendories')).toHaveLength(1);
+    expect(screen.getAllByText('Mealories')).toHaveLength(1);
   });
 
   it('filters recipes by nutrition in search results', () => {

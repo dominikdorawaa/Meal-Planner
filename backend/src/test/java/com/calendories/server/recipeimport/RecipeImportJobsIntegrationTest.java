@@ -635,7 +635,7 @@ class RecipeImportJobsIntegrationTest {
         mockMvc.perform(authorized(get(JOBS), user))
                 .andExpect(jsonPath("$.imports[0].status").value("FAILED"))
                 .andExpect(jsonPath("$.imports[0].error").value(
-                        "Ten film nie ma przepisu w opisie. Zrób screenshot i udostępnij go do Calendories."))
+                        "Ten film nie ma przepisu w opisie. Zrób screenshot i udostępnij go do Mealories."))
                 .andExpect(jsonPath("$.quota.remaining").value(5));
     }
 
@@ -646,7 +646,7 @@ class RecipeImportJobsIntegrationTest {
         mockMvc.perform(submitLink(user, "https://www.instagram.com/reel/abc/"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(
-                        "Nie da się pobrać przepisu z tego linku. Zrób screenshot i udostępnij go do Calendories."));
+                        "Nie da się pobrać przepisu z tego linku. Zrób screenshot i udostępnij go do Mealories."));
         mockMvc.perform(submitLink(user, "przepis na omlet"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("To nie wygląda na link do strony."));

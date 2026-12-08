@@ -30,7 +30,7 @@ describe('Login', () => {
     const { container } = renderLogin()
 
     expect(container.querySelector('img')?.getAttribute('src')).toBe('/favicon.svg')
-    expect(screen.getByRole('heading', { name: 'Calendories' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Mealories' })).toBeTruthy()
   })
 
   it('logs in with the entered credentials', async () => {

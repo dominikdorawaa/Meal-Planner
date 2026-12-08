@@ -18,8 +18,8 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png', 'recipe-images/default-light.svg', 'recipe-images/default-dark.svg'],
       manifest: {
         id: '/',
-        name: 'Calendories',
-        short_name: 'Calendories',
+        name: 'Mealories',
+        short_name: 'Mealories',
         description: 'Aplikacja do planowania posiłków.',
         lang: 'pl',
         start_url: '/',
