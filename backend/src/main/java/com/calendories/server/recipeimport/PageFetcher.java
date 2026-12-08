@@ -45,7 +45,7 @@ public class PageFetcher {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(10);
     static final int MAX_REDIRECTS = 5;
-    static final String USER_AGENT = "Mozilla/5.0 (compatible; Calendories/1.0)";
+    static final String USER_AGENT = "Mozilla/5.0 (compatible; Mealories/1.0)";
     static final String PAGE_UNREACHABLE = "recipe-import.page-unreachable";
     static final String PAGE_BLOCKED = "recipe-import.page-blocked";
     static final String PAGE_TOO_LARGE = "recipe-import.page-too-large";

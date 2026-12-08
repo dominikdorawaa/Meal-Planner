@@ -31,7 +31,7 @@ public class OffApiClient {
     private final RestClient searchClient;
 
     public OffApiClient(@Value("${off.api.base-url:https://world.openfoodfacts.org}") String baseUrl,
-                        @Value("${off.api.user-agent:Calendories/1.0 (https://github.com/dominikdorawaa/Meal-Planner)}") String userAgent,
+                        @Value("${off.api.user-agent:Mealories/1.0 (https://github.com/dominikdorawaa/Meal-Planner)}") String userAgent,
                         @Value("${off.api.timeout:3s}") Duration timeout,
                         @Value("${off.api.search-timeout:5s}") Duration searchTimeout) {
         this.restClient = client(baseUrl, userAgent, timeout);

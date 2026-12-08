@@ -14,11 +14,11 @@ First the author, using it daily for their own meal planning (MVP stage). Later,
 
 ## Product Purpose
 
-Calendories plans meals ahead: a daily plan with calories and macros, a base of recipes and products, and a shopping list built from the plan. Success means answering two questions quickly: what do I eat in the coming days, and how much is still left for today.
+Mealories plans meals ahead: a daily plan with calories and macros, a base of recipes and products, and a shopping list built from the plan. Success means answering two questions quickly: what do I eat in the coming days, and how much is still left for today.
 
 ## Positioning
 
-Planning ahead instead of logging after the fact. The user composes the coming days from recipes and products, and the shopping list follows from the plan. Calorie counters log what was eaten; Calendories decides what will be eaten.
+Planning ahead instead of logging after the fact. The user composes the coming days from recipes and products, and the shopping list follows from the plan. Calorie counters log what was eaten; Mealories decides what will be eaten.
 
 ## Operating Context
 
@@ -35,7 +35,7 @@ Planning ahead instead of logging after the fact. The user composes the coming d
 
 ## Brand Commitments
 
-- Name: Calendories (calendar plus calories), but the product is meal planning, not a calendar.
+- Name: Mealories (meal plus calories). The product is meal planning, not a calendar.
 - Calm, matter-of-fact tone. No gamification.
 
 ## Evidence on Hand
