@@ -1,7 +1,8 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useEffectEvent, useState, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Product } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
+import { usePlannedMealLoader } from '../lib/plannedMeal';
 import { productDisplayName } from '../lib/productName';
 import { canEditProduct, isCalendoriesProduct, isOwnItem, isUnverified } from '../lib/productPermissions';
 import { NutritionSummary } from '../components/NutritionSummary';
@@ -56,6 +57,7 @@ export function ProductDetails() {
 
   const [activeCode, setActiveCode] = useState('');
   const [values, setValues] = useState<MeasureValues>({});
+  const [plannedMeal, setPlannedMeal] = useState<any>(null);
   const [savedAmount, setSavedAmount] = useState<{ weight: number; code: string } | null>(null);
 
   const [activeDate, setActiveDate] = useState(selectDate || '');
@@ -71,19 +73,44 @@ export function ProductDetails() {
   const mealTypes = useMemo(() => profileMealTypes(profile), [profile]);
   const sheetMeals = useMemo(() => planTargetMeals(mealTypes), [mealTypes]);
 
-  useEffect(() => {
-    async function loadProduct() {
-      if (!id) return;
-      const data = await api.products.getById(id).catch(() => null);
-      if (data) {
-        setProduct(data);
+  const showPlannedAmount = (data: any, meal: any) => {
+    const weight = meal.portions_consumed || 0;
+    const found = meal.measure_code && meal.measure_amount != null ? findMeasure(data, meal.measure_code) : null;
+    const measure = found && Math.abs(meal.measure_amount * found.base_amount - weight) < 0.001 ? found : null;
+    const savedValue = measure ? { amount: meal.measure_amount, unit: measure.code } : { amount: weight, unit: baseMeasureCode(data) };
+    setValues(initialMeasureValues(data, savedValue));
+    setActiveCode(savedValue.unit);
+    setSavedAmount({ weight, code: savedValue.unit });
+  };
+
+  const loadPlannedMeal = usePlannedMealLoader();
+
+  const showLoaded = useEffectEvent((data: any, meal: any) => {
+    setPlannedMeal(meal);
+    if (data) {
+      setProduct(data);
+      if (meal) {
+        showPlannedAmount(data, meal);
+      } else {
         setValues(initialMeasureValues(data));
         setActiveCode(defaultMeasure(data).code);
+        setSavedAmount(null);
       }
-      setLoading(false);
     }
-    loadProduct();
-  }, [id]);
+    setLoading(false);
+  });
+
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    Promise.all([
+      api.products.getById(id).catch(() => null),
+      mealId ? loadPlannedMeal(mealId).catch(() => null) : null,
+    ]).then(([data, meal]) => {
+      if (current) showLoaded(data, meal);
+    });
+    return () => { current = false; };
+  }, [id, mealId, loadPlannedMeal]);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -93,24 +120,6 @@ export function ProductDetails() {
       .catch(() => {});
     return () => { current = false; };
   }, [id, user]);
-
-  useEffect(() => {
-    async function loadMeal() {
-      if (!mealId || !product) return;
-      const meals = await api.meals.getAll().catch(() => []);
-      const data = meals.find((m: any) => m.id === mealId);
-      if (data) {
-        const weight = data.portions_consumed || 0;
-        const found = data.measure_code && data.measure_amount != null ? findMeasure(product, data.measure_code) : null;
-        const measure = found && Math.abs(data.measure_amount * found.base_amount - weight) < 0.001 ? found : null;
-        const savedValue = measure ? { amount: data.measure_amount, unit: measure.code } : { amount: weight, unit: baseMeasureCode(product) };
-        setValues(initialMeasureValues(product, savedValue));
-        setActiveCode(savedValue.unit);
-        setSavedAmount({ weight, code: savedValue.unit });
-      }
-    }
-    loadMeal();
-  }, [mealId, product]);
 
   const activeAmount = Number(values[activeCode]) || 0;
   const currentWeight = product ? measureBaseAmount(product, activeCode, activeAmount) ?? 0 : 0;
@@ -181,6 +190,7 @@ export function ProductDetails() {
       navigate(`/product/${result.id}${location.search}`, { state: location.state });
     } else {
       setProduct(result);
+      if (plannedMeal) showPlannedAmount(result, plannedMeal);
     }
   };
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
+import { usePlannedMealLoader } from '../lib/plannedMeal';
 import { todayIsoDate } from '../lib/planDates';
 import { RecipeGallery } from '../components/RecipeGallery';
 import { RecipePhotoViewer } from '../components/RecipePhotoViewer';
@@ -102,6 +103,8 @@ export function RecipeDetails() {
   const basePortions = recipe?.portions || 1;
   const safeWeight = (totalWeight && totalWeight > 0) ? totalWeight : DEFAULT_RECIPE_WEIGHT;
 
+  const loadPlannedMeal = usePlannedMealLoader();
+
   useEffect(() => {
     let cancelled = false;
 
@@ -127,8 +130,7 @@ export function RecipeDetails() {
 
       if (mealId && loaded) {
         try {
-          const meals = await api.meals.getAll();
-          const mealData = meals.find((m: any) => m.id === mealId);
+          const mealData = await loadPlannedMeal(mealId);
           if (mealData && !cancelled) {
             const portions = mealData.portions_consumed;
             setSavedPortions(portions);
@@ -163,7 +165,7 @@ export function RecipeDetails() {
     return () => {
       cancelled = true;
     };
-  }, [id, mealId]);
+  }, [id, mealId, loadPlannedMeal]);
 
   const gramsPerPortion = safeWeight / basePortions;
   const consumedPortions =

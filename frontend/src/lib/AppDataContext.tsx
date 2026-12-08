@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { type AuthUser, ApiError, api } from './apiClient';
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { type AuthUser, type RecipeSummary, ApiError, api } from './apiClient';
 import { resolveMealProduct } from './mealProducts';
 import { profileMealTypes } from './mealTypes';
+import { sortRecipes } from './recipeFilters';
 
 export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'ready';
 
@@ -21,6 +22,7 @@ interface AppData {
   refreshProfile: () => Promise<void>;
   saveProfile: (changes: Record<string, unknown>) => Promise<unknown>;
   refreshRecipes: () => Promise<void>;
+  upsertRecipe: (recipe: RecipeSummary) => void;
   refreshMeals: () => Promise<void>;
   refreshShoppingList: () => Promise<void>;
   getConsumedForDay: (date: string, excludedMealId?: string | null) => { kcal: number, protein: number, fat: number, carbs: number };
@@ -42,6 +44,7 @@ const AppDataContext = createContext<AppData>({
   refreshProfile: async () => {},
   saveProfile: async () => null,
   refreshRecipes: async () => {},
+  upsertRecipe: () => {},
   refreshMeals: async () => {},
   refreshShoppingList: async () => {},
   getConsumedForDay: () => ({ kcal: 0, protein: 0, fat: 0, carbs: 0 }),
@@ -93,7 +96,10 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   const [shoppingListRecipes, setShoppingListRecipes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const latestRecipesRequest = useRef(0);
+
   const loadAll = useCallback(async () => {
+    const recipesRequest = ++latestRecipesRequest.current;
     if (!user) { 
       setLoading(false); 
       setProfile(null);
@@ -125,7 +131,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
         setProfile(parseProfileJSON(profileResult.data) ?? null);
       }
       setProfileFetch(profileResult.fetch);
-      setRecipes(recipesRes);
+      if (recipesRequest === latestRecipesRequest.current) setRecipes(recipesRes);
       setUserMeals(mealsRes);
       setShoppingList(slRes);
 
@@ -161,9 +167,15 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   }, []);
 
   const refreshRecipes = useCallback(async () => {
-    const data = await api.recipes.getAll().catch(() => []);
-    setRecipes(data);
+    const recipesRequest = ++latestRecipesRequest.current;
+    const data = await api.recipes.getAll().catch(() => null);
+    if (data && recipesRequest === latestRecipesRequest.current) setRecipes(data);
   }, []);
+
+  const upsertRecipe = useCallback((recipe: RecipeSummary) => {
+    setRecipes(current => sortRecipes([...current.filter(known => known.id !== recipe.id), recipe], 'name', []));
+    void refreshRecipes();
+  }, [refreshRecipes]);
 
   const refreshMeals = useCallback(async () => {
     if (!user) return;
@@ -236,7 +248,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   return (
     <AppDataContext.Provider value={{
       user, profile, profileStatus, recipes, userMeals, shoppingList, shoppingListRecipes,
-      loading, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, refreshMeals, refreshShoppingList,
+      loading, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>
       {children}

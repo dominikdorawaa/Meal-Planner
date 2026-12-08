@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getAllMeals: vi.fn(),
   refreshMeals: vi.fn(),
   refreshRecipes: vi.fn(),
+  userMeals: [] as unknown[],
   announceDeletedRecipe: vi.fn(),
   profile: null as unknown,
   getConsumedForDay: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     user: { userId: 'user-1' },
     profile: mocks.profile,
+    userMeals: mocks.userMeals,
     refreshMeals: mocks.refreshMeals,
     refreshRecipes: mocks.refreshRecipes,
     getConsumedForDay: mocks.getConsumedForDay,
@@ -114,6 +116,7 @@ beforeEach(() => {
   mocks.getAllMeals.mockResolvedValue([{ id: 'm1', portions_consumed: 2, measure_code: 'g', measure_amount: 200 }]);
   mocks.refreshMeals.mockResolvedValue(undefined);
   mocks.refreshRecipes.mockResolvedValue(undefined);
+  mocks.userMeals = [];
 });
 
 afterEach(() => {
@@ -544,6 +547,14 @@ describe('RecipeDetails plan entries', () => {
     renderDetails(EDIT_PATH);
 
     await waitFor(() => expect(amountInput('recipeDetails.portionsInput').value).toBe('2'));
+  });
+
+  it('opens an entry already loaded in the plan without downloading the plan again', async () => {
+    mocks.userMeals = [{ id: 'm1', portions_consumed: 2, measure_code: 'portion', measure_amount: null }];
+    renderDetails(EDIT_PATH);
+
+    await waitFor(() => expect(amountInput('recipeDetails.portionsInput').value).toBe('2'));
+    expect(mocks.getAllMeals).not.toHaveBeenCalled();
   });
 
   it('lets a plan entry switch to a calorie pick of the same amount', async () => {

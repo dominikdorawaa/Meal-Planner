@@ -30,6 +30,7 @@ vi.mock('../lib/AppDataContext', () => ({
   useAppData: () => ({
     user: { userId: 'user-1' },
     recipes,
+    userMeals: [],
     profile: null,
     refreshMeals: mocks.refreshMeals,
     refreshRecipes: vi.fn(),

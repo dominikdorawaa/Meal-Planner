@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Product, type RecipeSummary } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
+import { usePlannedMealLoader } from '../lib/plannedMeal';
 import { productDisplayName } from '../lib/productName';
 import { LoadMoreTrigger } from '../components/LoadMoreTrigger';
 import { recentMealItems } from '../lib/mealProducts';
@@ -165,6 +166,16 @@ function addFoodListSearch({ date, mealType, tab, searchWithinTab, query, filter
   return `?${params.toString()}`;
 }
 
+function quickMealForm(meal?: Record<string, unknown> | null) {
+  return {
+    name: String(meal?.manual_name || ''),
+    kcal: String(meal?.manual_kcal || ''),
+    protein: String(meal?.manual_protein || ''),
+    fat: String(meal?.manual_fat || ''),
+    carbs: String(meal?.manual_carbs || ''),
+  };
+}
+
 export function AddFood() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -242,34 +253,31 @@ export function AddFood() {
   }, []);
 
   const [showQuickAdd, setShowQuickAdd] = useState(!!mealId);
-  const [quickAddForm, setQuickAddForm] = useState({ name: '', kcal: '', protein: '', fat: '', carbs: '' });
+  const loadPlannedMeal = usePlannedMealLoader();
+  const [knownMeal] = useState(() => mealId ? userMeals.find(meal => meal.id === mealId) : undefined);
+  const [quickAddReady, setQuickAddReady] = useState(!mealId || Boolean(knownMeal));
+  const [quickAddForm, setQuickAddForm] = useState(() => quickMealForm(knownMeal));
   const [quickAddInitial, setQuickAddInitial] = useState(quickAddForm);
   const quickAddChanged = (Object.keys(quickAddForm) as (keyof typeof quickAddForm)[]).some(key => quickAddForm[key] !== quickAddInitial[key]);
 
 
   useEffect(() => {
-    async function loadManualMeal() {
-      if (!mealId) return;
-      try {
-        const meals = await api.meals.getAll();
-        const data = meals.find((m: any) => m.id === mealId);
-        if (data) {
-          const formData = {
-            name: data.manual_name || '',
-            kcal: String(data.manual_kcal || ''),
-            protein: String(data.manual_protein || ''),
-            fat: String(data.manual_fat || ''),
-            carbs: String(data.manual_carbs || '')
-          };
-          setQuickAddForm(formData);
-          setQuickAddInitial(formData);
-        }
-      } catch (err) {
+    if (!mealId || quickAddReady) return;
+    let current = true;
+    loadPlannedMeal(mealId)
+      .catch(err => {
         console.error("Error loading meal for edit:", err);
-      }
-    }
-    loadManualMeal();
-  }, [mealId]);
+        return null;
+      })
+      .then(meal => {
+        if (!current) return;
+        const formData = quickMealForm(meal);
+        setQuickAddForm(formData);
+        setQuickAddInitial(formData);
+        setQuickAddReady(true);
+      });
+    return () => { current = false; };
+  }, [mealId, quickAddReady, loadPlannedMeal]);
 
 
 
@@ -621,7 +629,7 @@ export function AddFood() {
 
       {mealId && (
         <main className="flex-1 w-full max-w-xl mx-auto px-4 pt-3 pb-6 flex flex-col gap-5">
-          <QuickMealFields form={quickAddForm} onChange={setQuickAddForm} />
+          {quickAddReady && <QuickMealFields form={quickAddForm} onChange={setQuickAddForm} />}
           {quickAddSubmit}
         </main>
       )}
