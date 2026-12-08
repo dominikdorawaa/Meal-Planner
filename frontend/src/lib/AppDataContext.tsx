@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { type AuthUser, ApiError, api } from './apiClient';
+import { type AuthUser, type RecipeSummary, ApiError, api } from './apiClient';
 import { resolveMealProduct } from './mealProducts';
 import { profileMealTypes } from './mealTypes';
 
@@ -21,6 +21,7 @@ interface AppData {
   refreshProfile: () => Promise<void>;
   saveProfile: (changes: Record<string, unknown>) => Promise<unknown>;
   refreshRecipes: () => Promise<void>;
+  showSavedRecipe: (recipe: RecipeSummary) => void;
   refreshMeals: () => Promise<void>;
   refreshShoppingList: () => Promise<void>;
   getConsumedForDay: (date: string, excludedMealId?: string | null) => { kcal: number, protein: number, fat: number, carbs: number };
@@ -42,6 +43,7 @@ const AppDataContext = createContext<AppData>({
   refreshProfile: async () => {},
   saveProfile: async () => null,
   refreshRecipes: async () => {},
+  showSavedRecipe: () => {},
   refreshMeals: async () => {},
   refreshShoppingList: async () => {},
   getConsumedForDay: () => ({ kcal: 0, protein: 0, fat: 0, carbs: 0 }),
@@ -161,9 +163,15 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   }, []);
 
   const refreshRecipes = useCallback(async () => {
-    const data = await api.recipes.getAll().catch(() => []);
-    setRecipes(data);
+    const data = await api.recipes.getAll().catch(() => null);
+    if (data) setRecipes(data);
   }, []);
+
+  const showSavedRecipe = useCallback((recipe: RecipeSummary) => {
+    setRecipes(current => [...current.filter(known => known.id !== recipe.id), recipe]
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl')));
+    void refreshRecipes();
+  }, [refreshRecipes]);
 
   const refreshMeals = useCallback(async () => {
     if (!user) return;
@@ -236,7 +244,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   return (
     <AppDataContext.Provider value={{
       user, profile, profileStatus, recipes, userMeals, shoppingList, shoppingListRecipes,
-      loading, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, refreshMeals, refreshShoppingList,
+      loading, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, showSavedRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>
       {children}

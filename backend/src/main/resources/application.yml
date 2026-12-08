@@ -54,6 +54,8 @@ corsAllowedOrigins: http://localhost:5173
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  compression:
+    enabled: true
 
 recipe-import:
   user-daily-limit: ${RECIPE_IMPORT_USER_DAILY_LIMIT:5}

@@ -1,6 +1,7 @@
 package com.calendories.server.recipe;
 
 import com.calendories.server.handler.ApiException;
+import com.calendories.server.product.Product;
 import com.calendories.server.product.ProductRepository;
 import com.calendories.server.user.UserService;
 import lombok.RequiredArgsConstructor;
@@ -16,9 +17,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -80,7 +83,7 @@ public class RecipeService {
         if (recipe.getIngredients() == null) {
             recipe.setIngredients(new ArrayList<>());
         }
-        recipe.getIngredients().forEach(ingredient -> linkIngredient(recipe, ingredient));
+        linkIngredients(recipe, recipe.getIngredients());
         IngredientSections.arrange(recipe.getIngredients());
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
     }
@@ -110,10 +113,8 @@ public class RecipeService {
         }
         recipe.getIngredients().clear();
         if (details.getIngredients() != null) {
-            details.getIngredients().forEach(ingredient -> {
-                linkIngredient(recipe, ingredient);
-                recipe.getIngredients().add(ingredient);
-            });
+            linkIngredients(recipe, details.getIngredients());
+            recipe.getIngredients().addAll(details.getIngredients());
         }
         IngredientSections.arrange(recipe.getIngredients());
         return describe(recipeRepository.save(recipe), userId, savedRecipeIds(userId));
@@ -247,14 +248,27 @@ public class RecipeService {
         return recipe;
     }
 
-    private void linkIngredient(Recipe recipe, RecipeIngredient ingredient) {
-        ingredient.setId(null);
-        ingredient.setRecipe(recipe);
-        ingredient.setName(IngredientNames.capitalize(ingredient.getName()));
-        UUID productId = ingredient.getProduct() == null ? null : ingredient.getProduct().getId();
-        ingredient.setProduct(Optional.ofNullable(productId)
-                .flatMap(productRepository::findById)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INGREDIENT_PRODUCT_REQUIRED)));
+    private void linkIngredients(Recipe recipe, List<RecipeIngredient> ingredients) {
+        Set<UUID> productIds = ingredients.stream()
+                .map(RecipeService::productId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, Product> products = productRepository.findAllById(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        ingredients.forEach(ingredient -> {
+            Product product = products.get(productId(ingredient));
+            if (product == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, INGREDIENT_PRODUCT_REQUIRED);
+            }
+            ingredient.setId(null);
+            ingredient.setRecipe(recipe);
+            ingredient.setName(IngredientNames.capitalize(ingredient.getName()));
+            ingredient.setProduct(product);
+        });
+    }
+
+    private static UUID productId(RecipeIngredient ingredient) {
+        return ingredient.getProduct() == null ? null : ingredient.getProduct().getId();
     }
 
     static String cleanSourceUrl(String sourceUrl) {

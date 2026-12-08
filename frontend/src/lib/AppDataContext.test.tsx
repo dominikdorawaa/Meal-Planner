@@ -44,6 +44,8 @@ function AppDataProbe({ changes = {}, date = '2026-10-17', excludedMealId, onErr
       <button onClick={() => data.refreshProfile()}>Refresh profile</button>
       <button onClick={() => data.reload()}>Reload</button>
       <button onClick={() => data.refreshRecipes()}>Refresh recipes</button>
+      <button onClick={() => data.showSavedRecipe({ id: 'r2', name: 'Apple pie' })}>Show saved recipe</button>
+      <p data-testid="recipe-names">{data.recipes.map(recipe => recipe.name).join(', ')}</p>
       <button onClick={() => data.refreshMeals()}>Refresh meals</button>
       <button onClick={() => data.refreshShoppingList()}>Refresh shopping list</button>
     </>
@@ -191,6 +193,19 @@ describe('AppDataProvider refresh', () => {
 
     await waitFor(() => expect(text('meal-names')).toBe('Brunch'))
     await waitFor(() => expect(text('counts')).toBe('recipes 2, meals 1, items 2, list recipes r2x4'))
+  })
+
+  it('shows a saved recipe at once and keeps the list when refreshing it fails', async () => {
+    mocks.getRecipes.mockResolvedValue([{ id: 'r1', name: 'Bread' }, { id: 'r2', name: 'Cake' }])
+    renderProvider()
+    await waitFor(() => expect(text('recipe-names')).toBe('Bread, Cake'))
+    mocks.getRecipes.mockRejectedValue(new Error('down'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show saved recipe' }))
+
+    expect(text('recipe-names')).toBe('Apple pie, Bread')
+    await waitFor(() => expect(mocks.getRecipes).toHaveBeenCalledTimes(2))
+    expect(text('recipe-names')).toBe('Apple pie, Bread')
   })
 
   it('empties the shopping list recipes when the list has none and keeps the profile when refreshing fails', async () => {
