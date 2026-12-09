@@ -70,6 +70,18 @@ describe('apiClient', () => {
     expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true);
   });
 
+  it.each([
+    ['POST', () => api.profile.giveHealthConsent()],
+    ['DELETE', () => api.profile.withdrawHealthConsent()],
+  ])('sends %s to the health data consent endpoint', async (method, send) => {
+    await signIn();
+    fetchMock.mockResolvedValue(jsonResponse(200, { health_consent_at: null }));
+
+    await expect(send()).resolves.toEqual({ health_consent_at: null });
+    expect(String(fetchMock.mock.calls[0][0]).endsWith('/api/profile/health-consent')).toBe(true);
+    expect(fetchMock.mock.calls[0][1].method).toBe(method);
+  });
+
   it('accepts a 204 response', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 

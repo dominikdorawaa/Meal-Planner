@@ -259,6 +259,7 @@ class InvalidInputIntegrationTest {
     })
     void rejectsNegativeProfileValues(String field, String messageKey) throws Exception {
         expectRejected("PUT", "/api/profile", "{\"" + field + "\":-1}", messageKey);
+        send("POST", "/api/profile/health-consent", "", "en").andExpect(status().isOk());
         send("PUT", "/api/profile", "{\"" + field + "\":1}", "en").andExpect(status().isOk());
     }
 

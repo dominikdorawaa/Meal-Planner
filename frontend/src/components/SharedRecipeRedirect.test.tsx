@@ -50,7 +50,7 @@ it('waits until onboarding is finished', async () => {
   expect(await screen.findByText('at /import-recipe null')).toBeTruthy();
 });
 
-it.each(['loading', 'needsOnboarding'] as const)('waits while the profile is %s', async status => {
+it.each(['loading', 'needsOnboarding', 'needsConsent'] as const)('waits while the profile is %s', async status => {
   appData.profileStatus = status;
   await storeShare({ text: '3 eggs' });
   await open('/');

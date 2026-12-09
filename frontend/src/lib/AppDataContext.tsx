@@ -5,7 +5,7 @@ import { profileMealTypes } from './mealTypes';
 import { sortRecipes } from './recipeFilters';
 import { useMealStore, type MealDays } from './useMealStore';
 
-export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'ready';
+export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'needsConsent' | 'ready';
 
 type ProfileFetch = 'loading' | 'failed' | 'loaded';
 
@@ -32,6 +32,7 @@ interface AppData {
   onLogout: () => void;
   reload: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  applyProfile: (profile: unknown) => void;
   saveProfile: (changes: Record<string, unknown>) => Promise<unknown>;
   refreshRecipes: () => Promise<void>;
   upsertRecipe: (recipe: RecipeSummary) => void;
@@ -59,6 +60,7 @@ const AppDataContext = createContext<AppData>({
   onLogout: () => {},
   reload: async () => {},
   refreshProfile: async () => {},
+  applyProfile: () => {},
   saveProfile: async () => null,
   refreshRecipes: async () => {},
   upsertRecipe: () => {},
@@ -93,9 +95,10 @@ async function fetchProfile(): Promise<{ fetch: ProfileFetch, data: unknown }> {
   }
 }
 
-function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: number } | null): ProfileStatus {
+function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: number; health_consent_at?: string | null } | null): ProfileStatus {
   if (fetch !== 'loaded') return fetch;
-  return (profile?.target_kcal ?? 0) > 0 ? 'ready' : 'needsOnboarding';
+  if ((profile?.target_kcal ?? 0) <= 0) return 'needsOnboarding';
+  return profile?.health_consent_at ? 'ready' : 'needsConsent';
 }
 
 function uniqueListRecipes(entries: any[]) {
@@ -193,6 +196,11 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
     setProfileFetch('loaded');
   }, [user]);
 
+  const applyProfile = useCallback((data: unknown) => {
+    setProfile(parseProfileJSON(data) ?? null);
+    setProfileFetch('loaded');
+  }, []);
+
   const saveProfile = useCallback(async (changes: Record<string, unknown>) => {
     const saved = await api.profile.update(changes);
     setProfile((prev: Record<string, unknown> | null) => ({ ...prev, ...changes, ...parseProfileJSON(saved) }));
@@ -253,7 +261,7 @@ export function AppDataProvider({ children, user, onLogout }: AppDataProviderPro
   return (
     <AppDataContext.Provider value={{
       user, profile, profileStatus, recipes, userMeals, mealHistory, mealHistoryFailed, refreshMealHistory, mealDays, shoppingList, shoppingListRecipes,
-      loading, loadFailed, onLogout, reload: loadAll, refreshProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
+      loading, loadFailed, onLogout, reload: loadAll, refreshProfile, applyProfile, saveProfile, refreshRecipes, upsertRecipe, refreshMeals, refreshShoppingList,
       getConsumedForDay, setUserMeals, setShoppingList
     }}>
       {children}

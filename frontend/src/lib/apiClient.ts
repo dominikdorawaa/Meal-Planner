@@ -232,6 +232,14 @@ export const api = {
 
     async update(data: any): Promise<any> {
       return request<any>('PUT', '/api/profile', data);
+    },
+
+    async giveHealthConsent(): Promise<unknown> {
+      return request<unknown>('POST', '/api/profile/health-consent');
+    },
+
+    async withdrawHealthConsent(): Promise<unknown> {
+      return request<unknown>('DELETE', '/api/profile/health-consent');
     }
   },
 
