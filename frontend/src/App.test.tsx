@@ -141,6 +141,7 @@ describe('App', () => {
   });
 
   it('shows the privacy policy without signing in', () => {
+    clerk.auth = { isLoaded: true, isSignedIn: false, userId: null };
     window.history.pushState({}, '', '/privacy');
 
     render(<App />);
