@@ -14,6 +14,7 @@ import { toSettingsProfile, withCalculatedTargets, type SettingsProfile } from '
 import { macroFillClass, type MacroKey } from '../lib/macroColors';
 import { useUser } from '@clerk/react';
 import { HealthConsentCheckbox } from '../components/HealthConsentCheckbox';
+import { ONBOARDING_DRAFT_KEY as DRAFT_KEY } from '../lib/onboardingDraft';
 
 type Step = 'goal' | 'body' | 'target' | 'day' | 'training' | 'result';
 
@@ -26,7 +27,6 @@ type Draft = {
   owner: string;
 };
 
-const DRAFT_KEY = 'mp_onboarding_draft';
 const STEPS_BEFORE_CONSENT: Step[] = ['goal', 'body'];
 const HEALTHY_BMI = 18.5;
 const SUGGESTED_CHANGE = 0.05;

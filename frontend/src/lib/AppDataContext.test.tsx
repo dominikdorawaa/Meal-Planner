@@ -46,6 +46,7 @@ function AppDataProbe({ changes = {}, date = '2026-10-17', excludedMealId, onErr
       <p data-testid="consumed">{JSON.stringify(data.getConsumedForDay(date, excludedMealId))}</p>
       <button onClick={() => data.saveProfile(changes).catch(onError)}>Save</button>
       <button onClick={() => data.refreshProfile()}>Refresh profile</button>
+      <button onClick={() => data.applyProfile({ target_kcal: 1500, health_consent_at: CONSENT })}>Apply profile</button>
       <button onClick={() => data.reload()}>Reload</button>
       <button onClick={() => data.refreshRecipes()}>Refresh recipes</button>
       <button onClick={() => data.upsertRecipe({ id: 'r2', name: 'Apple pie' })}>Upsert recipe</button>
@@ -337,6 +338,22 @@ describe('AppDataProvider refresh', () => {
 
     await waitFor(() => expect(text('status')).toBe('needsOnboarding'))
     expect(text('profile')).toBe('null')
+  })
+})
+
+describe('AppDataProvider applyProfile', () => {
+  it('uses a profile returned by the server without fetching it again', async () => {
+    mocks.getProfile.mockResolvedValue({ target_kcal: 2000, health_consent_at: null })
+    renderProvider()
+    await waitForLoad()
+    expect(text('status')).toBe('needsConsent')
+    mocks.getProfile.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply profile' }))
+
+    expect(text('status')).toBe('ready')
+    expect(JSON.parse(text('profile') ?? '')).toEqual({ target_kcal: 1500, health_consent_at: CONSENT })
+    expect(mocks.getProfile).not.toHaveBeenCalled()
   })
 })
 

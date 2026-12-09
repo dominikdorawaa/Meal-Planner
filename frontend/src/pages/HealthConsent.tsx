@@ -8,7 +8,7 @@ import { HealthConsentCheckbox } from '../components/HealthConsentCheckbox';
 
 export function HealthConsent() {
   const navigate = useNavigate();
-  const { refreshProfile, onLogout } = useAppData();
+  const { applyProfile, onLogout } = useAppData();
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -16,14 +16,15 @@ export function HealthConsent() {
   const save = async () => {
     setSaving(true);
     setFailed(false);
+    let profile: unknown;
     try {
-      await api.profile.giveHealthConsent();
+      profile = await api.profile.giveHealthConsent();
     } catch {
       setSaving(false);
       setFailed(true);
       return;
     }
-    await refreshProfile();
+    applyProfile(profile);
     navigate('/');
   };
 

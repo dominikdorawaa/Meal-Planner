@@ -7,7 +7,7 @@ import { readHeightUnit } from './settingsFormat';
 
 const mocks = vi.hoisted(() => ({
   withdrawHealthConsent: vi.fn(),
-  refreshProfile: vi.fn(),
+  applyProfile: vi.fn(),
   navigate: vi.fn(),
   profile: null as Record<string, unknown> | null,
 }));
@@ -17,7 +17,7 @@ vi.mock('../../lib/apiClient', () => ({
 }));
 
 vi.mock('../../lib/AppDataContext', () => ({
-  useAppData: () => ({ profile: mocks.profile, refreshProfile: mocks.refreshProfile }),
+  useAppData: () => ({ profile: mocks.profile, applyProfile: mocks.applyProfile }),
 }));
 
 vi.mock('react-router-dom', async importOriginal => ({
@@ -29,8 +29,7 @@ const renderPage = () => render(<MemoryRouter><AppSettingsPage depth={1} onBack=
 
 beforeEach(() => {
   mocks.profile = { target_kcal: 2000, health_consent_at: '2026-12-09T10:00:00Z' };
-  mocks.withdrawHealthConsent.mockResolvedValue({});
-  mocks.refreshProfile.mockResolvedValue(undefined);
+  mocks.withdrawHealthConsent.mockResolvedValue({ target_kcal: null, health_consent_at: null });
 });
 
 afterEach(() => {
@@ -64,6 +63,7 @@ describe('AppSettingsPage', () => {
   });
 
   it('withdraws the consent after confirmation and goes back to the setup', async () => {
+    localStorage.setItem('mp_onboarding_draft', JSON.stringify({ step: 'result', healthConsent: true }));
     renderPage();
 
     fireEvent.click(screen.getByRole('button', { name: /Wycofaj zgodę na dane o zdrowiu/ }));
@@ -74,7 +74,8 @@ describe('AppSettingsPage', () => {
     });
 
     expect(mocks.withdrawHealthConsent).toHaveBeenCalledOnce();
-    expect(mocks.refreshProfile).toHaveBeenCalledOnce();
+    expect(mocks.applyProfile).toHaveBeenCalledWith({ target_kcal: null, health_consent_at: null });
+    expect(localStorage.getItem('mp_onboarding_draft')).toBeNull();
     expect(mocks.navigate).toHaveBeenCalledWith('/onboarding');
   });
 
@@ -99,7 +100,7 @@ describe('AppSettingsPage', () => {
 
     expect(screen.getByRole('alert').textContent).toBe('Nie udało się wycofać zgody. Spróbuj ponownie.');
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.refreshProfile).not.toHaveBeenCalled();
+    expect(mocks.applyProfile).not.toHaveBeenCalled();
   });
 
   it('remembers the chosen height unit', () => {

@@ -5,6 +5,7 @@ import { ProductDataAttribution } from '../ProductDataAttribution';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { api } from '../../lib/apiClient';
 import { useAppData } from '../../lib/AppDataContext';
+import { clearOnboardingDraft } from '../../lib/onboardingDraft';
 import { ChoiceList } from './ChoiceList';
 import { SelectRow } from './SelectRow';
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSectionLabel } from './SettingsUi';
@@ -22,7 +23,7 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
   const [language, setChosenLanguage] = useState<Language>(getLanguage);
   const [productLanguage, setProductLanguage] = useState<Language>('pl');
   const navigate = useNavigate();
-  const { profile, refreshProfile } = useAppData();
+  const { profile, applyProfile } = useAppData();
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawFailed, setWithdrawFailed] = useState(false);
@@ -31,15 +32,17 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
   const withdrawConsent = async () => {
     setWithdrawing(true);
     setWithdrawFailed(false);
+    let updated: unknown;
     try {
-      await api.profile.withdrawHealthConsent();
+      updated = await api.profile.withdrawHealthConsent();
     } catch {
       setWithdrawing(false);
       setConfirmWithdraw(false);
       setWithdrawFailed(true);
       return;
     }
-    await refreshProfile();
+    clearOnboardingDraft();
+    applyProfile(updated);
     navigate('/onboarding');
   };
 

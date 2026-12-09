@@ -5,7 +5,7 @@ import { HealthConsent } from './HealthConsent';
 
 const mocks = vi.hoisted(() => ({
   giveHealthConsent: vi.fn(),
-  refreshProfile: vi.fn(),
+  applyProfile: vi.fn(),
   onLogout: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -15,7 +15,7 @@ vi.mock('../lib/apiClient', () => ({
 }));
 
 vi.mock('../lib/AppDataContext', () => ({
-  useAppData: () => ({ refreshProfile: mocks.refreshProfile, onLogout: mocks.onLogout }),
+  useAppData: () => ({ applyProfile: mocks.applyProfile, onLogout: mocks.onLogout }),
 }));
 
 vi.mock('react-router-dom', async importOriginal => ({
@@ -28,8 +28,7 @@ const saveButton = () => screen.getByRole('button', { name: /Zapisz zgodę|Zapis
 const consentBox = () => screen.getByRole('checkbox', { name: /Zgadzam się/ }) as HTMLInputElement;
 
 beforeEach(() => {
-  mocks.giveHealthConsent.mockResolvedValue({});
-  mocks.refreshProfile.mockResolvedValue(undefined);
+  mocks.giveHealthConsent.mockResolvedValue({ target_kcal: 2000, health_consent_at: '2026-12-09T10:00:00Z' });
 });
 
 afterEach(() => {
@@ -57,7 +56,7 @@ describe('HealthConsent', () => {
     });
 
     expect(mocks.giveHealthConsent).toHaveBeenCalledOnce();
-    expect(mocks.refreshProfile).toHaveBeenCalledOnce();
+    expect(mocks.applyProfile).toHaveBeenCalledWith({ target_kcal: 2000, health_consent_at: '2026-12-09T10:00:00Z' });
     expect(mocks.navigate).toHaveBeenCalledWith('/');
   });
 
