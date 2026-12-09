@@ -1,16 +1,22 @@
 package com.mealories.server.user;
 
+import com.mealories.server.handler.ApiException;
 import com.mealories.server.handler.InputChecks;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class ProfileService {
+
+    static final String HEALTH_CONSENT_VERSION = "2026-12-09";
+    static final String HEALTH_CONSENT_REQUIRED = "profile.health-consent-required";
 
     private final UserProfileRepository profileRepository;
     private final UserRepository userRepository;
@@ -30,21 +36,11 @@ public class ProfileService {
 
     @Transactional
     public UserProfile saveProfile(String email, UserProfile updatedProfile) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         validate(updatedProfile);
-
-        // Pobierz istniejący profil lub utwórz nowy
-        UserProfile existing = profileRepository.findById(user.getId())
-                .orElseGet(() -> {
-                    UserProfile np = new UserProfile();
-                    np.setUser(user);
-                    np.setId(user.getId());
-                    np.setNewProfile(true);
-                    return np;
-                });
-
-        // Kopiowanie tylko nie-null pól (Manual Merge)
+        UserProfile existing = profileOf(requireUser(email));
+        if (existing.getHealthConsentAt() == null && updatedProfile.hasHealthData()) {
+            throw new ApiException(HttpStatus.CONFLICT, HEALTH_CONSENT_REQUIRED);
+        }
         if (updatedProfile.getDisplayName() != null) {
             String d = updatedProfile.getDisplayName().trim();
             existing.setDisplayName(d.isEmpty() ? null : d);
@@ -74,6 +70,36 @@ public class ProfileService {
         if (updatedProfile.getVisibleMeals() != null) existing.setVisibleMeals(updatedProfile.getVisibleMeals());
 
         return profileRepository.save(existing);
+    }
+
+    @Transactional
+    public UserProfile giveHealthConsent(String email) {
+        UserProfile profile = profileOf(requireUser(email));
+        profile.giveHealthConsent(HEALTH_CONSENT_VERSION, Instant.now());
+        return profileRepository.save(profile);
+    }
+
+    @Transactional
+    public UserProfile withdrawHealthConsent(String email) {
+        UserProfile profile = profileOf(requireUser(email));
+        profile.withdrawHealthConsent();
+        return profileRepository.save(profile);
+    }
+
+    private User requireUser(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+    }
+
+    private UserProfile profileOf(User user) {
+        return profileRepository.findLockedById(user.getId())
+                .orElseGet(() -> {
+                    UserProfile profile = new UserProfile();
+                    profile.setUser(user);
+                    profile.setId(user.getId());
+                    profile.setNewProfile(true);
+                    return profile;
+                });
     }
 
     private static void validate(UserProfile profile) {

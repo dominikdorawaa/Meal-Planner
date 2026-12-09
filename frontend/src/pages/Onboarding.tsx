@@ -13,6 +13,8 @@ import { formatLongDate, formatWeight } from '../components/settings/settingsFor
 import { toSettingsProfile, withCalculatedTargets, type SettingsProfile } from '../components/settings/settingsProfile';
 import { macroFillClass, type MacroKey } from '../lib/macroColors';
 import { useUser } from '@clerk/react';
+import { HealthConsentCheckbox } from '../components/HealthConsentCheckbox';
+import { ONBOARDING_DRAFT_KEY as DRAFT_KEY } from '../lib/onboardingDraft';
 
 type Step = 'goal' | 'body' | 'target' | 'day' | 'training' | 'result';
 
@@ -21,9 +23,11 @@ type Draft = {
   goal: WeightGoal;
   profile: SettingsProfile;
   targetTouched: boolean;
+  healthConsent: boolean;
+  owner: string;
 };
 
-const DRAFT_KEY = 'mp_onboarding_draft';
+const STEPS_BEFORE_CONSENT: Step[] = ['goal', 'body'];
 const HEALTHY_BMI = 18.5;
 const SUGGESTED_CHANGE = 0.05;
 
@@ -57,12 +61,19 @@ function healthyMinimum(height: number): number {
   return Math.ceil(HEALTHY_BMI * (height / 100) ** 2);
 }
 
+function currentOwner(): string {
+  return api.auth.getUser()?.userId ?? '';
+}
+
 function initialDraft(): Draft {
-  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false };
+  const owner = currentOwner();
+  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false, healthConsent: false, owner };
   try {
     const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
-    if (!stored || !stored.step || !stored.goal || !stored.profile) return fallback;
-    return { step: stored.step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true };
+    if (!stored || !stored.step || !stored.goal || !stored.profile || stored.owner !== owner) return fallback;
+    const healthConsent = stored.healthConsent === true;
+    const step = healthConsent || STEPS_BEFORE_CONSENT.includes(stored.step) ? stored.step : 'body';
+    return { step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true, healthConsent, owner };
   } catch {
     return fallback;
   }
@@ -70,7 +81,8 @@ function initialDraft(): Draft {
 
 function hasStoredDraft(): boolean {
   try {
-    return localStorage.getItem(DRAFT_KEY) !== null;
+    const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
+    return stored?.owner === currentOwner();
   } catch {
     return false;
   }
@@ -109,7 +121,7 @@ export function Onboarding() {
   const untouchedDraft = useRef(draft);
   const [overlay, setOverlay] = useState<'breakdown' | null>(null);
   const [loading, setLoading] = useState(false);
-  const { step, goal, profile, targetTouched } = draft;
+  const { step, goal, profile, targetTouched, healthConsent } = draft;
 
   useEffect(() => {
     if (hasStoredDraft() || !api.auth.getUser()) return;
@@ -164,7 +176,9 @@ export function Onboarding() {
       return false;
     }
     setLoading(true);
-    const result = await Promise.resolve(api.profile.update({ id: user.userId, ...data })).catch((error: unknown) => ({ error }));
+    const result = await Promise.resolve(api.profile.giveHealthConsent())
+      .then(() => api.profile.update({ id: user.userId, ...data }))
+      .catch((error: unknown) => ({ error }));
     if (result && typeof result === 'object' && 'error' in result && result.error) {
       console.error('Profile save failed:', result.error);
       alert(t('onboarding.profileSaveFailed'));
@@ -238,6 +252,7 @@ export function Onboarding() {
         </Row>
       </SettingsGroup>
       <p className="mt-2 px-1 text-[13px] text-on-surface-variant">{t('settings.weight.typeHint')}</p>
+      <HealthConsentCheckbox className="mt-5" checked={healthConsent} onChange={checked => setDraft(current => ({ ...current, healthConsent: checked }))} />
     </>
   );
 
@@ -377,7 +392,7 @@ export function Onboarding() {
               {loading ? t('onboarding.saving') : t('onboarding.result.start')}
             </PrimaryButton>
           ) : (
-            <PrimaryButton onClick={next} icon="arrow_forward">
+            <PrimaryButton onClick={next} disabled={step === 'body' && !healthConsent} icon="arrow_forward">
               {step === 'training' ? t('onboarding.showGoal') : t('onboarding.next')}
             </PrimaryButton>
           )}

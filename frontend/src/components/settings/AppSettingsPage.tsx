@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { getLanguage, setLanguage, t, type Language } from '../../i18n';
 import { ProductDataAttribution } from '../ProductDataAttribution';
+import { ConfirmSheet } from '../ConfirmSheet';
+import { api } from '../../lib/apiClient';
+import { useAppData } from '../../lib/AppDataContext';
+import { clearOnboardingDraft } from '../../lib/onboardingDraft';
 import { ChoiceList } from './ChoiceList';
 import { SelectRow } from './SelectRow';
-import { SettingsGroup, SettingsPage, SettingsSectionLabel } from './SettingsUi';
-import { readHeightUnit, storeHeightUnit, type HeightUnit } from './settingsFormat';
+import { SettingsGroup, SettingsPage, SettingsRow, SettingsSectionLabel } from './SettingsUi';
+import { formatLongDate, readHeightUnit, storeHeightUnit, type HeightUnit } from './settingsFormat';
 
 const AVAILABLE_LANGUAGES: { value: Language; label: string }[] = [{ value: 'pl', label: 'Polski' }];
 
@@ -18,6 +22,29 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
   const [heightUnit, setHeightUnit] = useState<HeightUnit>(readHeightUnit);
   const [language, setChosenLanguage] = useState<Language>(getLanguage);
   const [productLanguage, setProductLanguage] = useState<Language>('pl');
+  const navigate = useNavigate();
+  const { profile, applyProfile } = useAppData();
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawFailed, setWithdrawFailed] = useState(false);
+  const consentGivenAt: string | null = profile?.health_consent_at ?? null;
+
+  const withdrawConsent = async () => {
+    setWithdrawing(true);
+    setWithdrawFailed(false);
+    let updated: unknown;
+    try {
+      updated = await api.profile.withdrawHealthConsent();
+    } catch {
+      setWithdrawing(false);
+      setConfirmWithdraw(false);
+      setWithdrawFailed(true);
+      return;
+    }
+    clearOnboardingDraft();
+    applyProfile(updated);
+    navigate('/onboarding');
+  };
 
   return (
     <SettingsPage title={t('settings.app')} onBack={onBack} depth={depth}>
@@ -49,12 +76,32 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
         <SelectRow label={t('settings.app.productLanguage')} value={productLanguage} options={AVAILABLE_LANGUAGES} onChange={setProductLanguage} />
       </SettingsGroup>
       <p className="mt-2 px-1 text-[13px] leading-relaxed text-on-surface-variant">{t('settings.app.productLanguageHint')}</p>
+
+      <SettingsSectionLabel>{t('settings.privacy')}</SettingsSectionLabel>
+      <SettingsGroup>
+        {consentGivenAt && (
+          <SettingsRow
+            label={t('settings.privacy.healthConsent')}
+            value={t('settings.privacy.healthConsentGiven', { date: formatLongDate(new Date(consentGivenAt)) })}
+          />
+        )}
+        <SettingsRow label={t('privacy.link')} onClick={() => navigate('/privacy')} />
+        {consentGivenAt && <SettingsRow label={t('settings.privacy.withdraw')} onClick={() => setConfirmWithdraw(true)} danger />}
+      </SettingsGroup>
+      {withdrawFailed && <p role="alert" className="mt-2 px-1 text-[13px] text-error">{t('settings.privacy.withdrawFailed')}</p>}
       <div className="mt-10">
         <ProductDataAttribution />
       </div>
-      <Link to="/privacy" className="mt-6 block px-1 text-[13px] font-semibold text-primary underline underline-offset-2">
-        {t('privacy.link')}
-      </Link>
+      {confirmWithdraw && (
+        <ConfirmSheet
+          title={t('settings.privacy.withdrawTitle')}
+          description={t('settings.privacy.withdrawText')}
+          confirmLabel={t('settings.privacy.withdrawConfirm')}
+          busy={withdrawing}
+          onConfirm={() => void withdrawConsent()}
+          onCancel={() => setConfirmWithdraw(false)}
+        />
+      )}
     </SettingsPage>
   );
 }
