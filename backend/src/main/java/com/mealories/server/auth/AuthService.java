@@ -44,6 +44,7 @@ public class AuthService {
     public AuthResponse refresh(String email, String userId) {
         User user = userRepository.findByEmail(email)
                 .filter(found -> found.getId().toString().equals(userId))
+                .filter(found -> found.getClerkUserId() == null)
                 .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Token does not match an existing user"));
 
         return issueSession(user);

@@ -150,6 +150,33 @@ class ClerkAuthenticationIntegrationTest {
     }
 
     @Test
+    void linkingAnAccountTurnsOffItsPasswordAndOldTokens() throws Exception {
+        String email = uniqueEmail();
+        String registered = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"name\":\"Alice\",\"password\":\"secret123\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String legacyToken = objectMapper.readTree(registered).get("token").asString();
+
+        me(ClerkTokens.token(clerkUserId()).email(email, true).build()).andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
+                .andExpect(status().isUnauthorized());
+        me(legacyToken).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void clerkTokenCannotBeExchangedForALegacyToken() throws Exception {
+        String clerkToken = ClerkTokens.token(clerkUserId()).email(uniqueEmail(), true).build();
+
+        mockMvc.perform(post("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer " + clerkToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void accountCreatedThroughClerkCannotSignInWithAPassword() throws Exception {
         String email = uniqueEmail();
         me(ClerkTokens.token(clerkUserId()).email(email, true).build()).andExpect(status().isOk());

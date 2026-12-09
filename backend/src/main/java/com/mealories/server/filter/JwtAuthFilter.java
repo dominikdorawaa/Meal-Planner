@@ -41,6 +41,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
             if (jwtService.isTokenValid(token)) {
                 userRepository.findByEmail(jwtService.getEmail(token))
+                        .filter(user -> user.getClerkUserId() == null)
                         .ifPresent(user -> authenticate(user, jwtService.getUserId(token)));
             } else {
                 clerkTokenVerifier.verify(token)

@@ -43,6 +43,7 @@ public class ClerkAccountService {
                 return Optional.empty();
             }
             existing.setClerkUserId(identity.userId());
+            existing.setPasswordHash(null);
             return Optional.of(userRepository.saveAndFlush(existing));
         }
         User created = new User();
