@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { getLanguage, setLanguage, t, type Language } from '../../i18n';
 import { ProductDataAttribution } from '../ProductDataAttribution';
 import { ConfirmSheet } from '../ConfirmSheet';
@@ -82,10 +82,7 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
             value={t('settings.privacy.healthConsentGiven', { date: formatLongDate(new Date(consentGivenAt)) })}
           />
         )}
-        <Link to="/privacy" className="min-h-[52px] flex items-center gap-3.5 text-base font-medium text-on-surface">
-          {t('privacy.link')}
-          <span aria-hidden="true" className="ml-auto material-symbols-outlined text-[20px] text-on-surface-variant/50">chevron_right</span>
-        </Link>
+        <SettingsRow label={t('privacy.link')} onClick={() => navigate('/privacy')} />
         {consentGivenAt && <SettingsRow label={t('settings.privacy.withdraw')} onClick={() => setConfirmWithdraw(true)} danger />}
       </SettingsGroup>
       {withdrawFailed && <p role="alert" className="mt-2 px-1 text-[13px] text-error">{t('settings.privacy.withdrawFailed')}</p>}

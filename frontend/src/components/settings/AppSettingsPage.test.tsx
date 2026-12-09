@@ -43,7 +43,9 @@ describe('AppSettingsPage', () => {
   it('links to the privacy policy', () => {
     renderPage();
 
-    expect(screen.getByRole('link', { name: /Polityka prywatności/ }).getAttribute('href')).toBe('/privacy');
+    fireEvent.click(screen.getByRole('button', { name: /Polityka prywatności/ }));
+
+    expect(mocks.navigate).toHaveBeenCalledWith('/privacy');
   });
 
   it('shows when the health data consent was given', () => {
@@ -106,6 +108,7 @@ describe('AppSettingsPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Stopy i cale (ft, in)' }));
 
     expect(readHeightUnit()).toBe('ft');
+    expect(screen.getByRole('radio', { name: 'Stopy i cale (ft, in)' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('saves the chosen app and product language', () => {
@@ -115,5 +118,6 @@ describe('AppSettingsPage', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Baza produktów' }), { target: { value: 'pl' } });
 
     expect(getLanguage()).toBe('pl');
+    expect(localStorage.getItem('mp_language')).toBe('pl');
   });
 });

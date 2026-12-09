@@ -9,9 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +38,7 @@ public class ProfileService {
     public UserProfile saveProfile(String email, UserProfile updatedProfile) {
         validate(updatedProfile);
         UserProfile existing = profileOf(requireUser(email));
-        if (existing.getHealthConsentAt() == null && hasHealthData(updatedProfile)) {
+        if (existing.getHealthConsentAt() == null && updatedProfile.hasHealthData()) {
             throw new ApiException(HttpStatus.CONFLICT, HEALTH_CONSENT_REQUIRED);
         }
         if (updatedProfile.getDisplayName() != null) {
@@ -77,37 +75,14 @@ public class ProfileService {
     @Transactional
     public UserProfile giveHealthConsent(String email) {
         UserProfile profile = profileOf(requireUser(email));
-        profile.setHealthConsentAt(Instant.now());
-        profile.setHealthConsentVersion(HEALTH_CONSENT_VERSION);
+        profile.giveHealthConsent(HEALTH_CONSENT_VERSION, Instant.now());
         return profileRepository.save(profile);
     }
 
     @Transactional
     public UserProfile withdrawHealthConsent(String email) {
         UserProfile profile = profileOf(requireUser(email));
-        profile.setHealthConsentAt(null);
-        profile.setHealthConsentVersion(null);
-        profile.setGender(null);
-        profile.setAge(null);
-        profile.setWeight(null);
-        profile.setHeight(null);
-        profile.setTargetWeight(null);
-        profile.setLifestyleActivity(null);
-        profile.setExerciseActivity(null);
-        profile.setActivity(null);
-        profile.setGoal(null);
-        profile.setChangeSpeed(null);
-        profile.setIsManualMacros(false);
-        profile.setTargetKcal(null);
-        profile.setTargetProtein(null);
-        profile.setTargetFat(null);
-        profile.setTargetCarbs(null);
-        profile.setTargetProteinMin(null);
-        profile.setTargetProteinMax(null);
-        profile.setTargetFatMin(null);
-        profile.setTargetFatMax(null);
-        profile.setTargetCarbsMin(null);
-        profile.setTargetCarbsMax(null);
+        profile.withdrawHealthConsent();
         return profileRepository.save(profile);
     }
 
@@ -125,13 +100,6 @@ public class ProfileService {
                     profile.setNewProfile(true);
                     return profile;
                 });
-    }
-
-    private static boolean hasHealthData(UserProfile profile) {
-        return Stream.of(profile.getGender(), profile.getAge(), profile.getWeight(), profile.getHeight(),
-                        profile.getTargetWeight(), profile.getLifestyleActivity(), profile.getExerciseActivity(),
-                        profile.getActivity(), profile.getGoal(), profile.getChangeSpeed())
-                .anyMatch(Objects::nonNull);
     }
 
     private static void validate(UserProfile profile) {

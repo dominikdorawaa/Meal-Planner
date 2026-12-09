@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { t, type MessageKey } from '../i18n';
@@ -13,6 +13,7 @@ import { formatLongDate, formatWeight } from '../components/settings/settingsFor
 import { toSettingsProfile, withCalculatedTargets, type SettingsProfile } from '../components/settings/settingsProfile';
 import { macroFillClass, type MacroKey } from '../lib/macroColors';
 import { useUser } from '@clerk/react';
+import { HealthConsentCheckbox } from '../components/HealthConsentCheckbox';
 
 type Step = 'goal' | 'body' | 'target' | 'day' | 'training' | 'result';
 
@@ -251,21 +252,7 @@ export function Onboarding() {
         </Row>
       </SettingsGroup>
       <p className="mt-2 px-1 text-[13px] text-on-surface-variant">{t('settings.weight.typeHint')}</p>
-      <label className="mt-5 flex items-start gap-3 rounded-[18px] bg-surface-container-lowest p-4 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={healthConsent}
-          onChange={event => setDraft(current => ({ ...current, healthConsent: event.target.checked }))}
-          className="mt-0.5 w-5 h-5 shrink-0 accent-[var(--color-primary)]"
-        />
-        <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-semibold leading-snug text-on-surface">{t('onboarding.body.consent')}</span>
-          <span className="block mt-1 text-[13px] leading-snug text-on-surface-variant">
-            {t('onboarding.body.consentHint')}{' '}
-            <Link to="/privacy" className="text-on-surface underline underline-offset-2">{t('onboarding.body.consentPrivacy')}</Link>
-          </span>
-        </span>
-      </label>
+      <HealthConsentCheckbox className="mt-5" checked={healthConsent} onChange={checked => setDraft(current => ({ ...current, healthConsent: checked }))} />
     </>
   );
 

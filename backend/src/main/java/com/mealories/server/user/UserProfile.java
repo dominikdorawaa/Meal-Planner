@@ -9,6 +9,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Objects;
+import java.util.stream.Stream;
 import java.util.UUID;
 import org.springframework.data.domain.Persistable;
 
@@ -107,4 +109,40 @@ public class UserProfile implements Persistable<UUID> {
 
     @Column(name = "health_consent_version", length = 20)
     private String healthConsentVersion;
+
+    public boolean hasHealthData() {
+        return Stream.of(gender, age, weight, height, targetWeight, lifestyleActivity, exerciseActivity, activity, goal,
+                changeSpeed).anyMatch(Objects::nonNull);
+    }
+
+    public void giveHealthConsent(String version, Instant at) {
+        healthConsentAt = at;
+        healthConsentVersion = version;
+    }
+
+    public void withdrawHealthConsent() {
+        healthConsentAt = null;
+        healthConsentVersion = null;
+        gender = null;
+        age = null;
+        weight = null;
+        height = null;
+        targetWeight = null;
+        lifestyleActivity = null;
+        exerciseActivity = null;
+        activity = null;
+        goal = null;
+        changeSpeed = null;
+        isManualMacros = false;
+        targetKcal = null;
+        targetProtein = null;
+        targetFat = null;
+        targetCarbs = null;
+        targetProteinMin = null;
+        targetProteinMax = null;
+        targetFatMin = null;
+        targetFatMax = null;
+        targetCarbsMin = null;
+        targetCarbsMax = null;
+    }
 }

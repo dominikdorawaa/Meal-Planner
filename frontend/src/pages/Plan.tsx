@@ -284,7 +284,6 @@ export function Plan() {
 
   useEffect(() => {
     if (!contextLoading && profileStatus === 'needsOnboarding') navigate('/onboarding');
-    if (!contextLoading && profileStatus === 'needsConsent') navigate('/health-consent');
   }, [contextLoading, profileStatus, navigate]);
 
   useEffect(() => {

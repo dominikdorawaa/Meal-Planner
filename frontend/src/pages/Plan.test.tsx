@@ -814,14 +814,6 @@ describe('Plan profile loading', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/onboarding')
   })
 
-  it('asks for health data consent when the profile has a plan without consent', () => {
-    mocks.profileStatus = 'needsConsent'
-    renderPlan()
-
-    expect(mocks.navigate).toHaveBeenCalledWith('/health-consent')
-    expect(mocks.navigate).not.toHaveBeenCalledWith('/onboarding')
-  })
-
   it('waits on the loading screen while the profile is loading', () => {
     mocks.profileStatus = 'loading'
     mocks.loading = true
