@@ -4,9 +4,11 @@ import com.mealories.server.handler.ApiException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -19,6 +21,7 @@ public class RecipeImportQuota {
     static final String USER_LIMIT_REACHED = "recipe-import.user-limit-reached";
     static final String TOO_MANY_FAILURES = "recipe-import.too-many-failures";
     static final String UNAVAILABLE_TODAY = "recipe-import.unavailable-today";
+    static final Duration ATTEMPT_RETENTION = Duration.ofDays(30);
     static final List<ImportAttemptStatus> PROVIDER_REQUESTS =
             List.of(ImportAttemptStatus.PENDING, ImportAttemptStatus.SUCCEEDED, ImportAttemptStatus.FAILED,
                     ImportAttemptStatus.EXTRA_REQUEST);
@@ -88,6 +91,11 @@ public class RecipeImportQuota {
     public void finish(RecipeImportAttempt attempt, ImportAttemptStatus outcome) {
         attempt.finish(outcome);
         repository.save(attempt);
+    }
+
+    @Scheduled(cron = "${recipe-import.cleanup-cron:0 15 3 * * *}", zone = "UTC")
+    public void deleteOldAttempts() {
+        repository.deleteCreatedBefore(clock.instant().minus(ATTEMPT_RETENTION));
     }
 
     private int remaining(UUID userId, Instant dayStart) {

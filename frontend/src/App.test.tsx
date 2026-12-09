@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { forgetSubscription } from './lib/pushNotifications';
@@ -13,6 +13,8 @@ vi.mock('./lib/sessionRenewal', () => ({
 }));
 
 afterEach(() => {
+  cleanup();
+  window.history.pushState({}, '', '/');
   vi.clearAllMocks();
 });
 
@@ -36,5 +38,13 @@ describe('App', () => {
     unmount();
 
     expect(stopSessionRenewal).toHaveBeenCalledOnce();
+  });
+
+  it('shows the privacy policy without signing in', () => {
+    window.history.pushState({}, '', '/privacy');
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Polityka prywatności Mealories' })).toBeTruthy();
   });
 });
