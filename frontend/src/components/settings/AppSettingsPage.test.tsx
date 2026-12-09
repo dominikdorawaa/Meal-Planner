@@ -28,6 +28,32 @@ describe('AppSettingsPage', () => {
     expect(screen.getByRole('radio', { name: 'Stopy i cale (ft, in)' }).getAttribute('aria-checked')).toBe('true');
   });
 
+  it('shows English as the app language when the device language was English', () => {
+    localStorage.setItem('mp_language', 'en');
+    renderPage();
+
+    const select = screen.getByRole('combobox', { name: 'App' }) as HTMLSelectElement;
+
+    expect(select.value).toBe('en');
+    expect(select.selectedOptions[0].textContent).toBe('English');
+  });
+
+  it('offers only Polish for the product database', () => {
+    renderPage();
+
+    const options = Array.from((screen.getByRole('combobox', { name: 'Baza produktów' }) as HTMLSelectElement).options);
+
+    expect(options.map(option => option.value)).toEqual(['pl']);
+  });
+
+  it('saves English when chosen as the app language', () => {
+    renderPage();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Aplikacja' }), { target: { value: 'en' } });
+
+    expect(getLanguage()).toBe('en');
+  });
+
   it('saves the chosen app and product language', () => {
     renderPage();
 

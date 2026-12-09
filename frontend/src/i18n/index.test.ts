@@ -10,6 +10,7 @@ import {
   isSupportedLanguage,
   languageFromDevice,
   pluralForm,
+  reloadOnLanguageChange,
   setLanguage,
   t,
 } from '.';
@@ -20,6 +21,17 @@ afterEach(() => {
 });
 
 describe('i18n', () => {
+  it('reloads the app after the language changes until stopped', () => {
+    const reload = vi.fn();
+    const stop = reloadOnLanguageChange(reload);
+
+    setLanguage('en');
+    stop();
+    setLanguage('pl');
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('uses Polish by default', () => {
     expect(DEFAULT_LANGUAGE).toBe('pl');
     expect(getLanguage()).toBe('pl');

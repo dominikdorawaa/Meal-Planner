@@ -7,7 +7,11 @@ import { SelectRow } from './SelectRow';
 import { SettingsGroup, SettingsPage, SettingsSectionLabel } from './SettingsUi';
 import { readHeightUnit, storeHeightUnit, type HeightUnit } from './settingsFormat';
 
-const AVAILABLE_LANGUAGES: { value: Language; label: string }[] = [{ value: 'pl', label: 'Polski' }];
+const APP_LANGUAGES: { value: Language; label: string }[] = [
+  { value: 'pl', label: 'Polski' },
+  { value: 'en', label: 'English' },
+];
+const PRODUCT_LANGUAGES: { value: Language; label: string }[] = [{ value: 'pl', label: 'Polski' }];
 
 type AppSettingsPageProps = {
   depth: number;
@@ -40,13 +44,13 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
         <SelectRow
           label={t('settings.app.language')}
           value={language}
-          options={AVAILABLE_LANGUAGES}
+          options={APP_LANGUAGES}
           onChange={next => {
             setLanguage(next);
             setChosenLanguage(next);
           }}
         />
-        <SelectRow label={t('settings.app.productLanguage')} value={productLanguage} options={AVAILABLE_LANGUAGES} onChange={setProductLanguage} />
+        <SelectRow label={t('settings.app.productLanguage')} value={productLanguage} options={PRODUCT_LANGUAGES} onChange={setProductLanguage} />
       </SettingsGroup>
       <p className="mt-2 px-1 text-[13px] leading-relaxed text-on-surface-variant">{t('settings.app.productLanguageHint')}</p>
       <div className="mt-10">

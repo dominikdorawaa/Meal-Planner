@@ -45,6 +45,11 @@ export function setLanguage(language: Language) {
   window.dispatchEvent(new CustomEvent(LANGUAGE_CHANGE_EVENT, { detail: { language } }));
 }
 
+export function reloadOnLanguageChange(reload: () => void = () => window.location.reload()) {
+  window.addEventListener(LANGUAGE_CHANGE_EVENT, reload);
+  return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, reload);
+}
+
 export function t(
   key: MessageKey,
   params: Record<string, string | number> = {},
