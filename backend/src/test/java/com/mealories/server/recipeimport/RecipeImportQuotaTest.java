@@ -170,4 +170,11 @@ class RecipeImportQuotaTest {
 
         assertThat(systemQuota.status(USER).resetsAt()).isAfter(Instant.now());
     }
+
+    @Test
+    void deletesAttemptsOlderThanThirtyDays() {
+        quota.deleteOldAttempts();
+
+        verify(repository).deleteCreatedBefore(Instant.parse("2026-10-30T21:30:00Z"));
+    }
 }

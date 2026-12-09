@@ -83,7 +83,7 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
           />
         )}
         <Link to="/privacy" className="min-h-[52px] flex items-center gap-3.5 text-base font-medium text-on-surface">
-          {t('settings.privacy.policy')}
+          {t('privacy.link')}
           <span aria-hidden="true" className="ml-auto material-symbols-outlined text-[20px] text-on-surface-variant/50">chevron_right</span>
         </Link>
         {consentGivenAt && <SettingsRow label={t('settings.privacy.withdraw')} onClick={() => setConfirmWithdraw(true)} danger />}

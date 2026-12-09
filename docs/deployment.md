@@ -35,6 +35,8 @@ Autoryzację odwołuje `heroku authorizations:revoke <id>`.
 
 Wdrożenie frontendu wymaga sekretów `CLOUDFLARE_API_TOKEN` (token z jednym uprawnieniem `Account / Cloudflare Pages / Edit`) i `CLOUDFLARE_ACCOUNT_ID`.
 
+Build frontendu wymaga też zmiennej repozytorium (Settings, Secrets and variables, Actions, Variables) `VITE_CLERK_PUBLISHABLE_KEY` z kluczem produkcyjnym Clerka. Klucz jest publiczny, więc to zmienna, nie sekret. Workflow zatrzymuje wdrożenie, gdy klucz nie zaczyna się od `pk_live_`, żeby na `mealories.com` nie trafiła instancja deweloperska.
+
 ## Domena i Cloudflare
 
 Kolejność ma znaczenie: `api.mealories.com` musi działać, zanim frontend z tym adresem trafi na `main`.
@@ -54,6 +56,24 @@ Kolejność ma znaczenie: `api.mealories.com` musi działać, zanim frontend z t
 6. `corsAllowedOrigins` na Heroku zawiera `https://mealories.com`. Podglądy `*.pages.dev` nie mają dostępu do API.
 
 Bezpośrednie wejście na podstronę, np. `/recipes`, otwiera aplikację, bo Pages bez pliku `404.html` zwraca `index.html` dla nieznanych ścieżek. Nie dodawaj reguły `/* /index.html 200` w `_redirects`, Cloudflare ignoruje ją jako pętlę.
+
+## Logowanie przez Clerk
+
+Logowanie i rejestracja działają na instancji Production w Clerku dla domeny `mealories.com`.
+
+1. W Clerku włączone są: e-mail z weryfikacją kodem, hasło (minimum 8 znaków), reset hasła kodem i Google z własnym klientem OAuth z Google Cloud. Token sesji zawiera claimy `email` i `email_verified`.
+2. Rekordy DNS, które pokazuje Clerk (Domains), dodajemy w Cloudflare jako CNAME bez proxy (DNS only). Z proxy Clerk nie wystawi certyfikatów i domeny nie przejdą weryfikacji.
+3. Frontend: zmienna repozytorium `VITE_CLERK_PUBLISHABLE_KEY` (sekcja „Wdrażanie”).
+4. Backend: na Heroku `CLERK_ISSUER` i opcjonalnie `CLERK_JWT_KEY`:
+
+   ```bash
+   read -rs CLERK_JWT_KEY && export CLERK_JWT_KEY
+   heroku config:set -a calendories CLERK_ISSUER=https://clerk.example.com CLERK_JWT_KEY="$CLERK_JWT_KEY" > /dev/null
+   ```
+
+   `CLERK_ISSUER` to adres Frontend API z panelu Clerka (API keys), bez ukośnika na końcu. `CLERK_JWT_KEY` to klucz publiczny PEM z tego samego miejsca (JWKS Public Key). Z nim backend sprawdza tokeny bez zapytań do Clerka, a bez niego pobiera klucze z `CLERK_ISSUER/.well-known/jwks.json`. Bez `CLERK_ISSUER` backend odrzuca tokeny Clerka. Claim `azp` tokenu musi być adresem z `corsAllowedOrigins`, czyli `https://mealories.com`.
+
+Po wdrożeniu sprawdź na telefonie: rejestrację e-mailem z kodem, logowanie, reset hasła, „Kontynuuj z Google” i wylogowanie.
 
 ## Jednorazowa konfiguracja Heroku
 

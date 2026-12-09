@@ -921,5 +921,8 @@
   "settings.privacy.withdrawText": "We will remove your age, sex, height, weight, goal, activity and calculated targets from your profile. To keep using the plan, you will go through the setup again and give consent once more.",
   "settings.privacy.withdrawConfirm": "Withdraw consent",
   "settings.privacy.withdrawFailed": "Could not withdraw consent. Please try again.",
-  "settings.privacy.policy": "Privacy policy"
+  "privacy.back": "Back",
+  "privacy.language": "Privacy policy language",
+  "privacy.link": "Privacy policy",
+  "privacy.contact": "Privacy contact"
 }

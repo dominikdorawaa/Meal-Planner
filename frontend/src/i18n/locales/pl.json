@@ -921,5 +921,8 @@
   "settings.privacy.withdrawText": "Usuniemy z profilu wiek, płeć, wzrost, wagę, cel, aktywność i wyliczone cele. Żeby dalej korzystać z planu, przejdziesz konfigurację od nowa i ponownie wyrazisz zgodę.",
   "settings.privacy.withdrawConfirm": "Wycofaj zgodę",
   "settings.privacy.withdrawFailed": "Nie udało się wycofać zgody. Spróbuj ponownie.",
-  "settings.privacy.policy": "Polityka prywatności"
+  "privacy.back": "Wróć",
+  "privacy.language": "Język polityki prywatności",
+  "privacy.link": "Polityka prywatności",
+  "privacy.contact": "Kontakt w sprawie danych"
 }

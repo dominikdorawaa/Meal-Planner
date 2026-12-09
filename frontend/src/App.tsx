@@ -10,6 +10,7 @@ import { RecipeDetails } from './pages/RecipeDetails';
 import { Onboarding } from './pages/Onboarding';
 import { Profile } from './pages/Profile';
 import { ProductDetails } from './pages/ProductDetails';
+import { Privacy } from './pages/Privacy';
 import { AppDataProvider } from './lib/AppDataContext';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { AuthenticateWithRedirectCallback, useAuth } from '@clerk/react';
@@ -110,6 +111,7 @@ function AppRoutes() {
         {isLoggedIn && <ImportNotificationRedirect />}
         {isLoggedIn && <SharedRecipeRedirect />}
         <Routes>
+          <Route path="/privacy" element={<Privacy />} />
           <Route path="/login/*" element={!isLoggedIn ? <Login key="sign-in" error={signInError} /> : <Navigate to="/" />} />
           <Route path="/sign-up/*" element={!isLoggedIn ? <Login key="sign-up" mode="sign-up" error={signInError} /> : <Navigate to="/onboarding" />} />
           <Route
