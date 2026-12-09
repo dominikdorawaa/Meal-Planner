@@ -30,8 +30,6 @@ class ApplicationYamlTest {
     void exposesPropertiesReadByTheApplicationCode() {
         Properties props = loadApplicationYaml();
 
-        assertThat(props.getProperty("jwt.secret")).isEqualTo("${JWT_SECRET}");
-        assertThat(props.getProperty("jwt.expiration-ms")).isEqualTo("${JWT_EXPIRATION_MS:5184000000}");
         assertThat(props.getProperty("corsAllowedOrigins")).isEqualTo("http://localhost:5173");
         assertThat(props.getProperty("server.port")).isEqualTo("${PORT:8080}");
     }
@@ -50,20 +48,6 @@ class ApplicationYamlTest {
         env.getPropertySources().addFirst(new MapPropertySource("overrides", overrides));
         env.getPropertySources().addLast(new PropertiesPropertySource("application", loadApplicationYaml()));
         return env;
-    }
-
-    @Test
-    void tokenLifetimeDefaultsToSixtyDays() {
-        StandardEnvironment env = environmentWith(Map.of());
-
-        assertThat(env.getProperty("jwt.expiration-ms", Long.class)).isEqualTo(5_184_000_000L);
-    }
-
-    @Test
-    void tokenLifetimeCanBeOverriddenWithEnvironmentVariable() {
-        StandardEnvironment env = environmentWith(Map.of("JWT_EXPIRATION_MS", "3600000"));
-
-        assertThat(env.getProperty("jwt.expiration-ms", Long.class)).isEqualTo(3_600_000L);
     }
 
     @Test

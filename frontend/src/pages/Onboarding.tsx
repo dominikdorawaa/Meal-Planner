@@ -12,6 +12,7 @@ import { PrimaryButton, SettingsGroup, SettingsPage } from '../components/settin
 import { formatLongDate, formatWeight } from '../components/settings/settingsFormat';
 import { toSettingsProfile, withCalculatedTargets, type SettingsProfile } from '../components/settings/settingsProfile';
 import { macroFillClass, type MacroKey } from '../lib/macroColors';
+import { useUser } from '@clerk/react';
 
 type Step = 'goal' | 'body' | 'target' | 'day' | 'training' | 'result';
 
@@ -84,9 +85,10 @@ function storeDraft(draft: Draft | null): void {
   }
 }
 
-function guidedPayload(profile: SettingsProfile): Partial<SettingsProfile> {
+function guidedPayload(profile: SettingsProfile, accountFirstName: string): Partial<SettingsProfile> {
   const payload: Partial<SettingsProfile> = { ...profile };
-  delete payload.display_name;
+  if (accountFirstName && !profile.display_name.trim()) payload.display_name = accountFirstName;
+  else delete payload.display_name;
   return payload;
 }
 
@@ -102,6 +104,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function Onboarding() {
   const navigate = useNavigate();
   const { refreshProfile } = useAppData();
+  const accountFirstName = useUser().user?.firstName?.trim() ?? '';
   const [draft, setDraft] = useState<Draft>(initialDraft);
   const untouchedDraft = useRef(draft);
   const [overlay, setOverlay] = useState<'breakdown' | null>(null);
@@ -370,7 +373,7 @@ export function Onboarding() {
         <div className="max-w-xl mx-auto px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col gap-2">
           <div className="flex">
           {step === 'result' ? (
-            <PrimaryButton onClick={() => void save(guidedPayload(final))} disabled={loading} icon="arrow_forward">
+            <PrimaryButton onClick={() => void save(guidedPayload(final, accountFirstName))} disabled={loading} icon="arrow_forward">
               {loading ? t('onboarding.saving') : t('onboarding.result.start')}
             </PrimaryButton>
           ) : (

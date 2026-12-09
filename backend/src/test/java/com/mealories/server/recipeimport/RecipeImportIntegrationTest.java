@@ -1,7 +1,7 @@
 package com.mealories.server.recipeimport;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.off.OffLookupService;
 import com.mealories.server.product.Product;
 import com.mealories.server.recipe.CookingAppliance;
@@ -58,9 +58,6 @@ class RecipeImportIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @MockitoBean
@@ -89,13 +86,12 @@ class RecipeImportIntegrationTest {
     private User saveUser() {
         User user = new User();
         user.setEmail("importer-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return userRepository.save(user);
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private static ExtractedRecipe omelette(int dishPhoto) {

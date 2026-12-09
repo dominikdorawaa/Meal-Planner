@@ -41,6 +41,7 @@ import { DayBalanceCard } from '../components/DayBalanceCard';
 import { DetailsTopBar } from '../components/DetailsTopBar';
 import { PlanTargetSheet } from '../components/PlanTargetSheet';
 import { addToMealLabel, planTargetMeals } from '../lib/planTarget';
+import { DetailsSkeleton } from '../components/LoadingSkeletons';
 
 export function ProductDetails() {
   const { id } = useParams();
@@ -198,7 +199,7 @@ export function ProductDetails() {
   };
 
   if (loading || !product) {
-    return <div className="min-h-screen bg-surface flex items-center justify-center">Ładowanie...</div>;
+    return <DetailsSkeleton photo={false} onBack={() => navigate(-1)} />;
   }
 
   const own = isOwnItem(product, user);

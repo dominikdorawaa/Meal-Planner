@@ -23,7 +23,7 @@ Mealories lets you compose the coming days from recipes and products, shows calo
 
 | Area       | Technologies                                                                        |
 |------------|-------------------------------------------------------------------------------------|
-| Backend    | Java 25, Spring Boot 4, Spring Security, JWT, Spring Data JPA, Flyway, PostgreSQL    |
+| Backend    | Java 25, Spring Boot 4, Spring Security, Clerk, Spring Data JPA, Flyway, PostgreSQL  |
 | Frontend   | React 19, TypeScript, Vite, Tailwind CSS, React Router, dnd-kit, vite-plugin-pwa      |
 | Testing    | JUnit 5, Spring Boot Test, Testcontainers, JaCoCo, Vitest, Testing Library           |
 | Delivery   | Docker Compose, GitHub Actions, Heroku (backend and database), Cloudflare (frontend) |
@@ -32,7 +32,7 @@ Mealories lets you compose the coming days from recipes and products, shows calo
 ## Architecture
 
 ```
-React PWA (Cloudflare Pages)  --REST + JWT-->  Spring Boot API (Heroku)  -->  PostgreSQL (Heroku)
+React PWA (Cloudflare Pages)  --REST + Clerk token-->  Spring Boot API (Heroku)  -->  PostgreSQL (Heroku)
                                                     |
                                                     +--> Open Food Facts API (barcode lookup)
                                                     +--> Supabase Storage (recipe images)
@@ -46,14 +46,14 @@ The backend is organized by feature (`auth`, `meal`, `recipe`, `product`, `shopp
 - **Tested end to end.** Backend integration tests run against a real PostgreSQL in Testcontainers; the frontend has unit and component tests next to the code. Changes are held to at least 80% line coverage, and both reports are published by CI.
 - **Continuous delivery.** Every pull request runs backend tests and frontend type checks and tests. Merges to `main` deploy only the changed parts: the backend to Heroku, followed by a health check, and the frontend to Cloudflare Pages.
 - **Safe schema evolution.** All schema and data changes go through versioned Flyway migrations that are never edited after release.
-- **Security.** Stateless JWT authentication with token refresh, role-based access (`USER`, `ADMIN`) and rate limiting of outgoing Open Food Facts requests.
+- **Security.** Sign-in through Clerk (email with a code or Google), stateless verification of Clerk session tokens in the backend, role-based access (`USER`, `ADMIN`) and rate limiting of outgoing Open Food Facts requests.
 - **Internationalization.** The interface is translated (Polish by default, English available) while code and data stay in English.
 
 ## Getting started
 
 Requirements: Docker with Docker Compose.
 
-1. Copy `.env.example` to `.env` in the repository root and set `DB_PASSWORD` (any password for the local database) and `JWT_SECRET` (a random string of at least 32 characters).
+1. Copy `.env.example` to `.env` in the repository root and set `DB_PASSWORD` (any password for the local database), `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_ISSUER` (the publishable key and Frontend API URL of the Clerk development instance).
    Recipe import from photos and text also needs `OPENROUTER_API_KEY` (an [OpenRouter](https://openrouter.ai) API key). Without it the app works, but import shows as unavailable. Import from YouTube links needs `YOUTUBE_API_KEY` (a Google Cloud API key with YouTube Data API v3 enabled).
 2. Start the whole stack:
 

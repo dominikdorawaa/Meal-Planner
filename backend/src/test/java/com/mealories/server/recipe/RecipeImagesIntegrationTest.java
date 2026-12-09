@@ -1,7 +1,7 @@
 package com.mealories.server.recipe;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -45,9 +45,6 @@ class RecipeImagesIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -59,14 +56,13 @@ class RecipeImagesIntegrationTest {
     private User saveUser() {
         User user = new User();
         user.setEmail("images-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return userRepository.save(user);
     }
 
     private String bearer() {
         User user = saveUser();
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private static String body(String images) {
@@ -207,7 +203,7 @@ class RecipeImagesIntegrationTest {
     void deletesRemovedFilesFromTheRecipeOwnerFolder() throws Exception {
         String unique = UUID.randomUUID().toString();
         User owner = saveUser();
-        String token = "Bearer " + jwtService.generateToken(owner.getId(), owner.getEmail());
+        String token = "Bearer " + ClerkTokens.forUser(owner);
         String id = create(token, "[{\"url\":\"https://cdn.example.com/" + unique + "/a.jpg\"}]");
 
         update(token, id, "[]");

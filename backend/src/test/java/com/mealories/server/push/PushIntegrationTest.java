@@ -1,7 +1,7 @@
 package com.mealories.server.push;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -45,9 +45,6 @@ class PushIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private JwtService jwtService;
 
     @Autowired
     private UserRepository users;
@@ -163,13 +160,12 @@ class PushIntegrationTest {
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private User saveUser() {
         User user = new User();
         user.setEmail("push-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return users.save(user);
     }

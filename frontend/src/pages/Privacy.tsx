@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLanguage, isSupportedLanguage, t, type Language } from '../i18n';
 import { CONTACT_EMAIL, privacyPolicy } from '../lib/privacyPolicy';
-import { Wordmark } from '../components/Wordmark';
+import { LogoWordmark } from '../components/auth/LogoWordmark';
 
 const LANGUAGE_LABELS: Record<Language, string> = { pl: 'Polski', en: 'English' };
 
@@ -30,7 +30,7 @@ export function Privacy() {
             <span aria-hidden="true" className="material-symbols-outlined text-[20px]">arrow_back</span>
             {t('privacy.back', {}, language)}
           </button>
-          <Wordmark className="ml-auto text-lg" />
+          <LogoWordmark className="ml-auto text-lg" />
         </div>
       </header>
 

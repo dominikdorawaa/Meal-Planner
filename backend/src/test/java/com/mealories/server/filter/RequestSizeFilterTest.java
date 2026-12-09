@@ -120,7 +120,7 @@ class RequestSizeFilterTest {
         CountDownLatch finish = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int index = 0; index < RequestSizeFilter.MAX_ADMITTED_REQUESTS; index++) {
-                MockHttpServletRequest stalled = new MockHttpServletRequest("POST", "/api/auth/login") {
+                MockHttpServletRequest stalled = new MockHttpServletRequest("POST", "/api/recipes") {
                     @Override
                     public ServletInputStream getInputStream() {
                         reading.countDown();

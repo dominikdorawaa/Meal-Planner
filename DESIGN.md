@@ -30,6 +30,8 @@ colors:
   light-macro-carbs: "#10b981"
   saved: "#fb7185"
   light-saved: "#e11d48"
+  headline-accent: "#9fd49a"
+  light-headline-accent: "#2f7d4f"
   brand-navy: "#16233a"
   brand-plate: "#eef1ec"
   brand-leaf: "#9fd49a"
@@ -128,7 +130,7 @@ Nazwa łączy posiłek (meal) i kalorie (calories). Produkt to planowanie jedzen
 - Tekst, etykiety i drobne wartości: Inter.
 - Liczby, które stoją obok siebie w kolumnach (kalorie, makro, kcal w kartach), używają cyfr tabelarycznych.
 - Długie wartości zmniejszają się stopniowo zamiast się ucinać (`fitTextClass` w `src/lib/fitText.ts`).
-- Napis „Mealories” to wordmark: „Meal” w grubości 800, „ories” w 400, w tym samym kolorze (`src/components/Wordmark.tsx`). Używany tylko tam, gdzie nazwa działa jak logo (logowanie), a w zwykłym tekście zostaje zwykłym słowem.
+- Napis „Mealories” to wordmark: zamiast litery M stoi znak z ikony (osiem talerzy i liść, bez granatowego tła), dalej „eal” w grubości 800 i „ories” w 400 (`src/components/auth/LogoWordmark.tsx`). Używany tylko tam, gdzie nazwa działa jak logo (logowanie, ładowanie aplikacji), a w zwykłym tekście zostaje zwykłym słowem.
 
 ## Layout
 
@@ -187,6 +189,8 @@ Głębię buduje jasność tła, nie cienie: kolejne poziomy `surface-container-
 **Dodawanie do planu** (`src/pages/AddFood.tsx`). Na górze „Dodajesz do” z porą dnia i dniem, pod tym wyszukiwarka z okrągłymi przyciskami skanera i filtrów, zakładki z ikonami („Ostatnie”, „Zapisane”, „Własne”) i pastylki tworzenia: ikona rzeczy w kółku z osobnym zielonym plusem w obwódce. Wyniki to karty z miniaturą, nazwą, kcal w zieleni i ilością pod nazwą oraz okrągłym zaznaczeniem po prawej.
 
 **Formularze** (`src/components/FormFields.tsx`, `src/components/FormSheet.tsx`). Etykiety zwykłym tekstem nad polem, pola `surface-container` z zieloną obwódką przy edycji, jednostki małymi literami w polu. Makro zawsze w kolejności B, T, W z kropką i etykietą w kolorze makro. Arkusze formularzy mają nagłówek z kafelkiem (placeholder rzeczy), tytułem i porą dnia z kropką, krzyżyk w rogu i jeden przycisk na dole. Formularz przepisu ma „Zapisz” w rogu i „Zapisz przepis” na dole, wiersz „Na porcję” z kcal i B/T/W w karcie składników, pola dodawania z przerywaną ramką i zwykłym plusem. Kroki mają numer w kółku na rogu karty, który jest jednocześnie uchwytem do przeciągania (kropki obok numeru), a opis rośnie razem z tekstem.
+
+**Logowanie i rejestracja** (`src/pages/Login.tsx`, `src/components/auth/`). Jeden ekran z adresami `/login` i `/sign-up`, przełączany pastylkami „Zaloguj się / Załóż konto” (e-mail zostaje po przełączeniu). U góry wordmark z M z logo, pośrodku wolnego miejsca hasło w czterech stałych liniach („Wiesz, / co zjesz, / zanim / zgłodniejesz.”), dwie ostatnie w `headline-accent`. Formularz na dole w zasięgu kciuka: biała pastylka „Kontynuuj z Google” (większa od reszty), separator „albo e-mailem”, pola z etykietą w środku pola, zielona obwódka przy edycji, `error` przy błędzie. Rejestracja pyta tylko o e-mail i hasło, bez imienia, a „Co najmniej 8 znaków” pojawia się dopiero po wejściu w pole hasła. Pod przyciskiem rejestracji informacyjna linijka z linkiem do polityki prywatności, bez checkboxa. Kod z maila to sześć kwadratów 60 px z jednym ukrytym polem `one-time-code`, z odliczaniem do ponownego wysłania. Bez przełącznika języka: przy pierwszym uruchomieniu język wynika z języka telefonu. Ekran ładowania i powrotu z Google to pulsujący znak M z jednym zdaniem (`AppLoading`).
 
 **Dolny pasek nawigacji.** Pływająca, zaokrąglona pastylka z rozmytym tłem. Nie jest częścią redesignu planu.
 

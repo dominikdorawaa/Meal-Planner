@@ -12,79 +12,140 @@ import { Profile } from './pages/Profile';
 import { ProductDetails } from './pages/ProductDetails';
 import { Privacy } from './pages/Privacy';
 import { AppDataProvider } from './lib/AppDataContext';
-import { useEffect, useState } from 'react';
-import { api, clearSession, type AuthUser } from './lib/apiClient';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { AuthenticateWithRedirectCallback, useAuth } from '@clerk/react';
+import { api, ApiError, clearSession, type AuthUser } from './lib/apiClient';
 import { BackendLoader } from './components/BackendLoader';
 import { DeletedRecipeSnackbar } from './components/DeletedRecipeSnackbar';
-import { startSessionRenewal } from './lib/sessionRenewal';
+import { ClerkRoot } from './lib/ClerkRoot';
+import { t } from './i18n';
 import { ScrollMemory } from './lib/scrollMemory';
 import { forgetSubscription } from './lib/pushNotifications';
 import { ImportNotificationRedirect } from './components/ImportNotificationRedirect';
 import { clearShares } from './lib/sharedRecipe';
 import { SharedRecipeRedirect } from './components/SharedRecipeRedirect';
+import { rememberSignedIn, signedOutPath } from './lib/authMemory';
+import { AppLoading } from './components/AppLoading';
 
-function App() {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+function AppRoutes() {
+  const { isLoaded, isSignedIn, userId, getToken, signOut } = useAuth();
+  const [session, setSession] = useState<{ clerkUserId: string; user: AuthUser | null; failed?: boolean } | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const readToken = useEffectEvent(() => getToken());
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !userId) {
+      clearSession();
+      if (isLoaded && !isSignedIn) forgetSubscription().catch(() => undefined);
+      return;
+    }
+    let active = true;
+    api.auth.signIn(() => readToken()).then(
+      user => {
+        if (!active) return;
+        setSignInError(null);
+        rememberSignedIn();
+        setSession({ clerkUserId: userId, user });
+      },
+      (error: unknown) => {
+        if (!active) return;
+        const rejected = error instanceof ApiError && error.status === 401;
+        if (rejected) setSignInError(t('auth.accountRejected'));
+        setSession({ clerkUserId: userId, user: null, failed: !rejected });
+      },
+    );
+    return () => { active = false; };
+  }, [isLoaded, isSignedIn, userId, attempt]);
+
+  const endSession = useEffectEvent(() => {
+    if (api.auth.getUser()) return;
+    forgetSubscription().catch(() => undefined);
+    if (userId) setSession({ clerkUserId: userId, user: null });
+    signOut().catch(() => undefined);
+  });
 
   useEffect(() => {
-    // Przy starcie: sprawdź czy mamy zapisany token w localStorage
-    const storedUser = api.auth.getUser();
-    setUser(storedUser);
-    setLoading(false);
-
-    // Nasłuchuj zdarzenia 'auth-change' emitowanego przez Login.tsx
-    const handleAuthChange = () => {
-      const currentUser = api.auth.getUser();
-      setUser(currentUser);
-      if (!currentUser) forgetSubscription().catch(() => undefined);
-    };
-
+    const handleAuthChange = () => endSession();
     window.addEventListener('auth-change', handleAuthChange);
-    const stopSessionRenewal = startSessionRenewal();
-    return () => {
-      window.removeEventListener('auth-change', handleAuthChange);
-      stopSessionRenewal();
-    };
+    return () => window.removeEventListener('auth-change', handleAuthChange);
   }, []);
 
   const handleLogout = () => {
     clearSession();
     forgetSubscription().catch(() => undefined);
     clearShares().catch(() => undefined);
-    setUser(null);
+    setSession(null);
+    signOut().catch(() => undefined);
   };
 
-  if (loading) {
-    return <div className="min-h-screen bg-surface flex items-center justify-center font-headline text-on-surface">Ładowanie aplikacji...</div>;
+  const sessionReady = isLoaded && (!isSignedIn || session?.clerkUserId === userId);
+  const user = isSignedIn && session?.clerkUserId === userId ? session.user : null;
+
+  if (!sessionReady) {
+    return <AppLoading message={t('auth.loading')} />;
+  }
+
+  if (isSignedIn && session?.failed) {
+    return (
+      <div className="min-h-screen bg-surface flex flex-col items-center justify-center gap-4 p-6 text-center font-headline text-on-surface">
+        <p>{t('auth.connectionFailed')}</p>
+        <button
+          type="button"
+          onClick={() => { setSession(null); setAttempt(current => current + 1); }}
+          className="bg-primary-gradient text-on-primary font-semibold py-3 px-6 rounded-xl"
+        >
+          {t('auth.retry')}
+        </button>
+      </div>
+    );
   }
 
   const isLoggedIn = !!user;
+  const signedOut = signedOutPath();
 
   return (
+    <AppDataProvider user={user} onLogout={handleLogout}>
+      <ScrollMemory />
+      <BackendLoader />
+      {isLoggedIn && <DeletedRecipeSnackbar />}
+      {isLoggedIn && <ImportNotificationRedirect />}
+      {isLoggedIn && <SharedRecipeRedirect />}
+      <Routes>
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/login/*" element={!isLoggedIn ? <Login key="sign-in" error={signInError} /> : <Navigate to="/" />} />
+        <Route path="/sign-up/*" element={!isLoggedIn ? <Login key="sign-up" mode="sign-up" error={signInError} /> : <Navigate to="/onboarding" />} />
+        <Route
+          path="/sso-callback"
+          element={
+            <>
+              <AppLoading message={t('auth.ssoCallback')} />
+              <AuthenticateWithRedirectCallback signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/onboarding" />
+            </>
+          }
+        />
+        <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to={signedOut} />} />
+        <Route path="/add-food" element={isLoggedIn ? <AddFood /> : <Navigate to={signedOut} />} />
+        <Route path="/add-recipe" element={isLoggedIn ? <AddRecipe /> : <Navigate to={signedOut} />} />
+        <Route path="/import-recipe" element={isLoggedIn ? <ImportRecipe /> : <Navigate to={signedOut} />} />
+        <Route path="/edit-recipe/:id" element={isLoggedIn ? <AddRecipe /> : <Navigate to={signedOut} />} />
+        <Route path="/recipe/:id" element={isLoggedIn ? <RecipeDetails /> : <Navigate to={signedOut} />} />
+        <Route path="/product/:id" element={isLoggedIn ? <ProductDetails /> : <Navigate to={signedOut} />} />
+        <Route path="/recipes" element={isLoggedIn ? <Recipes /> : <Navigate to={signedOut} />} />
+        <Route path="/cart" element={isLoggedIn ? <ShoppingList /> : <Navigate to={signedOut} />} />
+        <Route path="/onboarding" element={isLoggedIn ? <Onboarding /> : <Navigate to={signedOut} />} />
+        <Route path="/profile" element={isLoggedIn ? <Profile /> : <Navigate to={signedOut} />} />
+      </Routes>
+    </AppDataProvider>
+  );
+}
+
+function App() {
+  return (
     <Router>
-      <AppDataProvider user={user} onLogout={handleLogout}>
-        <ScrollMemory />
-        <BackendLoader />
-        {isLoggedIn && <DeletedRecipeSnackbar />}
-        {isLoggedIn && <ImportNotificationRedirect />}
-        {isLoggedIn && <SharedRecipeRedirect />}
-        <Routes>
-          <Route path="/privacy" element={<Privacy />} />
-          <Route path="/login" element={!isLoggedIn ? <Login /> : <Navigate to="/" />} />
-          <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to="/login" />} />
-          <Route path="/add-food" element={isLoggedIn ? <AddFood /> : <Navigate to="/login" />} />
-          <Route path="/add-recipe" element={isLoggedIn ? <AddRecipe /> : <Navigate to="/login" />} />
-          <Route path="/import-recipe" element={isLoggedIn ? <ImportRecipe /> : <Navigate to="/login" />} />
-          <Route path="/edit-recipe/:id" element={isLoggedIn ? <AddRecipe /> : <Navigate to="/login" />} />
-          <Route path="/recipe/:id" element={isLoggedIn ? <RecipeDetails /> : <Navigate to="/login" />} />
-          <Route path="/product/:id" element={isLoggedIn ? <ProductDetails /> : <Navigate to="/login" />} />
-          <Route path="/recipes" element={isLoggedIn ? <Recipes /> : <Navigate to="/login" />} />
-          <Route path="/cart" element={isLoggedIn ? <ShoppingList /> : <Navigate to="/login" />} />
-          <Route path="/onboarding" element={isLoggedIn ? <Onboarding /> : <Navigate to="/login" />} />
-          <Route path="/profile" element={isLoggedIn ? <Profile /> : <Navigate to="/login" />} />
-        </Routes>
-      </AppDataProvider>
+      <ClerkRoot>
+        <AppRoutes />
+      </ClerkRoot>
     </Router>
   );
 }
