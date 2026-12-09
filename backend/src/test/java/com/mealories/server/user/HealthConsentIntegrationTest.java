@@ -13,9 +13,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,11 +45,21 @@ class HealthConsentIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private UserProfileRepository profileRepository;
+
+    @Autowired
+    private ProfileService profileService;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private User user;
     private String token;
 
     @BeforeEach
     void saveUser() {
-        User user = new User();
+        user = new User();
         user.setEmail("consent-" + UUID.randomUUID() + "@example.com");
         userRepository.save(user);
         token = ClerkTokens.forUser(user);
@@ -131,5 +145,22 @@ class HealthConsentIntegrationTest {
         send(delete("/api/profile/health-consent"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.health_consent_at").value(nullValue()));
+    }
+
+    @Test
+    void withdrawalWaitsForAProfileSaveThatIsStillRunning() throws Exception {
+        send(post("/api/profile/health-consent")).andExpect(status().isOk());
+        CompletableFuture<UserProfile> withdrawal = new CompletableFuture<>();
+
+        transactions.executeWithoutResult(status -> {
+            UserProfile locked = profileRepository.findLockedById(user.getId()).orElseThrow();
+            withdrawal.completeAsync(() -> profileService.withdrawHealthConsent(user.getEmail()));
+            assertThat(withdrawal).failsWithin(300, TimeUnit.MILLISECONDS);
+            locked.setAge(40);
+            profileRepository.save(locked);
+        });
+
+        assertThat(withdrawal.get(10, TimeUnit.SECONDS).getAge()).isNull();
+        assertThat(profileRepository.findById(user.getId()).orElseThrow().getAge()).isNull();
     }
 }

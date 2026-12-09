@@ -117,7 +117,7 @@ public class ProfileService {
     }
 
     private UserProfile profileOf(User user) {
-        return profileRepository.findById(user.getId())
+        return profileRepository.findLockedById(user.getId())
                 .orElseGet(() -> {
                     UserProfile profile = new UserProfile();
                     profile.setUser(user);
