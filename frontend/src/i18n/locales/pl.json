@@ -857,5 +857,9 @@
   "units.slice.one": "plaster",
   "units.slice.few": "plastry",
   "units.slice.many": "plastrów",
-  "units.slice.other": "plastra"
+  "units.slice.other": "plastra",
+  "auth.loading": "Ładowanie aplikacji...",
+  "auth.accountRejected": "Nie udało się połączyć tego logowania z kontem Mealories. Potwierdź adres e-mail albo użyj innego.",
+  "auth.connectionFailed": "Nie udało się połączyć z Mealories. Sprawdź internet i spróbuj ponownie.",
+  "auth.retry": "Spróbuj ponownie"
 }

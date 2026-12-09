@@ -14,11 +14,13 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   dismiss: vi.fn(),
   resizeRecipePhoto: vi.fn(),
+  hasSession: vi.fn(() => true),
 }));
 
 vi.mock('../lib/apiClient', async importOriginal => ({
   ...(await importOriginal<typeof import('../lib/apiClient')>()),
   api: { recipeImports: { quota: mocks.quota, start: mocks.start, get: mocks.get, dismiss: mocks.dismiss } },
+  hasSession: mocks.hasSession,
 }));
 
 vi.mock('../lib/recipePhoto', () => ({
@@ -524,12 +526,12 @@ describe('ImportRecipe after the limit renews or the page closes', () => {
 describe('ImportRecipe shared content', () => {
   beforeEach(() => {
     installShareCache();
-    localStorage.setItem('mp_auth_token', 'test-token');
     URL.createObjectURL = vi.fn(() => 'blob:photo');
     URL.revokeObjectURL = vi.fn();
   });
   afterEach(() => {
     localStorage.clear();
+    mocks.hasSession.mockReturnValue(true);
     vi.unstubAllGlobals();
   });
 
@@ -599,7 +601,7 @@ describe('ImportRecipe shared content', () => {
 
   it('resumes by itself after the session expired', async () => {
     mocks.start.mockImplementationOnce(async () => {
-      localStorage.removeItem('mp_auth_token');
+      mocks.hasSession.mockReturnValue(false);
       throw new Error('expired');
     });
     await storeShare({ url: 'https://example.com/omelette' });

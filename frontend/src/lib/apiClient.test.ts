@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage, t } from '../i18n';
-import { api, ApiError, getStoredUser, getToken } from './apiClient';
+import { api, ApiError, clearSession, getStoredUser, hasSession } from './apiClient';
 
 const fetchMock = vi.fn();
 
@@ -15,7 +15,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
 });
 
+const USER_RESPONSE = { user_id: 'user-1', email: 'alice@example.com', name: 'Alice', role: 'ADMIN' };
+
+async function signIn(token = 'token') {
+  fetchMock.mockResolvedValueOnce(jsonResponse(200, USER_RESPONSE));
+  await api.auth.signIn(async () => token);
+  fetchMock.mockReset();
+}
+
 afterEach(() => {
+  clearSession();
   fetchMock.mockReset();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -68,19 +77,19 @@ describe('apiClient', () => {
   });
 
   it('shows the message returned by the backend for a bad request without logging out', async () => {
-    localStorage.setItem('mp_auth_token', 'token');
+    await signIn();
     fetchMock.mockResolvedValue(jsonResponse(400, { error: 'Invalid email format' }));
 
     await expect(api.post('/api/meals', {})).rejects.toThrow('Invalid email format');
-    expect(getToken()).toBe('token');
+    expect(hasSession()).toBe(true);
   });
 
   it('shows the message returned by the backend for a server error without logging out', async () => {
-    localStorage.setItem('mp_auth_token', 'token');
+    await signIn();
     fetchMock.mockResolvedValue(jsonResponse(500, { error: 'Internal server error.' }));
 
     await expect(api.get('/api/meals')).rejects.toThrow('Internal server error.');
-    expect(getToken()).toBe('token');
+    expect(hasSession()).toBe(true);
   });
 
   it('uses a translated fallback when the error body is not JSON', async () => {
@@ -97,45 +106,94 @@ describe('apiClient', () => {
   });
 
   it('logs out and reports an expired session on 401 with a token', async () => {
-    localStorage.setItem('mp_auth_token', 'token');
+    await signIn();
     const listener = vi.fn();
     window.addEventListener('auth-change', listener);
     fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Authentication required.' }));
 
     await expect(api.get('/api/meals')).rejects.toThrow(t('api.sessionExpired'));
-    expect(getToken()).toBeNull();
+    expect(hasSession()).toBe(false);
+    expect(getStoredUser()).toBeNull();
     expect(listener).toHaveBeenCalledOnce();
     window.removeEventListener('auth-change', listener);
   });
 
   it('keeps the session and shows the backend message on 403', async () => {
-    localStorage.setItem('mp_auth_token', 'token');
+    await signIn();
     const listener = vi.fn();
     window.addEventListener('auth-change', listener);
     fetchMock.mockResolvedValue(jsonResponse(403, { error: 'Not allowed.' }));
 
     await expect(api.get('/api/meals')).rejects.toMatchObject({ message: 'Not allowed.', status: 403 });
-    expect(getToken()).toBe('token');
+    expect(hasSession()).toBe(true);
     expect(listener).not.toHaveBeenCalled();
     window.removeEventListener('auth-change', listener);
   });
 
   it('shows the backend message on 401 without a token', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Invalid email or password.' }));
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Authentication required.' }));
 
-    await expect(api.auth.login('alice@example.com', 'wrong')).rejects.toThrow('Invalid email or password.');
+    await expect(api.get('/api/meals')).rejects.toThrow('Authentication required.');
+    expect(sentHeaders().Authorization).toBeUndefined();
   });
 
-  it('stores the user id and role returned after login', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, {
-      token: 'token-1', user_id: 'user-1', email: 'alice@example.com', name: 'Alice', role: 'ADMIN',
-    }));
+  it('signs in with the Clerk token and stores the account returned by the backend', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, USER_RESPONSE));
 
-    const user = await api.auth.login('alice@example.com', 'secret123');
+    const user = await api.auth.signIn(async () => 'clerk-token');
 
-    expect(user.userId).toBe('user-1');
-    expect(user.role).toBe('ADMIN');
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/auth\/me$/);
+    expect(sentHeaders().Authorization).toBe('Bearer clerk-token');
+    expect(user).toEqual({ userId: 'user-1', email: 'alice@example.com', name: 'Alice', role: 'ADMIN' });
     expect(getStoredUser()?.role).toBe('ADMIN');
+    expect(hasSession()).toBe(true);
+  });
+
+  it('asks Clerk for a fresh token before every request', async () => {
+    let issued = 0;
+    fetchMock.mockImplementation(async () => jsonResponse(200, USER_RESPONSE));
+    await api.auth.signIn(async () => `token-${++issued}`);
+
+    await api.recipes.getAll();
+
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer token-2');
+  });
+
+  it('forgets the session when the backend does not accept the Clerk account', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Authentication required.' }));
+
+    await expect(api.auth.signIn(async () => 'clerk-token')).rejects.toMatchObject({ status: 401 });
+    expect(hasSession()).toBe(false);
+    expect(getStoredUser()).toBeNull();
+  });
+
+  it('keeps no session when the backend cannot be reached', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(api.auth.signIn(async () => 'clerk-token')).rejects.toThrow('Failed to fetch');
+    expect(hasSession()).toBe(false);
+  });
+
+  it('does not keep an account when the user signs out while it is loading', async () => {
+    let respond: (response: Response) => void = () => {};
+    fetchMock.mockReturnValue(new Promise<Response>(resolve => { respond = resolve; }));
+    const signingIn = api.auth.signIn(async () => 'clerk-token');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    api.auth.logout();
+    respond(jsonResponse(200, USER_RESPONSE));
+
+    await expect(signingIn).rejects.toThrow(t('api.sessionExpired'));
+    expect(getStoredUser()).toBeNull();
+    expect(hasSession()).toBe(false);
+  });
+
+  it('removes the token saved by the old login', () => {
+    localStorage.setItem('mp_auth_token', 'old-token');
+
+    api.auth.logout();
+
+    expect(localStorage.getItem('mp_auth_token')).toBeNull();
   });
 
   it('searches products with paging and only the filters that are set', async () => {
@@ -200,7 +258,7 @@ describe('apiClient', () => {
 
 describe('apiClient recipes', () => {
   it('uploads a recipe photo as a form without a JSON content type', async () => {
-    localStorage.setItem('mp_auth_token', 'token');
+    await signIn();
     fetchMock.mockResolvedValue(jsonResponse(200, { url: 'https://storage.example.com/photo.jpg' }));
     const photo = new Blob(['jpeg'], { type: 'image/jpeg' });
 

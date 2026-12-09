@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api, getToken } from '../lib/apiClient';
+import { api, hasSession } from '../lib/apiClient';
 import { pluralForm, t, type MessageKey } from '../i18n';
 import { IMPORT_MAX_PHOTOS, isImportRunning, type RecipeImportJob } from '../lib/recipeImport';
 import { useRecipeImportJob } from '../lib/recipeImportJobs';
@@ -97,7 +97,7 @@ export default function ImportRecipe() {
     setShare({ id, content, status: 'sending' });
     const sent = await importContent(content);
     if (sent) await discardShare(id).catch(() => undefined);
-    else if (!getToken()) releaseShare(id);
+    else if (!hasSession()) releaseShare(id);
     if (mounted.current) setShare(current => (current?.id === id ? { ...current, status: sent ? 'sent' : 'waiting' } : current));
   };
 

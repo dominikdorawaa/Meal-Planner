@@ -6,8 +6,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -38,8 +36,6 @@ public class AuthController {
         if (auth == null) {
             throw new AuthenticationCredentialsNotFoundException("Authentication required");
         }
-        // Principal to zazwyczaj ID użytkownika jako String. Jeśli potrzebujemy imienia,
-        // musielibyśmy tu wyciągnąć User z bazy. Na razie zwracamy samo ID z rzutowaniem do AuthResponse
-        return ResponseEntity.ok(Map.of("userId", auth.getPrincipal()));
+        return ResponseEntity.ok(authService.currentUser(auth.getName()));
     }
 }

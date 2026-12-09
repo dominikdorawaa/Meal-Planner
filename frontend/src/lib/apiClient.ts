@@ -10,7 +10,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || (
     : 'https://api.mealories.com'
 );
 
-const TOKEN_KEY = 'mp_auth_token';
+const LEGACY_TOKEN_KEY = 'mp_auth_token';
 const USER_KEY = 'mp_auth_user';
 
 // Typy 
@@ -84,18 +84,19 @@ export interface ProductSearchPage {
   has_next: boolean;
 }
 
-interface AuthResponse {
-  token: string;
+interface CurrentUserResponse {
   user_id: string;
   email: string;
   name: string;
   role: UserRole;
 }
 
-// Token helpers
+type TokenSource = () => Promise<string | null>;
 
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+let tokenSource: TokenSource | null = null;
+
+export function hasSession(): boolean {
+  return tokenSource !== null && getStoredUser() !== null;
 }
 
 export function getStoredUser(): AuthUser | null {
@@ -104,17 +105,13 @@ export function getStoredUser(): AuthUser | null {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function toAuthUser(data: AuthResponse): AuthUser {
+function toAuthUser(data: CurrentUserResponse): AuthUser {
   return { userId: data.user_id, email: data.email, name: data.name, role: data.role };
 }
 
-function saveSession(data: AuthResponse) {
-  localStorage.setItem(TOKEN_KEY, data.token);
-  localStorage.setItem(USER_KEY, JSON.stringify(toAuthUser(data)));
-}
-
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
+  tokenSource = null;
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }
 
@@ -147,10 +144,8 @@ async function request<T>(
   };
   if (!isFormData) headers['Content-Type'] = 'application/json';
 
-  if (requiresAuth) {
-    const token = getToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-  }
+  const token = requiresAuth && tokenSource ? await tokenSource() : null;
+  if (token) headers['Authorization'] = `Bearer ${token}`;
 
   let isLong = false;
   const timeoutId = setTimeout(() => {
@@ -170,12 +165,10 @@ async function request<T>(
     });
 
     if (!res.ok) {
-      if (res.status === 401) {
-        if (getToken()) {
-          clearSession();
-          window.dispatchEvent(new Event('auth-change'));
-          throw new Error(t('api.sessionExpired'));
-        }
+      if (res.status === 401 && token) {
+        clearSession();
+        window.dispatchEvent(new Event('auth-change'));
+        throw new ApiError(t('api.sessionExpired'), 401);
       }
       let message: string;
       let errorBody: unknown = null;
@@ -209,22 +202,17 @@ async function request<T>(
 
 export const api = {
   auth: {
-    async register(email: string, password: string, name: string): Promise<AuthUser> {
-      const data = await request<AuthResponse>('POST', '/api/auth/register', { email, password, name }, false);
-      saveSession(data);
-      return toAuthUser(data);
-    },
-
-    async login(email: string, password: string): Promise<AuthUser> {
-      const data = await request<AuthResponse>('POST', '/api/auth/login', { email, password }, false);
-      saveSession(data);
-      return toAuthUser(data);
-    },
-
-    async refresh(): Promise<void> {
-      const renewedToken = getToken();
-      const data = await request<AuthResponse>('POST', '/api/auth/refresh');
-      if (getToken() === renewedToken) saveSession(data);
+    async signIn(source: TokenSource): Promise<AuthUser> {
+      tokenSource = source;
+      try {
+        const user = toAuthUser(await request<CurrentUserResponse>('GET', '/api/auth/me'));
+        if (tokenSource !== source) throw new Error(t('api.sessionExpired'));
+        localStorage.setItem(USER_KEY, JSON.stringify(user));
+        return user;
+      } catch (error) {
+        if (tokenSource === source) tokenSource = null;
+        throw error;
+      }
     },
 
     logout() {

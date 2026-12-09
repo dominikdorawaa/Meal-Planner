@@ -857,5 +857,9 @@
   "units.slice.one": "slice",
   "units.slice.few": "slices",
   "units.slice.many": "slices",
-  "units.slice.other": "slices"
+  "units.slice.other": "slices",
+  "auth.loading": "Loading the app...",
+  "auth.accountRejected": "We could not connect this sign-in to a Mealories account. Verify your email address or use another one.",
+  "auth.connectionFailed": "Could not connect to Mealories. Check your connection and try again.",
+  "auth.retry": "Try again"
 }

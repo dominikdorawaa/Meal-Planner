@@ -56,6 +56,10 @@ supabase:
 
 corsAllowedOrigins: http://localhost:5173
 
+clerk:
+  issuer: ${CLERK_ISSUER:}
+  jwt-key: ${CLERK_JWT_KEY:}
+
 server:
   tomcat:
     connection-timeout: 20s

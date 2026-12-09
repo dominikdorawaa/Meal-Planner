@@ -1,6 +1,9 @@
 package com.mealories.server.filter;
 
+import com.mealories.server.auth.ClerkAccountService;
+import com.mealories.server.auth.ClerkTokenVerifier;
 import com.mealories.server.auth.JwtService;
+import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,6 +25,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final ClerkTokenVerifier clerkTokenVerifier;
+    private final ClerkAccountService clerkAccountService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -35,20 +40,22 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = authHeader.substring(7);
 
             if (jwtService.isTokenValid(token)) {
-                String email = jwtService.getEmail(token);
-
-                userRepository.findByEmail(email).ifPresent(user -> {
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(
-                                    email, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
-                            );
-                    authentication.setDetails(jwtService.getUserId(token));
-
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
-                });
+                userRepository.findByEmail(jwtService.getEmail(token))
+                        .ifPresent(user -> authenticate(user, jwtService.getUserId(token)));
+            } else {
+                clerkTokenVerifier.verify(token)
+                        .flatMap(clerkAccountService::resolve)
+                        .ifPresent(user -> authenticate(user, user.getId().toString()));
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static void authenticate(User user, String userId) {
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+        authentication.setDetails(userId);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }

@@ -1,40 +1,111 @@
-import { act, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { t } from './i18n';
+import { api, ApiError } from './lib/apiClient';
 import { forgetSubscription } from './lib/pushNotifications';
-import { startSessionRenewal } from './lib/sessionRenewal';
 
-vi.mock('./lib/pushNotifications', () => ({ forgetSubscription: vi.fn().mockResolvedValue(undefined) }));
-
-const stopSessionRenewal = vi.fn();
-
-vi.mock('./lib/sessionRenewal', () => ({
-  startSessionRenewal: vi.fn(() => stopSessionRenewal),
+const clerk = vi.hoisted(() => ({
+  auth: { isLoaded: true, isSignedIn: true, userId: 'user_clerk' as string | null },
+  getToken: vi.fn(async () => 'clerk-token'),
+  signOut: vi.fn(async () => undefined),
 }));
 
+vi.mock('@clerk/react', () => ({
+  ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAuth: () => ({ ...clerk.auth, getToken: clerk.getToken, signOut: clerk.signOut }),
+  SignIn: () => <div>clerk-sign-in</div>,
+  SignUp: () => <div>clerk-sign-up</div>,
+}));
+vi.mock('./lib/pushNotifications', () => ({ forgetSubscription: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('./lib/AppDataContext', () => ({
+  AppDataProvider: ({ user, children }: { user: { email: string } | null; children: React.ReactNode }) => (
+    <>
+      <div data-testid="user">{user?.email ?? 'signed-out'}</div>
+      {children}
+    </>
+  ),
+  useAppData: vi.fn(() => ({})),
+}));
+vi.mock('./pages/Plan', () => ({ Plan: () => <div>plan</div> }));
+
+const USER = { userId: 'user-1', email: 'alice@example.com', name: 'Alice', role: 'USER' as const };
+
+beforeEach(() => {
+  clerk.auth = { isLoaded: true, isSignedIn: true, userId: 'user_clerk' };
+  window.history.pushState({}, '', '/');
+});
+
 afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 describe('App', () => {
-  it('stops notifications on this device when the session ends', () => {
-    const { unmount } = render(<App />);
-    expect(forgetSubscription).not.toHaveBeenCalled();
+  it('waits for Clerk before deciding who is signed in', () => {
+    clerk.auth = { isLoaded: false, isSignedIn: false, userId: null };
+
+    render(<App />);
+
+    expect(screen.getByText(t('auth.loading'))).toBeTruthy();
+  });
+
+  it('shows the Clerk sign-in form to signed-out visitors', async () => {
+    clerk.auth = { isLoaded: true, isSignedIn: false, userId: null };
+
+    render(<App />);
+
+    expect(await screen.findByText('clerk-sign-in')).toBeTruthy();
+    expect(screen.getByTestId('user').textContent).toBe('signed-out');
+  });
+
+  it('opens the app with the account the backend links to the Clerk session', async () => {
+    const signIn = vi.spyOn(api.auth, 'signIn').mockResolvedValue(USER);
+
+    render(<App />);
+
+    expect(await screen.findByText('plan')).toBeTruthy();
+    expect(screen.getByTestId('user').textContent).toBe('alice@example.com');
+    await signIn.mock.calls[0][0]();
+    expect(clerk.getToken).toHaveBeenCalled();
+  });
+
+  it('explains a rejected account on the sign-in page', async () => {
+    vi.spyOn(api.auth, 'signIn').mockRejectedValue(new ApiError(t('api.sessionExpired'), 401));
+
+    render(<App />);
+
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', t('auth.accountRejected'));
+  });
+
+  it('offers a retry when the backend cannot be reached', async () => {
+    const signIn = vi.spyOn(api.auth, 'signIn')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(USER);
+    render(<App />);
+
+    const retry = await screen.findByRole('button', { name: t('auth.retry') });
+    expect(screen.getByText(t('auth.connectionFailed'))).toBeTruthy();
+
+    act(() => (retry as HTMLButtonElement).click());
+
+    expect(await screen.findByText('plan')).toBeTruthy();
+    expect(signIn).toHaveBeenCalledTimes(2);
+    expect(clerk.signOut).not.toHaveBeenCalled();
+  });
+
+  it('signs out of Clerk and stops notifications when the backend ends the session', async () => {
+    vi.spyOn(api.auth, 'signIn').mockResolvedValue(USER);
+    vi.spyOn(api.auth, 'getUser').mockReturnValue(null);
+    render(<App />);
+    await screen.findByText('plan');
 
     act(() => { window.dispatchEvent(new Event('auth-change')); });
 
     expect(forgetSubscription).toHaveBeenCalledOnce();
-    unmount();
-  });
-
-  it('renews the session while the app is open and stops when it closes', () => {
-    const { unmount } = render(<App />);
-
-    expect(startSessionRenewal).toHaveBeenCalledOnce();
-    expect(stopSessionRenewal).not.toHaveBeenCalled();
-
-    unmount();
-
-    expect(stopSessionRenewal).toHaveBeenCalledOnce();
+    expect(clerk.signOut).toHaveBeenCalledOnce();
+    expect(await screen.findByText('clerk-sign-in')).toBeTruthy();
   });
 });
