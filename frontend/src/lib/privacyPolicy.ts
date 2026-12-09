@@ -60,7 +60,7 @@ const pl: PrivacyPolicy = {
         'Materiał wysyłamy do analizy dopiero wtedy, gdy klikniesz „Importuj”.',
         'Materiał przetwarzamy wyłącznie po to, żeby odczytać przepis, dopasować składniki do produktów i pokazać Ci wynik do sprawdzenia. Gotowy przepis zapisujemy na Twoim koncie dopiero, gdy go zatwierdzisz.',
         'Jeśli materiał zawiera informacje o Twojej diecie lub zdrowiu, przetwarzamy je tylko w tym samym celu i nie zapisujemy ich w profilu.',
-        'Materiał i wynik importu usuwamy automatycznie najpóźniej po 7 dniach. Nie używamy ich do trenowania modeli AI.',
+        'Materiał i wynik importu usuwamy automatycznie po 7 dniach, podczas codziennego czyszczenia, czyli najpóźniej w ciągu 8 dni. Nie używamy ich do trenowania modeli AI.',
       ],
     },
     {
@@ -106,8 +106,8 @@ const pl: PrivacyPolicy = {
       title: '9. Jak długo przechowujemy dane',
       items: [
         'Dane konta i wszystko, co dodajesz w aplikacji: dopóki masz konto. Po prośbie o usunięcie konta kasujemy je w ciągu 30 dni.',
-        'Materiały wysłane do importu i jego wynik: najdłużej 7 dni, potem usuwamy je automatycznie.',
-        'Zapis prób importu: 30 dni, potem usuwamy go automatycznie.',
+        'Materiały wysłane do importu i jego wynik: 7 dni. Potem usuwamy je automatycznie podczas codziennego czyszczenia, czyli najpóźniej w ciągu 8 dni.',
+        'Zapis prób importu: 30 dni. Potem usuwamy go automatycznie podczas codziennego czyszczenia, czyli najpóźniej w ciągu 31 dni.',
         'Subskrypcja powiadomień: do wyłączenia powiadomień, wylogowania lub wygaśnięcia subskrypcji w przeglądarce.',
         'Dzienniki serwera: nie dłużej niż 7 dni.',
         'Kopie zapasowe bazy danych: do 14 dni. Po tym czasie usunięte dane znikają też z kopii.',
@@ -200,7 +200,7 @@ const en: PrivacyPolicy = {
         'We send the material for analysis only when you tap "Import".',
         'We process the material only to read the recipe, match its ingredients to products and show you the result to review. The recipe is saved to your account only when you confirm it.',
         'If the material contains information about your diet or health, we process it only for the same purpose and do not store it in your profile.',
-        'We delete the material and the import result automatically after 7 days at the latest. We do not use them to train AI models.',
+        'We delete the material and the import result automatically after 7 days, during the daily cleanup, so within 8 days at the latest. We do not use them to train AI models.',
       ],
     },
     {
@@ -246,8 +246,8 @@ const en: PrivacyPolicy = {
       title: '9. How long we keep data',
       items: [
         'Account data and everything you add in the app: as long as you have an account. After you ask us to delete your account, we delete it within 30 days.',
-        'Material sent for import and its result: up to 7 days, then deleted automatically.',
-        'Record of import attempts: 30 days, then deleted automatically.',
+        'Material sent for import and its result: 7 days. After that it is deleted automatically during the daily cleanup, so within 8 days at the latest.',
+        'Record of import attempts: 30 days. After that it is deleted automatically during the daily cleanup, so within 31 days at the latest.',
         'Notification subscription: until you turn notifications off, sign out or the browser subscription expires.',
         'Server logs: no longer than 7 days.',
         'Database backups: up to 14 days. After that, deleted data is also gone from backups.',
