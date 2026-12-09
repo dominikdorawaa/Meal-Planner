@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { Wordmark } from '../components/Wordmark';
+import { t } from '../i18n';
 
 export function Login() {
   const navigate = useNavigate();
@@ -105,6 +106,10 @@ export function Login() {
             {isRegistering ? 'Wróć do logowania' : 'Pierwszy raz? Załóż konto próbne'}
           </button>
         </form>
+
+        <Link to="/privacy" className="mt-6 block text-center text-on-surface-variant font-body text-xs underline underline-offset-2 hover:text-primary transition-colors">
+          {t('privacy.link')}
+        </Link>
       </div>
     </div>
   );

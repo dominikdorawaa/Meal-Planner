@@ -857,5 +857,9 @@
   "units.slice.one": "slice",
   "units.slice.few": "slices",
   "units.slice.many": "slices",
-  "units.slice.other": "slices"
+  "units.slice.other": "slices",
+  "privacy.back": "Back",
+  "privacy.language": "Privacy policy language",
+  "privacy.link": "Privacy policy",
+  "privacy.contact": "Privacy contact"
 }

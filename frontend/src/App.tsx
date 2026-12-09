@@ -10,6 +10,7 @@ import { RecipeDetails } from './pages/RecipeDetails';
 import { Onboarding } from './pages/Onboarding';
 import { Profile } from './pages/Profile';
 import { ProductDetails } from './pages/ProductDetails';
+import { Privacy } from './pages/Privacy';
 import { AppDataProvider } from './lib/AppDataContext';
 import { useEffect, useState } from 'react';
 import { api, clearSession, type AuthUser } from './lib/apiClient';
@@ -69,6 +70,7 @@ function App() {
         {isLoggedIn && <ImportNotificationRedirect />}
         {isLoggedIn && <SharedRecipeRedirect />}
         <Routes>
+          <Route path="/privacy" element={<Privacy />} />
           <Route path="/login" element={!isLoggedIn ? <Login /> : <Navigate to="/" />} />
           <Route path="/" element={isLoggedIn ? <Plan /> : <Navigate to="/login" />} />
           <Route path="/add-food" element={isLoggedIn ? <AddFood /> : <Navigate to="/login" />} />

@@ -70,4 +70,10 @@ describe('Login', () => {
 
     expect(await screen.findByText('Invalid credentials')).toBeTruthy()
   })
+
+  it('links to the privacy policy', () => {
+    renderLogin()
+
+    expect(screen.getByRole('link', { name: 'Polityka prywatności' }).getAttribute('href')).toBe('/privacy')
+  })
 })

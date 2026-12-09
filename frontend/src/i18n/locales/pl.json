@@ -857,5 +857,9 @@
   "units.slice.one": "plaster",
   "units.slice.few": "plastry",
   "units.slice.many": "plastrów",
-  "units.slice.other": "plastra"
+  "units.slice.other": "plastra",
+  "privacy.back": "Wróć",
+  "privacy.language": "Język polityki prywatności",
+  "privacy.link": "Polityka prywatności",
+  "privacy.contact": "Kontakt w sprawie danych"
 }
