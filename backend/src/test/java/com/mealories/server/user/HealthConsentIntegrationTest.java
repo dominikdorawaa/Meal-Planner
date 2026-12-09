@@ -1,7 +1,7 @@
 package com.mealories.server.user;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,9 +39,6 @@ class HealthConsentIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     private String token;
@@ -50,9 +47,8 @@ class HealthConsentIntegrationTest {
     void saveUser() {
         User user = new User();
         user.setEmail("consent-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         userRepository.save(user);
-        token = jwtService.generateToken(user.getId(), user.getEmail());
+        token = ClerkTokens.forUser(user);
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
