@@ -1,7 +1,7 @@
 package com.mealories.server.product;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.config.LocaleConfig;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
@@ -39,9 +39,6 @@ class ProductMeasuresIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -56,14 +53,13 @@ class ProductMeasuresIntegrationTest {
     private User saveUser(UserRole role) {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(role);
         return userRepository.save(user);
     }
 
     private ResultActions perform(User user, MockHttpServletRequestBuilder request) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION,
-                "Bearer " + jwtService.generateToken(user.getId(), user.getEmail())));
+                "Bearer " + ClerkTokens.forUser(user)));
     }
 
     private static String body(String name, String unit, String measures) {

@@ -1,7 +1,7 @@
 package com.mealories.server.shoppinglist;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -37,9 +37,6 @@ class ShoppingDepartmentIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -48,14 +45,13 @@ class ShoppingDepartmentIntegrationTest {
     private User saveUser() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return userRepository.save(user);
     }
 
     private ResultActions assign(User user, String body) throws Exception {
         return mockMvc.perform(put("/api/shopping-list/departments/assignments")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(user.getId(), user.getEmail()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ClerkTokens.forUser(user))
                 .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
@@ -63,7 +59,7 @@ class ShoppingDepartmentIntegrationTest {
 
     private ResultActions list(User user) throws Exception {
         return mockMvc.perform(get("/api/shopping-list/departments")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(user.getId(), user.getEmail())));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ClerkTokens.forUser(user)));
     }
 
     @Test
@@ -142,7 +138,7 @@ class ShoppingDepartmentIntegrationTest {
 
     private ResultActions delete(User user, String id) throws Exception {
         return mockMvc.perform(MockMvcRequestBuilders.delete("/api/shopping-list/departments/" + id)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(user.getId(), user.getEmail()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ClerkTokens.forUser(user))
                 .header(HttpHeaders.ACCEPT_LANGUAGE, "en"));
     }
 

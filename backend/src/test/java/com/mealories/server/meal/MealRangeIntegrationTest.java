@@ -1,7 +1,7 @@
 package com.mealories.server.meal;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.product.MeasureKindRepository;
 import com.mealories.server.product.Product;
 import com.mealories.server.product.ProductRepository;
@@ -22,6 +22,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,7 +49,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "jwt.secret=test-only-jwt-secret-that-is-long-enough-for-hs256-signing",
         "spring.jpa.properties.hibernate.generate_statistics=true"
 })
 @AutoConfigureMockMvc
@@ -57,11 +58,13 @@ class MealRangeIntegrationTest {
     private static final LocalDate DAY = LocalDate.of(2026, 10, 14);
     private static final int MAX_LIST_QUERIES = 9;
 
-    @Autowired
-    private MockMvc mockMvc;
+    @DynamicPropertySource
+    static void clerkProperties(DynamicPropertyRegistry registry) {
+        TestcontainersConfiguration.clerkProperties(registry);
+    }
 
     @Autowired
-    private JwtService jwtService;
+    private MockMvc mockMvc;
 
     @Autowired
     private UserRepository userRepository;
@@ -96,12 +99,11 @@ class MealRangeIntegrationTest {
     private User saveUser() {
         User saved = new User();
         saved.setEmail("meal-range-" + UUID.randomUUID() + "@example.com");
-        saved.setPasswordHash("hash");
         return userRepository.save(saved);
     }
 
     private String bearer(User owner) {
-        return "Bearer " + jwtService.generateToken(owner.getId(), owner.getEmail());
+        return "Bearer " + ClerkTokens.forUser(owner);
     }
 
     private Product saveProduct(String name) {
@@ -224,6 +226,7 @@ class MealRangeIntegrationTest {
             saveMeal(DAY.plusDays(index), null, saveRecipe("Recipe " + index));
             saveMeal(DAY.plusDays(index), saveProduct("Product " + index), null);
         });
+        load("/api/auth/me").andExpect(status().isOk());
 
         assertThat(countQueries("/api/meals")).isLessThanOrEqualTo(MAX_LIST_QUERIES);
         assertThat(countQueries("/api/recipes")).isLessThanOrEqualTo(MAX_LIST_QUERIES);

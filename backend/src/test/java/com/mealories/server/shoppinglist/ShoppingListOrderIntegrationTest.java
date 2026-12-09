@@ -35,7 +35,6 @@ class ShoppingListOrderIntegrationTest {
     void listsUncheckedItemsFirstAndNamesInPolishOrder() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         user = userRepository.save(user);
         saveItem(user, "Ananas", true);

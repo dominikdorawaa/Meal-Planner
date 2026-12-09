@@ -1,7 +1,7 @@
 package com.mealories.server.meal;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -38,9 +38,6 @@ class PlanAndShoppingOwnershipIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -62,10 +59,9 @@ class PlanAndShoppingOwnershipIntegrationTest {
     private String bearer(UserRole role) {
         User user = new User();
         user.setEmail("ownership-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(role);
         user = userRepository.save(user);
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private ResultActions send(String method, String path, String body, String bearer) throws Exception {

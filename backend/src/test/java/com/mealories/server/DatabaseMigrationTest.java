@@ -1,12 +1,12 @@
 package com.mealories.server;
 
-import com.mealories.server.auth.AuthService;
-import com.mealories.server.auth.RegisterRequest;
 import com.mealories.server.product.ExtraNutrients;
 import com.mealories.server.product.NutritionValidator;
 import com.mealories.server.product.ProductSearchText;
 import com.mealories.server.user.ProfileService;
+import com.mealories.server.user.User;
 import com.mealories.server.user.UserProfile;
+import com.mealories.server.user.UserRepository;
 import db.migration.V6__fill_product_search_text;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.Configuration;
@@ -40,7 +40,7 @@ class DatabaseMigrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private AuthService authService;
+    private UserRepository userRepository;
 
     @Autowired
     private ProfileService profileService;
@@ -52,12 +52,10 @@ class DatabaseMigrationTest {
     private DataSource dataSource;
 
     private String registerNewUser() {
-        RegisterRequest request = new RegisterRequest();
-        request.setEmail("new-user-" + UUID.randomUUID() + "@example.com");
-        request.setName("New User");
-        request.setPassword("example-password");
-        authService.register(request);
-        return request.getEmail();
+        User user = new User();
+        user.setEmail("new-user-" + UUID.randomUUID() + "@example.com");
+        user.setName("New User");
+        return userRepository.save(user).getEmail();
     }
 
     @Test

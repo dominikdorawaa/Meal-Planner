@@ -13,16 +13,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "auth.password-sign-in=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
@@ -31,25 +30,17 @@ class AuthLoggingIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private ObjectMapper objectMapper;
-
     private final String email = "logging-" + UUID.randomUUID() + "@example.com";
 
-    private ResultActions send(String path, String address, String password) throws Exception {
-        return mockMvc.perform(post(path)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + address + "\",\"name\":\"Alice\",\"password\":\"" + password + "\"}"));
+    private ResultActions me(String token) throws Exception {
+        return mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
     }
 
     @Test
     void signingInAndSavingAProfileLeavesNoEmailOrSqlInTheLogs(CapturedOutput output) throws Exception {
-        send("/api/auth/register", email, "secret123").andExpect(status().isOk());
-        String body = send("/api/auth/login", email, "secret123")
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        String token = objectMapper.readTree(body).get("token").asString();
+        String token = ClerkTokens.token("user_" + UUID.randomUUID()).email(email, true).build();
 
+        me(token).andExpect(status().isOk());
         mockMvc.perform(put("/api/profile")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -60,20 +51,17 @@ class AuthLoggingIntegrationTest {
     }
 
     @Test
-    void failedSignInLeavesNoEmailInTheLogs(CapturedOutput output) throws Exception {
-        send("/api/auth/register", email, "secret123").andExpect(status().isOk());
-
-        send("/api/auth/login", email, "wrong-password").andExpect(status().isUnauthorized());
-        send("/api/auth/login", "missing-" + email, "secret123").andExpect(status().isUnauthorized());
+    void rejectedSignInLeavesNoEmailInTheLogs(CapturedOutput output) throws Exception {
+        me(ClerkTokens.token("user_" + UUID.randomUUID()).email(email, false).build())
+                .andExpect(status().isUnauthorized());
 
         assertThat(output.getAll()).doesNotContain(email);
     }
 
     @Test
     void invalidTokenIsRejectedWithoutAStackTrace(CapturedOutput output) throws Exception {
-        mockMvc.perform(post("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token"))
-                .andExpect(status().isUnauthorized());
+        me("not-a-token").andExpect(status().isUnauthorized());
 
-        assertThat(output.getAll()).doesNotContain("MalformedJwtException", "DEBUG");
+        assertThat(output.getAll()).doesNotContain("ParseException", "at com.nimbusds", "DEBUG");
     }
 }

@@ -139,8 +139,8 @@ class GlobalExceptionHandlerTest {
     @Test
     void returnsStatusAndTranslatedMessageOfApiException() throws Exception {
         mockMvc.perform(get("/test/api-exception").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Invalid email or password."));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("No product found with this barcode."));
     }
 
     @Test
@@ -275,7 +275,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/test/api-exception")
         public String apiException() {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "auth.invalid-credentials");
+            throw new ApiException(HttpStatus.NOT_FOUND, "product.not-found-by-bar-code");
         }
 
         @GetMapping("/test/unauthenticated")

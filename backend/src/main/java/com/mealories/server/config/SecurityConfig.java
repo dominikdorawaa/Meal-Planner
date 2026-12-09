@@ -1,6 +1,6 @@
 package com.mealories.server.config;
 
-import com.mealories.server.filter.JwtAuthFilter;
+import com.mealories.server.filter.ClerkAuthFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,8 +15,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -32,13 +30,13 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    private final JwtAuthFilter jwtAuthFilter;
+    private final ClerkAuthFilter clerkAuthFilter;
     private final LocaleResolver localeResolver;
     private final HandlerExceptionResolver exceptionResolver;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter, LocaleResolver localeResolver,
+    public SecurityConfig(ClerkAuthFilter clerkAuthFilter, LocaleResolver localeResolver,
                           @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
-        this.jwtAuthFilter = jwtAuthFilter;
+        this.clerkAuthFilter = clerkAuthFilter;
         this.localeResolver = localeResolver;
         this.exceptionResolver = exceptionResolver;
     }
@@ -58,14 +56,13 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/health", "/api/measure-kinds").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/products/saved", "/api/products/own").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/recipes/**").permitAll()
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(clerkAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -74,11 +71,6 @@ public class SecurityConfig {
                                        AuthenticationException exception) {
         LocaleContextHolder.setLocale(localeResolver.resolveLocale(request));
         exceptionResolver.resolveException(request, response, null, exception);
-    }
-
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
     }
 
     @Bean

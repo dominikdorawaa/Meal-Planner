@@ -1,7 +1,7 @@
 package com.mealories.server.recipe;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -38,9 +38,6 @@ class RecipeSourceUrlIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -49,10 +46,9 @@ class RecipeSourceUrlIntegrationTest {
     private String bearer() {
         User user = new User();
         user.setEmail("source-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         user = userRepository.save(user);
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private String create(String token, String extra) throws Exception {

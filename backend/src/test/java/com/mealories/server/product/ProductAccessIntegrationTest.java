@@ -1,7 +1,7 @@
 package com.mealories.server.product;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import com.mealories.server.user.UserRole;
@@ -29,9 +29,6 @@ class ProductAccessIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -44,13 +41,12 @@ class ProductAccessIntegrationTest {
     private User saveUser(UserRole role) {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(role);
         return userRepository.save(user);
     }
 
     private String tokenFor(User user) {
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private Product savePendingProduct(String barCode, User author, String name) {
@@ -78,7 +74,6 @@ class ProductAccessIntegrationTest {
     void newUsersGetTheRegularUserRole() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
 
         assertThat(userRepository.save(user).getRole()).isEqualTo(UserRole.USER);
     }
@@ -116,10 +111,9 @@ class ProductAccessIntegrationTest {
     void roleChangeAppliesToExistingTokenOnNextRequest() throws Exception {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         User saved = userRepository.save(user);
-        String token = "Bearer " + jwtService.generateToken(saved.getId(), saved.getEmail());
+        String token = "Bearer " + ClerkTokens.forUser(saved);
 
         mockMvc.perform(get("/api/admin/products").header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isForbidden());
@@ -136,17 +130,16 @@ class ProductAccessIntegrationTest {
     }
 
     @Test
-    void tokenOfDeletedUserGrantsNoRole() throws Exception {
+    void tokenOfDeletedAdminDoesNotKeepTheAdminRole() throws Exception {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.ADMIN);
         User saved = userRepository.save(user);
-        String token = "Bearer " + jwtService.generateToken(saved.getId(), saved.getEmail());
+        String token = "Bearer " + ClerkTokens.forUser(saved);
         userRepository.delete(saved);
 
         mockMvc.perform(get("/api/admin/products").header(HttpHeaders.AUTHORIZATION, token))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden());
     }
 
     @Test

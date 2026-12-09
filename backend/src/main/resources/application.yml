@@ -41,10 +41,6 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
-jwt:
-  secret: ${JWT_SECRET}
-  expiration-ms: ${JWT_EXPIRATION_MS:5184000000}
-
 springdotenv:
   directory: ..
 

@@ -1,7 +1,7 @@
 package com.mealories.server.product;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.config.LocaleConfig;
 import com.mealories.server.meal.UserMeal;
 import com.mealories.server.meal.UserMealRepository;
@@ -32,16 +32,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "auth.password-sign-in=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ProductPermissionsIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private JwtService jwtService;
 
     @Autowired
     private UserRepository userRepository;
@@ -58,13 +55,12 @@ class ProductPermissionsIntegrationTest {
     private User saveUser(UserRole role) {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(role);
         return userRepository.save(user);
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private Product saveProduct(ProductStatus status, UUID createdBy) {
@@ -287,23 +283,16 @@ class ProductPermissionsIntegrationTest {
     }
 
     @Test
-    void loginResponseContainsUserRole() throws Exception {
-        String email = "user-" + UUID.randomUUID() + "@example.com";
+    void currentUserResponseContainsUserRole() throws Exception {
+        User admin = saveUser(UserRole.ADMIN);
+        User user = saveUser(UserRole.USER);
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"name\":\"Alice\",\"password\":\"secret123\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("USER"));
-        User user = userRepository.findByEmail(email).orElseThrow();
-        user.setRole(UserRole.ADMIN);
-        userRepository.save(user);
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("ADMIN"));
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("USER"));
     }
 
     private static String uniqueValidBarCode() {

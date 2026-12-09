@@ -1,7 +1,7 @@
 package com.mealories.server.filter;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,8 +26,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"jwt.secret=test-only-jwt-secret-that-is-long-enough-for-hs256-signing", "auth.password-sign-in=true"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
 class RequestSizeIntegrationTest {
 
@@ -34,10 +35,12 @@ class RequestSizeIntegrationTest {
     private static final String ORIGIN = "http://localhost:5173";
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
+
+    @DynamicPropertySource
+    static void clerkProperties(DynamicPropertyRegistry registry) {
+        TestcontainersConfiguration.clerkProperties(registry);
+    }
 
     @LocalServerPort
     private int port;
@@ -48,21 +51,13 @@ class RequestSizeIntegrationTest {
     void signIn() {
         User user = new User();
         user.setEmail("request-size-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user = userRepository.save(user);
-        token = jwtService.generateToken(user.getId(), user.getEmail());
-    }
-
-    private static byte[] login(int size) {
-        return padded("{\"email\":\"nobody@example.com\",\"password\":\"", size);
+        token = ClerkTokens.forUser(user);
     }
 
     private static byte[] recipe(int size) {
-        return padded("{\"name\":\"Soup\",\"portions\":1,\"steps\":[{\"text\":\"", size);
-    }
-
-    private static byte[] padded(String start, int size) {
-        String end = start.contains("steps") ? "\"}]}" : "\"}";
+        String start = "{\"name\":\"Soup\",\"portions\":1,\"steps\":[{\"text\":\"";
+        String end = "\"}]}";
         return (start + "x".repeat(size - start.length() - end.length()) + end).getBytes(StandardCharsets.UTF_8);
     }
 
@@ -89,8 +84,8 @@ class RequestSizeIntegrationTest {
         }
     }
 
-    private int logIn(BodyPublisher body) throws Exception {
-        return send("POST", "/api/auth/login", "application/json", body, null).statusCode();
+    private int saveRecipeAnonymously(BodyPublisher body) throws Exception {
+        return send("POST", "/api/recipes", "application/json", body, null).statusCode();
     }
 
     private int saveRecipe(BodyPublisher body) throws Exception {
@@ -99,25 +94,27 @@ class RequestSizeIntegrationTest {
 
     @Test
     void acceptsRequestsUpToTheLimit() throws Exception {
-        assertThat(logIn(known(login(ANONYMOUS_LIMIT)))).isEqualTo(401);
-        assertThat(logIn(chunked(login(ANONYMOUS_LIMIT)))).isEqualTo(401);
         assertThat(saveRecipe(known(recipe(LIMIT)))).isEqualTo(200);
         assertThat(saveRecipe(chunked(recipe(LIMIT)))).isEqualTo(200);
     }
 
     @Test
     void rejectsLargerRequests() throws Exception {
-        assertThat(logIn(known(login(ANONYMOUS_LIMIT + 1)))).isEqualTo(413);
-        assertThat(logIn(chunked(login(ANONYMOUS_LIMIT + 1)))).isEqualTo(413);
         assertThat(saveRecipe(known(recipe(LIMIT + 1)))).isEqualTo(413);
         assertThat(saveRecipe(chunked(recipe(LIMIT + 1)))).isEqualTo(413);
+    }
+
+    @Test
+    void rejectsLargeAnonymousRequestsAsUnauthenticated() throws Exception {
+        assertThat(saveRecipeAnonymously(known(recipe(ANONYMOUS_LIMIT + 1)))).isEqualTo(401);
+        assertThat(saveRecipeAnonymously(chunked(recipe(ANONYMOUS_LIMIT + 1)))).isEqualTo(401);
     }
 
     @Test
     void rejectsLargeFormsBeforeTheyAreParsed() throws Exception {
         byte[] form = new byte[LIMIT + 1];
 
-        assertThat(send("PUT", "/api/auth/login", "application/x-www-form-urlencoded", chunked(form), token).statusCode())
+        assertThat(send("PUT", "/api/profile", "application/x-www-form-urlencoded", chunked(form), token).statusCode())
                 .isEqualTo(413);
     }
 

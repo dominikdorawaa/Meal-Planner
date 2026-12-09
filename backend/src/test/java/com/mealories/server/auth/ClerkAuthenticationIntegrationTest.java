@@ -1,15 +1,14 @@
 package com.mealories.server.auth;
 
 import com.mealories.server.TestcontainersConfiguration;
+import com.mealories.server.user.User;
+import com.mealories.server.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
@@ -19,11 +18,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "auth.password-sign-in=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ClerkAuthenticationIntegrationTest {
@@ -31,11 +29,8 @@ class ClerkAuthenticationIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @DynamicPropertySource
-    static void clerkProperties(DynamicPropertyRegistry registry) {
-        registry.add("clerk.issuer", () -> ClerkTokens.ISSUER);
-        registry.add("clerk.jwt-key", ClerkTokens::publicKeyPem);
-    }
+    @Autowired
+    private UserRepository userRepository;
 
     private static String clerkUserId() {
         return "user_" + UUID.randomUUID();
@@ -47,13 +42,11 @@ class ClerkAuthenticationIntegrationTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private String registerWithPassword(String email) throws Exception {
-        String body = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"name\":\"Alice\",\"password\":\"secret123\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body).get("user_id").asString();
+    private String saveUser(String email) {
+        User user = new User();
+        user.setEmail(email);
+        user.setName("Alice");
+        return userRepository.save(user).getId().toString();
     }
 
     private String userId(ResultActions result) throws Exception {
@@ -78,7 +71,7 @@ class ClerkAuthenticationIntegrationTest {
     @Test
     void verifiedEmailLinksAnExistingAccountRegardlessOfLetterCase() throws Exception {
         String email = "Clerk-" + UUID.randomUUID() + "@Example.com";
-        String existingUserId = registerWithPassword(email);
+        String existingUserId = saveUser(email);
 
         me(ClerkTokens.token(clerkUserId()).email(email.toLowerCase(), true).build())
                 .andExpect(status().isOk())
@@ -100,7 +93,7 @@ class ClerkAuthenticationIntegrationTest {
     @Test
     void unverifiedEmailDoesNotCreateOrLinkAnAccount() throws Exception {
         String email = uniqueEmail();
-        registerWithPassword(email);
+        saveUser(email);
 
         me(ClerkTokens.token(clerkUserId()).email(email, false).build()).andExpect(status().isUnauthorized());
         me(ClerkTokens.token(clerkUserId()).email(uniqueEmail(), false).build()).andExpect(status().isUnauthorized());
@@ -146,44 +139,6 @@ class ClerkAuthenticationIntegrationTest {
     @Test
     void tokenOfAPendingSessionIsRejected() throws Exception {
         me(ClerkTokens.token(clerkUserId()).email(uniqueEmail(), true).claim("sts", "pending").build())
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void linkingAnAccountTurnsOffItsPasswordAndOldTokens() throws Exception {
-        String email = uniqueEmail();
-        String registered = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"name\":\"Alice\",\"password\":\"secret123\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        String legacyToken = objectMapper.readTree(registered).get("token").asString();
-
-        me(ClerkTokens.token(clerkUserId()).email(email, true).build()).andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
-                .andExpect(status().isUnauthorized());
-        me(legacyToken).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void clerkTokenCannotBeExchangedForALegacyToken() throws Exception {
-        String clerkToken = ClerkTokens.token(clerkUserId()).email(uniqueEmail(), true).build();
-
-        mockMvc.perform(post("/api/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer " + clerkToken))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void accountCreatedThroughClerkCannotSignInWithAPassword() throws Exception {
-        String email = uniqueEmail();
-        me(ClerkTokens.token(clerkUserId()).email(email, true).build()).andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"anything123\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

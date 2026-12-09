@@ -73,8 +73,6 @@ Logowanie i rejestracja działają na instancji Production w Clerku dla domeny `
 
    `CLERK_ISSUER` to adres Frontend API z panelu Clerka (API keys), bez ukośnika na końcu. `CLERK_JWT_KEY` to klucz publiczny PEM z tego samego miejsca (JWKS Public Key). Z nim backend sprawdza tokeny bez zapytań do Clerka, a bez niego pobiera klucze z `CLERK_ISSUER/.well-known/jwks.json`. Bez `CLERK_ISSUER` backend odrzuca tokeny Clerka. Claim `azp` tokenu musi być adresem z `corsAllowedOrigins`, czyli `https://mealories.com`.
 
-Stare logowanie hasłem (`/api/auth/register` i `/api/auth/login`) jest wyłączone i zwraca `410`. Włącza je tylko `auth.password-sign-in=true`, którego używają testy backendu.
-
 Po wdrożeniu sprawdź na telefonie: rejestrację e-mailem z kodem, logowanie, reset hasła, „Kontynuuj z Google” i wylogowanie.
 
 ## Jednorazowa konfiguracja Heroku
@@ -94,17 +92,14 @@ Zmienne konfiguracyjne:
 | --- | --- |
 | `DATABASE_URL` | ustawia i rotuje Heroku; ma pierwszeństwo przed `DB_*` i wymusza SSL |
 | `PORT` | ustawia Heroku |
-| `JWT_SECRET` | ta sama wartość co na Render, wtedy użytkownicy zostają zalogowani |
-| `JWT_EXPIRATION_MS` | opcjonalna, domyślnie 60 dni |
 | `corsAllowedOrigins` | adres frontendu, kilka adresów oddzielonych przecinkami; bez niej działa tylko `http://localhost:5173` |
 | `SUPABASE_URL` | adres projektu Supabase do zapisu zdjęć |
 | `SUPABASE_SERVICE_ROLE_KEY` | klucz `service_role` z Supabase |
 | `SUPABASE_RECIPE_IMAGES_BUCKET` | opcjonalna, domyślnie `recipe-images` |
 
 ```bash
-read -rs JWT_SECRET && export JWT_SECRET
 read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY
-heroku config:set -a calendories JWT_SECRET="$JWT_SECRET" SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY" SUPABASE_URL=https://twoj-projekt.supabase.co corsAllowedOrigins=https://twoj-frontend.example.com > /dev/null
+heroku config:set -a calendories SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY" SUPABASE_URL=https://twoj-projekt.supabase.co corsAllowedOrigins=https://twoj-frontend.example.com > /dev/null
 ```
 
 Przekierowanie do `/dev/null` jest potrzebne, bo Heroku wypisuje ustawione wartości. Nie ustawiamy na Heroku `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` ani `SPRING_PROFILES_ACTIVE=dev` (profil `dev` dodaje przykładowe dane). Każda zmiana zmiennej restartuje dyno.

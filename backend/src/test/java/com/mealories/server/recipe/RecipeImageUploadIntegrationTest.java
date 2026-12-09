@@ -1,7 +1,7 @@
 package com.mealories.server.recipe;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.handler.ApiException;
 import com.mealories.server.user.User;
 import com.mealories.server.user.UserRepository;
@@ -48,9 +48,6 @@ class RecipeImageUploadIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @MockitoBean
@@ -59,13 +56,12 @@ class RecipeImageUploadIntegrationTest {
     private User saveUser() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return userRepository.save(user);
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private static MockMultipartFile file(byte[] content, String contentType) {

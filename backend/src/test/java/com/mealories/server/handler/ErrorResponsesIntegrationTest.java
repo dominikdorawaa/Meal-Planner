@@ -1,8 +1,10 @@
 package com.mealories.server.handler;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.config.LocaleConfig;
+import com.mealories.server.user.User;
+import com.mealories.server.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -15,18 +17,18 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Locale;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "auth.password-sign-in=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ErrorResponsesIntegrationTest {
@@ -37,105 +39,52 @@ class ErrorResponsesIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
+    private MessageSource messageSource;
 
     @Autowired
-    private MessageSource messageSource;
+    private UserRepository userRepository;
 
     private String message(String key, Locale locale) {
         return messageSource.getMessage(key, null, locale);
     }
 
-    private String registerBody(String email) {
-        return "{\"email\":\"" + email + "\",\"name\":\"Alice\",\"password\":\"secret123\"}";
+    private String savedUserToken() {
+        User user = new User();
+        user.setEmail("user-" + UUID.randomUUID() + "@example.com");
+        userRepository.save(user);
+        return ClerkTokens.forUser(user);
     }
 
-    private String uniqueEmail() {
-        return "user-" + UUID.randomUUID() + "@example.com";
+    private ResultActions updateProfile(String token, String language, String body) throws Exception {
+        return mockMvc.perform(put("/api/profile")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, language)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     @Test
-    void registrationWithInvalidDataReturnsPolishMessageByDefault() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
+    void invalidProfileReturnsPolishMessageByDefault() throws Exception {
+        mockMvc.perform(put("/api/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + savedUserToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody("not-an-email")))
+                        .content("{\"target_kcal\":-1}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(message("validation.email.invalid", POLISH)));
+                .andExpect(jsonPath("$.error").value(message("validation.nutrition.negative", POLISH)));
     }
 
     @Test
-    void registrationWithInvalidDataReturnsEnglishMessageWhenRequested() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
-                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"alice@example.com\",\"name\":\"Alice\",\"password\":\"abc\"}"))
+    void invalidProfileReturnsEnglishMessageWhenRequested() throws Exception {
+        updateProfile(savedUserToken(), "en", "{\"target_kcal\":-1}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Password must be at least 6 characters long"));
+                .andExpect(jsonPath("$.error").value("Calories and macros cannot be negative."));
     }
 
     @Test
-    void registrationWithMalformedJsonReturnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":"))
+    void profileWithMalformedJsonReturnsBadRequest() throws Exception {
+        updateProfile(savedUserToken(), "pl", "{\"display_name\":")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(message(GlobalExceptionHandler.BAD_REQUEST, POLISH)));
-    }
-
-    @Test
-    void registrationWithTakenEmailReturnsTranslatedMessage() throws Exception {
-        String email = uniqueEmail();
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(email)))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/auth/register")
-                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(email)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("A user with this email already exists."));
-    }
-
-    @Test
-    void loginWithWrongPasswordReturnsUnauthorized() throws Exception {
-        String email = uniqueEmail();
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(email)))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"wrong-password\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value(message("auth.invalid-credentials", POLISH)));
-    }
-
-    @Test
-    void loginOfUnknownUserReturnsUnauthorized() throws Exception {
-        mockMvc.perform(post("/api/auth/login")
-                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + uniqueEmail() + "\",\"password\":\"secret123\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Invalid email or password."));
-    }
-
-    @Test
-    void loginOfRegisteredUserSucceeds() throws Exception {
-        String email = uniqueEmail();
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(email)))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
     @ParameterizedTest
@@ -148,7 +97,9 @@ class ErrorResponsesIntegrationTest {
             "PUT, /api/profile, {}"
     })
     void tokenOfMissingUserReturnsUnauthorized(String method, String path, String body) throws Exception {
-        String token = jwtService.generateToken(UUID.randomUUID(), "missing@example.com");
+        String token = ClerkTokens.token("user_missing_" + UUID.randomUUID())
+                .email("missing-" + UUID.randomUUID() + "@example.com", false)
+                .build();
 
         mockMvc.perform(request(HttpMethod.valueOf(method), path)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -184,17 +135,7 @@ class ErrorResponsesIntegrationTest {
 
     @Test
     void profileUpdateOfExistingUserSucceeds() throws Exception {
-        String email = uniqueEmail();
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(email)))
-                .andExpect(status().isOk());
-        String token = jwtService.generateToken(UUID.randomUUID(), email);
-
-        mockMvc.perform(put("/api/profile")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"display_name\":\"Alice\"}"))
+        updateProfile(savedUserToken(), "pl", "{\"display_name\":\"Alice\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.display_name").value("Alice"));
     }
