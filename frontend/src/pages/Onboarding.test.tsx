@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   refreshProfile: vi.fn(),
   navigate: vi.fn(),
+  firstName: null as string | null,
+}))
+
+vi.mock('@clerk/react', () => ({
+  useUser: () => ({ user: mocks.firstName === null ? null : { firstName: mocks.firstName } }),
 }))
 
 vi.mock('../lib/apiClient', () => ({
@@ -74,6 +79,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
+  mocks.firstName = null
 })
 
 describe('Onboarding guided setup', () => {
@@ -130,6 +136,16 @@ describe('Onboarding guided setup', () => {
     expect(mocks.refreshProfile).toHaveBeenCalled()
     expect(mocks.navigate).toHaveBeenCalledWith('/')
     expect(localStorage.getItem('mp_onboarding_draft')).toBeNull()
+  })
+
+  it('saves the first name from the Google account as the profile name', async () => {
+    mocks.firstName = ' Ania '
+    renderOnboarding()
+
+    for (let step = 0; step < 5; step += 1) next()
+    await finish()
+
+    expect(mocks.updateProfile.mock.calls[0][0]).toHaveProperty('display_name', 'Ania')
   })
 
   it('skips the target step when keeping the weight', async () => {

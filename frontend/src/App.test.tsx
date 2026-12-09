@@ -14,8 +14,17 @@ const clerk = vi.hoisted(() => ({
 vi.mock('@clerk/react', () => ({
   ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: () => ({ ...clerk.auth, getToken: clerk.getToken, signOut: clerk.signOut }),
-  SignIn: () => <div>clerk-sign-in</div>,
-  SignUp: () => <div>clerk-sign-up</div>,
+  AuthenticateWithRedirectCallback: (props: { signInFallbackRedirectUrl: string; signUpFallbackRedirectUrl: string }) => (
+    <div>sso-callback {props.signInFallbackRedirectUrl} {props.signUpFallbackRedirectUrl}</div>
+  ),
+}));
+vi.mock('./pages/Login', () => ({
+  Login: ({ mode = 'sign-in', error }: { mode?: string; error?: string | null }) => (
+    <div>
+      <span>login-{mode}</span>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  ),
 }));
 vi.mock('./lib/pushNotifications', () => ({ forgetSubscription: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./lib/AppDataContext', () => ({
@@ -52,13 +61,34 @@ describe('App', () => {
     expect(screen.getByText(t('auth.loading'))).toBeTruthy();
   });
 
-  it('shows the Clerk sign-in form to signed-out visitors', async () => {
+  it('shows sign-up to visitors on a device that never signed in', async () => {
     clerk.auth = { isLoaded: true, isSignedIn: false, userId: null };
 
     render(<App />);
 
-    expect(await screen.findByText('clerk-sign-in')).toBeTruthy();
+    expect(await screen.findByText('login-sign-up')).toBeTruthy();
+    expect(window.location.pathname).toBe('/sign-up');
     expect(screen.getByTestId('user').textContent).toBe('signed-out');
+  });
+
+  it('shows sign-in to visitors on a device that signed in before', async () => {
+    clerk.auth = { isLoaded: true, isSignedIn: false, userId: null };
+    localStorage.setItem('mp_signed_in_before', '1');
+
+    render(<App />);
+
+    expect(await screen.findByText('login-sign-in')).toBeTruthy();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('finishes Google sign-in on the callback page', async () => {
+    clerk.auth = { isLoaded: true, isSignedIn: false, userId: null };
+    window.history.pushState({}, '', '/sso-callback');
+
+    render(<App />);
+
+    expect(await screen.findByText('sso-callback / /onboarding')).toBeTruthy();
+    expect(screen.getByText(t('auth.ssoCallback'))).toBeTruthy();
   });
 
   it('opens the app with the account the backend links to the Clerk session', async () => {
@@ -68,6 +98,7 @@ describe('App', () => {
 
     expect(await screen.findByText('plan')).toBeTruthy();
     expect(screen.getByTestId('user').textContent).toBe('alice@example.com');
+    expect(localStorage.getItem('mp_signed_in_before')).toBe('1');
     await signIn.mock.calls[0][0]();
     expect(clerk.getToken).toHaveBeenCalled();
   });
@@ -106,6 +137,6 @@ describe('App', () => {
 
     expect(forgetSubscription).toHaveBeenCalledOnce();
     expect(clerk.signOut).toHaveBeenCalledOnce();
-    expect(await screen.findByText('clerk-sign-in')).toBeTruthy();
+    expect(await screen.findByText('login-sign-in')).toBeTruthy();
   });
 });

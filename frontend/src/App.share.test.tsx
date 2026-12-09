@@ -10,8 +10,9 @@ const context = vi.hoisted(() => ({ logout: () => {} }));
 vi.mock('@clerk/react', () => ({
   ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user_clerk', getToken: async () => 'token', signOut: async () => undefined }),
-  SignIn: () => null,
-  SignUp: () => null,
+  AuthenticateWithRedirectCallback: () => null,
+  useSignIn: () => ({ signIn: {} }),
+  useSignUp: () => ({ signUp: {} }),
 }));
 vi.mock('./lib/AppDataContext', () => ({
   AppDataProvider: ({ onLogout }: { onLogout: () => void }) => {

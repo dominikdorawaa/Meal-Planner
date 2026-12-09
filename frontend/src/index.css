@@ -26,6 +26,7 @@
   --color-saved: rgb(225 29 72);
   --color-today: rgb(0 52 43);
   --color-on-today: rgb(255 255 255);
+  --color-headline-accent: rgb(47 125 79);
 
   --font-headline: "Plus Jakarta Sans", sans-serif;
   --font-body: Inter, sans-serif;
@@ -99,6 +100,7 @@
     --color-saved: rgb(251 113 133);
     --color-today: rgb(159 212 154);
     --color-on-today: rgb(13 58 20);
+    --color-headline-accent: rgb(159 212 154);
   }
 
   html {
