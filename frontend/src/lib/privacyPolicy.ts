@@ -50,7 +50,7 @@ const pl: PrivacyPolicy = {
     {
       title: '3. Dane o zdrowiu',
       paragraphs: [
-        'Waga, wzrost, wiek i cel odchudzania mogą ujawniać informacje o zdrowiu, które RODO chroni szczególnie (art. 9). Dlatego przetwarzamy je tylko za Twoją wyraźną zgodą i wyłącznie po to, żeby wyliczyć Twoje dzienne zapotrzebowanie. Zgoda jest dobrowolna: bez niej możesz wpisać cele kalorii i makroskładników ręcznie. Zgodę możesz w każdej chwili wycofać, co nie wpływa na zgodność z prawem wcześniejszego przetwarzania.',
+        'Waga, wzrost, wiek i cel odchudzania mogą ujawniać informacje o zdrowiu, które RODO chroni szczególnie (art. 9). Dlatego przetwarzamy je tylko za Twoją wyraźną zgodą i wyłącznie po to, żeby wyliczyć Twoje dzienne zapotrzebowanie. Zgodę wyrażasz, zaznaczając osobne pole podczas konfiguracji konta. Jest dobrowolna, ale bez tych danych nie możemy wyliczyć Twojego planu, dlatego jest potrzebna, żeby zacząć z niego korzystać. Zgodę możesz w każdej chwili wycofać w ustawieniach. Wtedy przestajemy przetwarzać te dane i usuwamy je z profilu, a dalsze korzystanie z planu wymaga ponownej zgody. Możesz też usunąć konto razem ze wszystkimi danymi. Wycofanie zgody nie wpływa na zgodność z prawem wcześniejszego przetwarzania.',
       ],
     },
     {
@@ -74,7 +74,7 @@ const pl: PrivacyPolicy = {
         'Aby odpowiadać na wiadomości wysłane na adres kontaktowy (art. 6 ust. 1 lit. f RODO).',
       ],
       closing: [
-        'Podanie danych jest dobrowolne, ale bez adresu e-mail nie założysz konta, a bez danych profilu aplikacja nie wyliczy Twojego zapotrzebowania. Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu.',
+        'Podanie danych jest dobrowolne, ale bez adresu e-mail nie założysz konta, a bez danych profilu i zgody na ich przetwarzanie aplikacja nie wyliczy Twojego planu. Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu.',
       ],
     },
     {
@@ -190,7 +190,7 @@ const en: PrivacyPolicy = {
     {
       title: '3. Health data',
       paragraphs: [
-        'Weight, height, age and a weight loss goal can reveal information about your health, which the GDPR gives special protection (Article 9). That is why we process it only with your explicit consent and only to calculate your daily needs. Consent is voluntary: without it you can enter your calorie and macronutrient targets manually. You can withdraw consent at any time, which does not affect the lawfulness of earlier processing.',
+        'Weight, height, age and a weight loss goal can reveal information about your health, which the GDPR gives special protection (Article 9). That is why we process it only with your explicit consent and only to calculate your daily needs. You give consent by ticking a separate box while setting up your account. It is voluntary, but without this data we cannot calculate your plan, so it is needed to start using it. You can withdraw consent at any time in the settings. We then stop processing this data and remove it from your profile, and you will need to consent again to keep using the plan. You can also delete your account with all its data. Withdrawing consent does not affect the lawfulness of earlier processing.',
       ],
     },
     {
@@ -214,7 +214,7 @@ const en: PrivacyPolicy = {
         'To reply to messages sent to our contact address (Article 6(1)(f) GDPR).',
       ],
       closing: [
-        'Providing data is voluntary, but you cannot create an account without an email address, and the app cannot calculate your needs without profile data. We do not make decisions about you based solely on automated processing.',
+        'Providing data is voluntary, but you cannot create an account without an email address, and the app cannot calculate your plan without profile data and consent to process it. We do not make decisions about you based solely on automated processing.',
       ],
     },
     {
