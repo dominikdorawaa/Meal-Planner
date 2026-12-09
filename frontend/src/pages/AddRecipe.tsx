@@ -65,6 +65,7 @@ import {
   isImportJobRecipe,
   needsCreating,
 } from '../lib/recipeImport';
+import { RecipeFormSkeleton } from '../components/LoadingSkeletons';
 
 interface AmountTarget {
   product: Product;
@@ -504,11 +505,7 @@ export default function AddRecipe() {
           <p role="alert" className="text-sm font-semibold text-error bg-error/10 rounded-2xl px-4 py-3">{saveError}</p>
         )}
 
-        {isLoading && (
-          <div className="absolute inset-0 bg-surface/80 backdrop-blur-xs z-50 flex items-center justify-center">
-            <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
-          </div>
-        )}
+        {isLoading && <RecipeFormSkeleton onBack={() => navigate(-1)} />}
         <section className="flex flex-col gap-2">
           {images.length === 0 && uploadingCount === 0 ? (
             <button

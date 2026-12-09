@@ -39,6 +39,7 @@ import {
   type PlanMeal,
   type TransferResult,
 } from '../lib/planTransfer';
+import { AppLoading } from '../components/AppLoading';
 
 type PendingTransfer = {
   placements: Placement[];
@@ -574,12 +575,7 @@ export function Plan() {
 
   if (contextLoading || profileStatus !== 'ready') {
     return (
-      <div className="min-h-screen bg-surface flex flex-col items-center justify-center">
-        <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4 animate-pulse">
-          <span className="material-symbols-outlined text-primary text-3xl">restaurant</span>
-        </div>
-        <p className="text-primary font-bold tracking-widest uppercase text-xs animate-pulse">{t('plan.preparingProfile')}</p>
-      </div>
+      <AppLoading message={t('auth.loading')} />
     );
   }
 

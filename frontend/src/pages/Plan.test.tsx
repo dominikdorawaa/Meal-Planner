@@ -819,7 +819,7 @@ describe('Plan profile loading', () => {
     mocks.loading = true
     renderPlan()
 
-    expect(screen.getByText('Przygotowujemy Twój profil...')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Ładowanie aplikacji...')
     expect(mocks.navigate).not.toHaveBeenCalledWith('/onboarding')
   })
 

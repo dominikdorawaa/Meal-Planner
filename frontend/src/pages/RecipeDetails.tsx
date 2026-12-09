@@ -32,6 +32,7 @@ import { DetailsTopBar } from '../components/DetailsTopBar';
 import { PlanTargetSheet } from '../components/PlanTargetSheet';
 import { PlanAction, PlanActionGroup, PlanActionSheet, PlanSheetThumb } from '../components/PlanActionSheet';
 import { addToMealLabel, planTargetMeals } from '../lib/planTarget';
+import { DetailsSkeleton } from '../components/LoadingSkeletons';
 
 const DEFAULT_RECIPE_WEIGHT = 300;
 const GRAMS_MEASURE = 'g';
@@ -279,11 +280,7 @@ export function RecipeDetails() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
-      </div>
-    );
+    return <DetailsSkeleton photo onBack={() => navigate(-1)} />;
   }
 
   if (!recipe) {
