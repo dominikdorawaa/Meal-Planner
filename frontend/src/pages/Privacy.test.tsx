@@ -30,7 +30,7 @@ describe('Privacy', () => {
 
     expect(heading()).toBe('Polityka prywatności Mealories');
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(privacyPolicy('pl').sections.length);
-    expect(screen.getByText(/Administratorem danych jest Dominik Dorawa/)).toBeTruthy();
+    expect(screen.getByText(/Administratorem danych osobowych jest Dominik Dorawa/)).toBeTruthy();
     expect(screen.getByRole('link', { name: PRIVACY_EMAIL }).getAttribute('href')).toBe(`mailto:${PRIVACY_EMAIL}`);
   });
 
@@ -93,6 +93,7 @@ describe('Privacy', () => {
     english.forEach((section, index) => {
       expect(section.items?.length).toBe(polish[index].items?.length);
       expect(section.paragraphs?.length).toBe(polish[index].paragraphs?.length);
+      expect(section.closing?.length).toBe(polish[index].closing?.length);
     });
   });
 });

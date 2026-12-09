@@ -59,12 +59,15 @@ export function Privacy() {
         {policy.sections.map(section => (
           <section key={section.title} className="mt-10">
             <h2 className="font-headline text-xl font-bold">{section.title}</h2>
+            {section.paragraphs?.map(paragraph => (
+              <p key={paragraph} className="mt-3 text-base leading-relaxed">{paragraph}</p>
+            ))}
             {section.items && (
               <ul className="mt-3 flex flex-col gap-2 list-disc pl-5 text-base leading-relaxed">
                 {section.items.map(item => <li key={item}>{item}</li>)}
               </ul>
             )}
-            {section.paragraphs?.map(paragraph => (
+            {section.closing?.map(paragraph => (
               <p key={paragraph} className="mt-3 text-base leading-relaxed">{paragraph}</p>
             ))}
           </section>
