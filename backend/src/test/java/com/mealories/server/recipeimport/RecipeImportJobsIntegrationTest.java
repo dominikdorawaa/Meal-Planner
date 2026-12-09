@@ -493,6 +493,19 @@ class RecipeImportJobsIntegrationTest {
     }
 
     @Test
+    void deletesImportAttemptsOlderThanThirtyDays() {
+        User user = saveUser();
+        attempts.save(new RecipeImportAttempt(user.getId(), ImportAttemptStatus.SUCCEEDED,
+                Instant.now().minus(Duration.ofDays(31))));
+        RecipeImportAttempt recent = attempts.save(new RecipeImportAttempt(user.getId(),
+                ImportAttemptStatus.FAILED, Instant.now().minus(Duration.ofDays(29))));
+
+        quota.deleteOldAttempts();
+
+        assertThat(attempts.findAll()).extracting(RecipeImportAttempt::getId).containsExactly(recent.getId());
+    }
+
+    @Test
     void keepsThePhotoOfARecipeSavedWhileCleanupRuns() throws Exception {
         User user = saveUser();
         RecipeImport expired = ready(user, Instant.now().minus(Duration.ofDays(8)), ImportItemState.PENDING,

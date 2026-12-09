@@ -1,6 +1,9 @@
 package com.mealories.server.recipeimport;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -19,4 +22,9 @@ public interface RecipeImportAttemptRepository extends JpaRepository<RecipeImpor
     boolean existsByStatusAndCreatedAtGreaterThanEqual(ImportAttemptStatus status, Instant since);
 
     List<RecipeImportAttempt> findByStatusAndCreatedAtLessThan(ImportAttemptStatus status, Instant before);
+
+    @Transactional
+    @Modifying
+    @Query("delete from RecipeImportAttempt attempt where attempt.createdAt < :before")
+    int deleteCreatedBefore(Instant before);
 }
