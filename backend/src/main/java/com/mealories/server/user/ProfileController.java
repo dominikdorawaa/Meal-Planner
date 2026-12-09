@@ -32,4 +32,14 @@ public class ProfileController {
         String email = authentication.getName();
         return ResponseEntity.ok(profileService.saveProfile(email, profile));
     }
+
+    @PostMapping("/health-consent")
+    public UserProfile giveHealthConsent(Authentication authentication) {
+        return profileService.giveHealthConsent(authentication.getName());
+    }
+
+    @DeleteMapping("/health-consent")
+    public UserProfile withdrawHealthConsent(Authentication authentication) {
+        return profileService.withdrawHealthConsent(authentication.getName());
+    }
 }

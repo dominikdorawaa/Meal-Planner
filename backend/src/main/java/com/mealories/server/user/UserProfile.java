@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.domain.Persistable;
 
@@ -100,4 +101,10 @@ public class UserProfile implements Persistable<UUID> {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "visible_meals")
     private JsonNode visibleMeals;
+
+    @Column(name = "health_consent_at")
+    private Instant healthConsentAt;
+
+    @Column(name = "health_consent_version", length = 20)
+    private String healthConsentVersion;
 }
