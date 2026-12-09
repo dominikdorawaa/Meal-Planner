@@ -4,9 +4,11 @@ import pl from './locales/pl.json';
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_CHANGE_EVENT,
+  adoptDeviceLanguage,
   applyLanguage,
   getLanguage,
   isSupportedLanguage,
+  languageFromDevice,
   pluralForm,
   setLanguage,
   t,
@@ -76,5 +78,36 @@ describe('i18n', () => {
 
   it('defines the same keys for every language', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(pl).sort());
+  });
+
+  it('maps the device language to Polish or English', () => {
+    expect(languageFromDevice(['pl-PL', 'en-US'])).toBe('pl');
+    expect(languageFromDevice(['PL'])).toBe('pl');
+    expect(languageFromDevice(['de-DE', 'pl-PL'])).toBe('en');
+    expect(languageFromDevice(['', 'en-GB'])).toBe('en');
+    expect(languageFromDevice([])).toBe(DEFAULT_LANGUAGE);
+  });
+
+  it('adopts the device language on the first launch only', () => {
+    adoptDeviceLanguage(['en-US']);
+
+    expect(getLanguage()).toBe('en');
+
+    adoptDeviceLanguage(['pl-PL']);
+
+    expect(getLanguage()).toBe('en');
+  });
+
+  it('reads the browser languages when none are given', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pl-PL']);
+    adoptDeviceLanguage();
+    expect(getLanguage()).toBe('pl');
+
+    localStorage.clear();
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue([]);
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
+    adoptDeviceLanguage();
+    expect(getLanguage()).toBe('en');
+    vi.restoreAllMocks();
   });
 });

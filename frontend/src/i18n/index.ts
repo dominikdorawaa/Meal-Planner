@@ -21,6 +21,21 @@ export function getLanguage(): Language {
   return isSupportedLanguage(stored) ? stored : DEFAULT_LANGUAGE;
 }
 
+export function languageFromDevice(preferred: readonly string[]): Language {
+  const first = preferred.find(Boolean)?.toLowerCase();
+  if (!first) return DEFAULT_LANGUAGE;
+  return first.startsWith('pl') ? 'pl' : 'en';
+}
+
+function deviceLanguages(): readonly string[] {
+  return navigator.languages?.length ? navigator.languages : [navigator.language];
+}
+
+export function adoptDeviceLanguage(preferred: readonly string[] = deviceLanguages()) {
+  if (isSupportedLanguage(localStorage.getItem(LANGUAGE_KEY))) return;
+  localStorage.setItem(LANGUAGE_KEY, languageFromDevice(preferred));
+}
+
 export function applyLanguage(language: Language = getLanguage()) {
   document.documentElement.lang = language;
 }
