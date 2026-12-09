@@ -85,7 +85,7 @@ describe('i18n', () => {
     expect(languageFromDevice(['PL'])).toBe('pl');
     expect(languageFromDevice(['de-DE', 'pl-PL'])).toBe('en');
     expect(languageFromDevice(['', 'en-GB'])).toBe('en');
-    expect(languageFromDevice([])).toBe(DEFAULT_LANGUAGE);
+    expect(languageFromDevice([])).toBe('en');
   });
 
   it('adopts the device language on the first launch only', () => {

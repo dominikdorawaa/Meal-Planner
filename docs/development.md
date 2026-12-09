@@ -59,7 +59,6 @@ Against a remote database, set the database variables before the same command:
 export DB_URL="jdbc:postgresql://db.example.com:5432/postgres?sslmode=require"
 export DB_USERNAME="example-user"
 export DB_PASSWORD="example-password"
-export JWT_SECRET="any-text-for-the-import"
 ```
 
 Preview the filtering result without a database (CSV with the rejection reason of every product):

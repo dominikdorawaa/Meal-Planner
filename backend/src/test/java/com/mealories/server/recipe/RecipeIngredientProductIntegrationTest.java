@@ -1,7 +1,7 @@
 package com.mealories.server.recipe;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.product.Product;
 import com.mealories.server.product.ProductRepository;
 import com.mealories.server.user.User;
@@ -38,9 +38,6 @@ class RecipeIngredientProductIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -52,10 +49,9 @@ class RecipeIngredientProductIntegrationTest {
     private String bearer() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         user = userRepository.save(user);
-        return "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+        return "Bearer " + ClerkTokens.forUser(user);
     }
 
     private Product saveProduct() {

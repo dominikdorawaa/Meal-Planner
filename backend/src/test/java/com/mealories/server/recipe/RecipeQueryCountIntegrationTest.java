@@ -90,7 +90,6 @@ class RecipeQueryCountIntegrationTest {
     private String saveUser() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         return userRepository.save(user).getEmail();
     }

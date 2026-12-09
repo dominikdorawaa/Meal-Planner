@@ -1,7 +1,7 @@
 package com.mealories.server.recipeimport;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.off.OffLookupService;
 import com.mealories.server.recipe.RecipeImageStorage;
 import com.mealories.server.recipe.RecipeStep;
@@ -43,9 +43,6 @@ class RecipeImportJobsTimeBudgetTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -79,7 +76,6 @@ class RecipeImportJobsTimeBudgetTest {
     void failsAnImportThatTakesTooLongAndDeletesItsPhoto() throws Exception {
         User user = new User();
         user.setEmail("slow-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         user.setRole(UserRole.USER);
         userRepository.save(user);
         when(reader.read(any(), any())).thenAnswer(invocation -> {
@@ -95,7 +91,7 @@ class RecipeImportJobsTimeBudgetTest {
         mockMvc.perform(multipart("/api/recipe-imports/jobs")
                         .file(new MockMultipartFile("files", "dish.png", "image/png", PNG))
                         .header(HttpHeaders.AUTHORIZATION,
-                                "Bearer " + jwtService.generateToken(user.getId(), user.getEmail())))
+                                "Bearer " + ClerkTokens.forUser(user)))
                 .andExpect(status().isAccepted());
 
         verify(storage, timeout(5000)).delete("https://cdn.example.com/slow.png", user.getId());

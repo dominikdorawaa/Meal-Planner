@@ -2,9 +2,7 @@ package com.mealories.server.filter;
 
 import com.mealories.server.auth.ClerkAccountService;
 import com.mealories.server.auth.ClerkTokenVerifier;
-import com.mealories.server.auth.JwtService;
 import com.mealories.server.user.User;
-import com.mealories.server.user.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,10 +19,8 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class JwtAuthFilter extends OncePerRequestFilter {
+public class ClerkAuthFilter extends OncePerRequestFilter {
 
-    private final JwtService jwtService;
-    private final UserRepository userRepository;
     private final ClerkTokenVerifier clerkTokenVerifier;
     private final ClerkAccountService clerkAccountService;
 
@@ -37,25 +33,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String authHeader = request.getHeader("Authorization");
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-
-            if (jwtService.isTokenValid(token)) {
-                userRepository.findByEmail(jwtService.getEmail(token))
-                        .ifPresent(user -> authenticate(user, jwtService.getUserId(token)));
-            } else {
-                clerkTokenVerifier.verify(token)
-                        .flatMap(clerkAccountService::resolve)
-                        .ifPresent(user -> authenticate(user, user.getId().toString()));
-            }
+            clerkTokenVerifier.verify(authHeader.substring(7))
+                    .flatMap(clerkAccountService::resolve)
+                    .ifPresent(ClerkAuthFilter::authenticate);
         }
 
         filterChain.doFilter(request, response);
     }
 
-    private static void authenticate(User user, String userId) {
+    private static void authenticate(User user) {
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                 user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
-        authentication.setDetails(userId);
+        authentication.setDetails(user.getId().toString());
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }

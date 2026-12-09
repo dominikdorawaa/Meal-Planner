@@ -1,7 +1,7 @@
 package com.mealories.server.handler;
 
 import com.mealories.server.TestcontainersConfiguration;
-import com.mealories.server.auth.JwtService;
+import com.mealories.server.auth.ClerkTokens;
 import com.mealories.server.config.LocaleConfig;
 import com.mealories.server.product.Product;
 import com.mealories.server.product.ProductRepository;
@@ -44,9 +44,6 @@ class InvalidInputIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private MessageSource messageSource;
 
     @Autowired
@@ -62,9 +59,8 @@ class InvalidInputIntegrationTest {
     void saveUserAndProduct() {
         User user = new User();
         user.setEmail("user-" + UUID.randomUUID() + "@example.com");
-        user.setPasswordHash("hash");
         userRepository.save(user);
-        token = jwtService.generateToken(user.getId(), user.getEmail());
+        token = ClerkTokens.forUser(user);
         Product product = new Product();
         product.setName("Oats");
         product.setKcal(370.0);
@@ -270,8 +266,5 @@ class InvalidInputIntegrationTest {
     @Test
     void rejectsTooLongUserNames() throws Exception {
         expectRejected("PUT", "/api/profile", "{\"display_name\":\"" + TOO_LONG + "\"}", "validation.name.too-long");
-        expectRejected("POST", "/api/auth/register",
-                "{\"email\":\"alice@example.com\",\"password\":\"secret123\",\"name\":\"" + TOO_LONG + "\"}",
-                "validation.name.too-long");
     }
 }
