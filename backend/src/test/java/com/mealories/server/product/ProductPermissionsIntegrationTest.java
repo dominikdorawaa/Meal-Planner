@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "auth.password-sign-in=true")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ProductPermissionsIntegrationTest {

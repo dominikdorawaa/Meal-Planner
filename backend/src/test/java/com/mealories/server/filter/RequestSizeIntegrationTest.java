@@ -25,7 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "jwt.secret=test-only-jwt-secret-that-is-long-enough-for-hs256-signing")
+        properties = {"jwt.secret=test-only-jwt-secret-that-is-long-enough-for-hs256-signing", "auth.password-sign-in=true"})
 @Import(TestcontainersConfiguration.class)
 class RequestSizeIntegrationTest {
 

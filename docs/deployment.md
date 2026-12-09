@@ -73,6 +73,8 @@ Logowanie i rejestracja działają na instancji Production w Clerku dla domeny `
 
    `CLERK_ISSUER` to adres Frontend API z panelu Clerka (API keys), bez ukośnika na końcu. `CLERK_JWT_KEY` to klucz publiczny PEM z tego samego miejsca (JWKS Public Key). Z nim backend sprawdza tokeny bez zapytań do Clerka, a bez niego pobiera klucze z `CLERK_ISSUER/.well-known/jwks.json`. Bez `CLERK_ISSUER` backend odrzuca tokeny Clerka. Claim `azp` tokenu musi być adresem z `corsAllowedOrigins`, czyli `https://mealories.com`.
 
+Stare logowanie hasłem (`/api/auth/register` i `/api/auth/login`) jest wyłączone i zwraca `410`. Włącza je tylko `auth.password-sign-in=true`, którego używają testy backendu.
+
 Po wdrożeniu sprawdź na telefonie: rejestrację e-mailem z kodem, logowanie, reset hasła, „Kontynuuj z Google” i wylogowanie.
 
 ## Jednorazowa konfiguracja Heroku
