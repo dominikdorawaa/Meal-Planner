@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLanguage, isSupportedLanguage, t, type Language } from '../i18n';
-import { PRIVACY_EMAIL, privacyPolicy } from '../lib/privacyPolicy';
+import { CONTACT_EMAIL, privacyPolicy } from '../lib/privacyPolicy';
 import { Wordmark } from '../components/Wordmark';
 
 const LANGUAGE_LABELS: Record<Language, string> = { pl: 'Polski', en: 'English' };
@@ -75,7 +75,7 @@ export function Privacy() {
 
         <p className="mt-12 text-sm text-on-surface-variant">
           {t('privacy.contact', {}, language)}:{' '}
-          <a href={`mailto:${PRIVACY_EMAIL}`} className="font-semibold text-primary underline underline-offset-2">{PRIVACY_EMAIL}</a>
+          <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-primary underline underline-offset-2">{CONTACT_EMAIL}</a>
         </p>
       </main>
     </div>

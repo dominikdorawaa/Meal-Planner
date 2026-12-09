@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Privacy } from './Privacy';
 import { setLanguage } from '../i18n';
-import { PRIVACY_EMAIL, privacyPolicy } from '../lib/privacyPolicy';
+import { CONTACT_EMAIL, privacyPolicy } from '../lib/privacyPolicy';
 
 function renderPrivacy(entries: string[] = ['/privacy'], index = entries.length - 1) {
   return render(
@@ -30,8 +30,8 @@ describe('Privacy', () => {
 
     expect(heading()).toBe('Polityka prywatności Mealories');
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(privacyPolicy('pl').sections.length);
-    expect(screen.getByText(/Administratorem danych osobowych jest Dominik Dorawa/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: PRIVACY_EMAIL }).getAttribute('href')).toBe(`mailto:${PRIVACY_EMAIL}`);
+    expect(screen.getByText(/Administratorem danych jest Dominik Dorawa/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: CONTACT_EMAIL }).getAttribute('href')).toBe(`mailto:${CONTACT_EMAIL}`);
   });
 
   it('uses the language saved in the app', () => {

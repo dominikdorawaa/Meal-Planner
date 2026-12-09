@@ -1,6 +1,6 @@
 import type { Language } from '../i18n';
 
-export const PRIVACY_EMAIL = 'privacy@mealories.com';
+export const CONTACT_EMAIL = 'kontakt@mealories.com';
 
 export interface PolicySection {
   title: string;
@@ -18,126 +18,125 @@ export interface PrivacyPolicy {
 
 const pl: PrivacyPolicy = {
   title: 'Polityka prywatności Mealories',
-  effectiveDate: 'Obowiązuje od 9 grudnia 2026 r.',
+  effectiveDate: 'Ostatnia aktualizacja: 9 grudnia 2026',
   intro:
-    'Niniejsza Polityka prywatności określa zasady przetwarzania danych osobowych Użytkowników aplikacji Mealories, dostępnej pod adresem mealories.com oraz jako aplikacja mobilna na system Android (dalej: „Aplikacja”). Polityka została przygotowana zgodnie z Rozporządzeniem Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r. (dalej: „RODO”).',
+    'Ta polityka opisuje, jakie dane zbiera Mealories (mealories.com i aplikacja na Androida), po co je przetwarzamy, komu je powierzamy i jakie masz prawa.',
   sections: [
     {
       title: '1. Administrator danych',
       paragraphs: [
-        'Administratorem danych osobowych jest Dominik Dorawa, prowadzący Aplikację Mealories (dalej: „Administrator”).',
-        `We wszystkich sprawach dotyczących przetwarzania danych osobowych można kontaktować się z Administratorem pod adresem e-mail: ${PRIVACY_EMAIL}. Administrator odpowiada na zapytania bez zbędnej zwłoki, nie później niż w terminie jednego miesiąca od ich otrzymania.`,
+        `Administratorem danych jest Dominik Dorawa, który prowadzi Mealories. W sprawach danych osobowych pisz na ${CONTACT_EMAIL}. Odpowiadamy bez zbędnej zwłoki, najpóźniej w ciągu miesiąca.`,
       ],
     },
     {
-      title: '2. Zakres i cele przetwarzania danych',
-      paragraphs: ['Administrator przetwarza następujące kategorie danych osobowych:'],
+      title: '2. Jakie dane zbieramy',
       items: [
-        'Dane konta: adres e-mail, imię oraz identyfikator konta. W przypadku logowania za pośrednictwem konta Google Administrator otrzymuje od Google imię, adres e-mail i zdjęcie profilowe Użytkownika. Dane te są przetwarzane w celu założenia i prowadzenia konta, uwierzytelnienia Użytkownika oraz ochrony konta przed nadużyciami.',
-        'Dane profilu: płeć, wiek, wzrost, masa ciała, docelowa masa ciała, cel (redukcja, utrzymanie lub zwiększenie masy ciała), poziom aktywności fizycznej oraz wyliczone na ich podstawie cele kaloryczne i cele w zakresie makroskładników. Dane te są przetwarzane wyłącznie w celu wyliczenia dziennego zapotrzebowania energetycznego Użytkownika. Użytkownik może zamiast tego określić swoje cele samodzielnie.',
-        'Treści Użytkownika: plan posiłków, przepisy, produkty, lista zakupów oraz zdjęcia przepisów, przetwarzane w celu świadczenia funkcji Aplikacji.',
-        'Dane związane z importem przepisów: tekst, odnośniki, zrzuty ekranu, zdjęcia i pliki PDF przekazane przez Użytkownika do importu, a także informacje o próbach importu (data i wynik), przetwarzane w celu odczytania przepisu oraz stosowania dziennego limitu importów.',
-        'Dane powiadomień: techniczny adres subskrypcji powiadomień przeglądarki, przetwarzany w celu informowania Użytkownika o zakończeniu importu, jeżeli Użytkownik włączył powiadomienia.',
-        'Dane techniczne: adres IP, informacje o przeglądarce i urządzeniu oraz czas zapytań, przetwarzane przez dostawców usług hostingowych i usług logowania w celu zapewnienia działania i bezpieczeństwa Aplikacji.',
+        'Dane konta: adres e-mail, imię oraz identyfikator konta u dostawcy logowania.',
+        'Dane z Google, jeśli logujesz się w ten sposób: imię, adres e-mail i zdjęcie profilowe.',
+        'Profil i cel: płeć, wiek, wzrost, waga, waga docelowa, cel (redukcja, utrzymanie lub budowa masy), aktywność oraz wyliczone cele kalorii i makroskładników.',
+        'To, co dodajesz w aplikacji: plan posiłków, przepisy, produkty, listę zakupów i zdjęcia przepisów.',
+        'Import przepisów: tekst, link, zrzuty ekranu, zdjęcia lub plik PDF wysłane do importu oraz zapis prób importu (kiedy i z jakim wynikiem).',
+        'Powiadomienia: jeśli je włączysz, techniczny adres subskrypcji Twojej przeglądarki.',
+        'Ustawienia aplikacji: język, motyw i ustawienia widoku, zapisywane w pamięci przeglądarki.',
+        'Dane techniczne: adres IP, informacje o przeglądarce i dzienniki serwera potrzebne do działania i ochrony serwisu.',
+        'Wiadomości, które wysyłasz na nasz adres kontaktowy.',
       ],
       closing: [
-        'Administrator nie wyświetla reklam, nie stosuje narzędzi analitycznych ani śledzących, nie sprzedaje danych osobowych i nie profiluje Użytkowników w celach marketingowych.',
+        'Nie sprzedajemy danych i nie używamy ich do reklam. Nie stosujemy narzędzi analitycznych ani reklamowych firm trzecich.',
       ],
     },
     {
-      title: '3. Dane dotyczące zdrowia',
+      title: '3. Dane o zdrowiu',
       paragraphs: [
-        'Masa ciała, wzrost, wiek oraz cel w postaci redukcji masy ciała mogą stanowić dane dotyczące zdrowia, które podlegają szczególnej ochronie na podstawie art. 9 RODO. Administrator przetwarza te dane wyłącznie na podstawie wyraźnej zgody Użytkownika.',
-        'Wyrażenie zgody jest dobrowolne. Brak zgody nie uniemożliwia korzystania z Aplikacji, ponieważ Użytkownik może samodzielnie określić cele kaloryczne i cele w zakresie makroskładników. Zgodę można wycofać w dowolnym momencie, bez wpływu na zgodność z prawem przetwarzania dokonanego przed jej wycofaniem.',
+        'Waga, wzrost, wiek i cel odchudzania mogą ujawniać informacje o zdrowiu, które RODO chroni szczególnie (art. 9). Dlatego przetwarzamy je tylko za Twoją wyraźną zgodą i wyłącznie po to, żeby wyliczyć Twoje dzienne zapotrzebowanie. Zgoda jest dobrowolna: bez niej możesz wpisać cele kalorii i makroskładników ręcznie. Zgodę możesz w każdej chwili wycofać, co nie wpływa na zgodność z prawem wcześniejszego przetwarzania.',
       ],
     },
     {
-      title: '4. Podstawy prawne przetwarzania',
+      title: '4. Po co przetwarzamy dane',
       items: [
-        'Art. 6 ust. 1 lit. b RODO, czyli niezbędność do wykonania umowy o świadczenie usług drogą elektroniczną: prowadzenie konta, plan posiłków, przepisy, lista zakupów, zdjęcia, import przepisów i powiadomienia.',
-        'Art. 9 ust. 2 lit. a RODO, czyli wyraźna zgoda Użytkownika: dane profilu mogące stanowić dane dotyczące zdrowia.',
-        'Art. 6 ust. 1 lit. f RODO, czyli prawnie uzasadniony interes Administratora: zapewnienie bezpieczeństwa Aplikacji, przeciwdziałanie nadużyciom, stosowanie limitów importu oraz tworzenie kopii zapasowych.',
-      ],
-    },
-    {
-      title: '5. Odbiorcy danych',
-      paragraphs: [
-        'Administrator powierza przetwarzanie danych osobowych podmiotom przetwarzającym, które działają na jego polecenie i wyłącznie w zakresie niezbędnym do świadczenia ich usług:',
-      ],
-      items: [
-        'Heroku (Salesforce, Inc.): serwer Aplikacji i baza danych, z przechowywaniem danych w Unii Europejskiej.',
-        'Cloudflare, Inc.: hosting strony internetowej, obsługa domeny oraz ochrona przed atakami sieciowymi.',
-        'Clerk, Inc.: uwierzytelnianie Użytkowników i zarządzanie kontami.',
-        'Google LLC: logowanie za pośrednictwem konta Google, jeżeli Użytkownik wybierze tę metodę.',
-        'Supabase, Inc.: przechowywanie zdjęć przepisów.',
-        'OpenRouter, Inc. oraz dostawcy modeli sztucznej inteligencji, do których OpenRouter przekazuje zapytania (w szczególności Anthropic PBC, OpenAI, L.L.C. i Google LLC): odczytanie przepisu z materiałów przekazanych do importu. Dostawcy ci mogą przechowywać przekazane treści przez ograniczony czas na zasadach określonych w ich regulaminach.',
-        'Dostawcy usług powiadomień przeglądarek (w szczególności Google LLC, Mozilla Corporation i Apple Inc.): doręczanie powiadomień, których treść jest szyfrowana.',
+        'Aby założyć i obsługiwać Twoje konto oraz umożliwić logowanie (art. 6 ust. 1 lit. b RODO).',
+        'Aby prowadzić plan posiłków, przepisy, listę zakupów, import przepisów i powiadomienia, z których korzystasz (art. 6 ust. 1 lit. b RODO).',
+        'Aby wyliczyć Twoje zapotrzebowanie na podstawie danych o zdrowiu (art. 9 ust. 2 lit. a RODO, wyraźna zgoda).',
+        'Aby chronić serwis przed nadużyciami, pilnować dziennych limitów importu, robić kopie zapasowe i usuwać błędy (art. 6 ust. 1 lit. f RODO).',
+        'Aby odpowiadać na wiadomości wysłane na adres kontaktowy (art. 6 ust. 1 lit. f RODO).',
       ],
       closing: [
-        'Użytkownik nie powinien przekazywać do importu materiałów zawierających dane osobowe innych osób.',
+        'Podanie danych jest dobrowolne, ale bez adresu e-mail nie założysz konta, a bez danych profilu aplikacja nie wyliczy Twojego zapotrzebowania. Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu.',
       ],
     },
     {
-      title: '6. Przekazywanie danych poza Europejski Obszar Gospodarczy',
-      paragraphs: [
-        'Część podmiotów przetwarzających ma siedzibę w Stanach Zjednoczonych, w związku z czym dane osobowe mogą być przekazywane poza Europejski Obszar Gospodarczy. Przekazanie następuje na podstawie decyzji Komisji Europejskiej stwierdzającej odpowiedni stopień ochrony (EU-U.S. Data Privacy Framework), jeżeli dany podmiot jest nią objęty, albo na podstawie standardowych klauzul umownych przyjętych przez Komisję Europejską. Na żądanie Użytkownika Administrator wskaże zabezpieczenie stosowane wobec danego podmiotu.',
-      ],
-    },
-    {
-      title: '7. Okres przechowywania danych',
+      title: '5. Komu powierzamy dane',
+      paragraphs: ['Korzystamy z usług zewnętrznych dostawców, którzy przetwarzają dane w naszym imieniu:'],
       items: [
-        'Dane konta oraz treści Użytkownika: do czasu usunięcia konta.',
-        'Materiały przekazane do importu i jego wynik: nie dłużej niż 7 dni, po czym są usuwane automatycznie.',
-        'Informacje o próbach importu: 30 dni, po czym są usuwane automatycznie.',
-        'Subskrypcja powiadomień: do czasu wyłączenia powiadomień, wylogowania lub wygaśnięcia subskrypcji w przeglądarce.',
-        'Kopie zapasowe bazy danych: do 7 dni, a jedna kopia tygodniowa do 14 dni. Po upływie tego okresu dane usunięte z Aplikacji nie występują również w kopiach zapasowych.',
+        'Clerk: logowanie, rejestracja i bezpieczeństwo konta.',
+        'Heroku (Salesforce): serwer aplikacji i baza danych w regionie UE.',
+        'Cloudflare: hosting strony, DNS, ochrona przed atakami i przekierowanie poczty kontaktowej.',
+        'Supabase: przechowywanie zdjęć przepisów.',
+        'OpenRouter i dostawcy modeli AI, do których przekazuje zapytania (np. Anthropic, OpenAI, Google): odczytanie przepisu z materiałów wysłanych do importu. Dostawcy mogą przez krótki czas przechowywać te treści zgodnie ze swoimi zasadami, dlatego nie wysyłaj do importu materiałów z danymi innych osób.',
+        'Usługi powiadomień przeglądarek (np. Google, Mozilla, Apple): dostarczanie powiadomień. Ich treść jest zaszyfrowana.',
+        'Google: tylko jeśli wybierzesz logowanie przez Google.',
       ],
     },
     {
-      title: '8. Prawa Użytkownika',
-      paragraphs: ['Użytkownikowi przysługuje prawo do:'],
+      title: '6. Przekazywanie danych poza Europę',
+      paragraphs: [
+        'Część dostawców przetwarza dane w Stanach Zjednoczonych. Przekazanie odbywa się na podstawie unijno-amerykańskich ram ochrony danych (Data Privacy Framework) lub standardowych klauzul umownych zatwierdzonych przez Komisję Europejską.',
+      ],
+    },
+    {
+      title: '7. Co widzą inni użytkownicy',
+      paragraphs: [
+        'Przepisy, które oznaczysz jako publiczne, razem z ich zdjęciami, widzą inni użytkownicy Mealories. Twoje imię i adres e-mail nie są przy nich pokazywane. Pozostałe dane, w tym profil, cele i plan posiłków, widzisz tylko Ty.',
+      ],
+    },
+    {
+      title: '8. Jak długo przechowujemy dane',
       items: [
-        'dostępu do swoich danych oraz otrzymania ich kopii;',
-        'sprostowania danych;',
-        'usunięcia danych, w tym usunięcia konta;',
-        'ograniczenia przetwarzania;',
-        'przenoszenia danych;',
-        'wniesienia sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie Administratora;',
-        'wycofania zgody w dowolnym momencie;',
-        'wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl).',
-      ],
-      closing: [
-        `W celu skorzystania z powyższych praw, w tym usunięcia konta wraz ze wszystkimi danymi, należy skontaktować się z Administratorem pod adresem ${PRIVACY_EMAIL}, korzystając z adresu e-mail przypisanego do konta.`,
+        'Dane konta i wszystko, co dodajesz w aplikacji: dopóki masz konto. Po prośbie o usunięcie konta kasujemy je w ciągu 30 dni.',
+        'Materiały wysłane do importu i jego wynik: najdłużej 7 dni, potem usuwamy je automatycznie.',
+        'Zapis prób importu: 30 dni, potem usuwamy go automatycznie.',
+        'Subskrypcja powiadomień: do wyłączenia powiadomień, wylogowania lub wygaśnięcia subskrypcji w przeglądarce.',
+        'Dzienniki serwera: nie dłużej niż 7 dni.',
+        'Kopie zapasowe bazy danych: do 14 dni. Po tym czasie usunięte dane znikają też z kopii.',
+        'Wiadomości wysłane na adres kontaktowy: do zakończenia sprawy, a potem najwyżej rok.',
       ],
     },
     {
-      title: '9. Dane pochodzące z konta Google',
+      title: '9. Dane z konta Google',
       paragraphs: [
-        'W przypadku logowania za pośrednictwem konta Google Administrator wykorzystuje wyłącznie imię, adres e-mail i zdjęcie profilowe Użytkownika, wyłącznie w celu uwierzytelnienia i wyświetlenia konta w Aplikacji. Korzystanie z informacji otrzymanych z interfejsów API Google jest zgodne z Google API Services User Data Policy, w tym z wymogami Limited Use. Dane te nie są udostępniane innym podmiotom, wykorzystywane w celach reklamowych ani wykorzystywane do trenowania modeli sztucznej inteligencji.',
+        'Jeśli logujesz się przez Google, używamy Twojego imienia, adresu e-mail i zdjęcia profilowego wyłącznie do logowania i pokazania Twojego konta w aplikacji. Korzystanie z danych otrzymanych z interfejsów Google jest zgodne z Google API Services User Data Policy, w tym z wymogami Limited Use. Nie udostępniamy tych danych innym, nie używamy ich do reklam ani do trenowania modeli AI.',
       ],
     },
     {
-      title: '10. Pliki cookie i pamięć urządzenia',
+      title: '10. Pliki cookie i pamięć przeglądarki',
       paragraphs: [
-        'Aplikacja zapisuje w pamięci przeglądarki wyłącznie informacje niezbędne do jej działania, w szczególności sesję logowania, język, motyw i ustawienia widoku. Clerk i Cloudflare mogą stosować niezbędne pliki cookie w celu uwierzytelniania i ochrony przed atakami. Administrator nie stosuje reklamowych ani analitycznych plików cookie.',
+        'Używamy tylko niezbędnych plików cookie i pamięci przeglądarki: do utrzymania sesji logowania (Clerk), ochrony przed atakami (Cloudflare) i zapamiętania Twoich ustawień. Nie używamy cookie reklamowych ani śledzących.',
       ],
     },
     {
-      title: '11. Wiek Użytkowników',
+      title: '11. Twoje prawa',
       paragraphs: [
-        `Aplikacja jest przeznaczona dla osób, które ukończyły 16 lat. W przypadku stwierdzenia, że konto zostało założone przez osobę młodszą, Administrator usunie je wraz z powiązanymi danymi. Rodzic lub opiekun prawny, który podejrzewa, że dziecko założyło konto, może skontaktować się z Administratorem pod adresem ${PRIVACY_EMAIL}.`,
+        'Masz prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przeniesienia oraz sprzeciwu wobec przetwarzania opartego na naszym prawnie uzasadnionym interesie. Zgodę na przetwarzanie danych o zdrowiu możesz w każdej chwili wycofać.',
+        `Aby skorzystać z tych praw, w tym usunąć konto razem ze wszystkimi danymi, napisz na ${CONTACT_EMAIL} z adresu przypisanego do konta.`,
+        'Masz też prawo złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl).',
       ],
     },
     {
-      title: '12. Bezpieczeństwo danych',
+      title: '12. Wiek',
       paragraphs: [
-        'Administrator stosuje odpowiednie środki techniczne i organizacyjne w celu ochrony danych osobowych. Połączenia z Aplikacją są szyfrowane (HTTPS), dostęp do danych jest ograniczony do konta, do którego należą, a dostęp do infrastruktury serwerowej ma wyłącznie Administrator.',
+        `Mealories jest dla osób, które mają co najmniej 16 lat. Jeśli dowiemy się, że konto założyła młodsza osoba, usuniemy je razem z danymi. Rodzic lub opiekun, który podejrzewa, że dziecko założyło konto, może napisać na ${CONTACT_EMAIL}.`,
       ],
     },
     {
-      title: '13. Zmiany Polityki prywatności',
+      title: '13. Bezpieczeństwo',
       paragraphs: [
-        'Administrator może zmieniać niniejszą Politykę prywatności, w szczególności w przypadku zmiany sposobu przetwarzania danych lub przepisów prawa. Aktualna wersja jest publikowana na tej stronie wraz z datą jej obowiązywania. O istotnych zmianach Użytkownicy zostaną poinformowani w Aplikacji.',
+        'Połączenia z serwisem są szyfrowane (HTTPS), dane konta są dostępne tylko dla jego właściciela, a dostęp do serwerów ma wyłącznie administrator.',
+      ],
+    },
+    {
+      title: '14. Zmiany polityki',
+      paragraphs: [
+        'O istotnych zmianach poinformujemy w aplikacji. Aktualna wersja jest zawsze dostępna na tej stronie.',
       ],
     },
   ],
@@ -145,126 +144,125 @@ const pl: PrivacyPolicy = {
 
 const en: PrivacyPolicy = {
   title: 'Mealories Privacy Policy',
-  effectiveDate: 'Effective as of 9 December 2026',
+  effectiveDate: 'Last updated: 9 December 2026',
   intro:
-    'This Privacy Policy sets out how personal data of users of the Mealories application, available at mealories.com and as a mobile application for Android (the "App"), is processed. It has been prepared in accordance with Regulation (EU) 2016/679 of the European Parliament and of the Council of 27 April 2016 (the "GDPR").',
+    'This policy describes what data Mealories (mealories.com and the Android app) collects, why we process it, who we share it with and what rights you have.',
   sections: [
     {
       title: '1. Data controller',
       paragraphs: [
-        'The controller of personal data is Dominik Dorawa, who operates the Mealories App (the "Controller").',
-        `For all matters relating to the processing of personal data, the Controller can be contacted at ${PRIVACY_EMAIL}. The Controller responds without undue delay and in any event within one month of receiving a request.`,
+        `The data controller is Dominik Dorawa, who runs Mealories. For anything related to personal data, write to ${CONTACT_EMAIL}. We reply without undue delay and within one month at the latest.`,
       ],
     },
     {
-      title: '2. Data processed and purposes of processing',
-      paragraphs: ['The Controller processes the following categories of personal data:'],
+      title: '2. What data we collect',
       items: [
-        'Account data: email address, name and account identifier. When a user signs in with a Google account, the Controller receives the user\'s name, email address and profile picture from Google. This data is processed to create and maintain the account, authenticate the user and protect the account against abuse.',
-        'Profile data: sex, age, height, body weight, target body weight, goal (weight loss, maintenance or weight gain), physical activity level and the calorie and macronutrient targets calculated from them. This data is processed solely to calculate the user\'s daily energy requirements. Users may set their targets manually instead.',
-        'User content: meal plan, recipes, products, shopping list and recipe photos, processed to provide the features of the App.',
-        'Recipe import data: text, links, screenshots, photos and PDF files submitted by the user for import, together with information about import attempts (date and outcome), processed to read the recipe and apply the daily import limit.',
-        'Notification data: the technical address of the browser push subscription, processed to inform the user that an import has finished, where the user has enabled notifications.',
-        'Technical data: IP address, browser and device information and request times, processed by hosting and authentication providers to ensure the operation and security of the App.',
+        'Account data: email address, name and your account ID at the sign-in provider.',
+        'Data from Google, if you sign in that way: name, email address and profile picture.',
+        'Profile and goal: sex, age, height, weight, target weight, goal (lose, maintain or gain weight), activity level and the calculated calorie and macronutrient targets.',
+        'What you add in the app: meal plan, recipes, products, shopping list and recipe photos.',
+        'Recipe import: the text, link, screenshots, photos or PDF file you send for import and a record of import attempts (when and with what result).',
+        'Notifications: if you turn them on, the technical subscription address of your browser.',
+        'App settings: language, theme and view settings, stored in your browser.',
+        'Technical data: IP address, browser information and server logs needed to run and protect the service.',
+        'Messages you send to our contact address.',
       ],
       closing: [
-        'The Controller does not display advertising, does not use analytics or tracking tools, does not sell personal data and does not profile users for marketing purposes.',
+        'We do not sell data or use it for advertising. We do not use third-party analytics or advertising tools.',
       ],
     },
     {
       title: '3. Health data',
       paragraphs: [
-        'Body weight, height, age and a weight loss goal may constitute data concerning health, which is subject to special protection under Article 9 GDPR. The Controller processes such data only on the basis of the user\'s explicit consent.',
-        'Consent is voluntary. Refusing consent does not prevent use of the App, as users may set their calorie and macronutrient targets manually. Consent may be withdrawn at any time without affecting the lawfulness of processing carried out before its withdrawal.',
+        'Weight, height, age and a weight loss goal can reveal information about your health, which the GDPR gives special protection (Article 9). That is why we process it only with your explicit consent and only to calculate your daily needs. Consent is voluntary: without it you can enter your calorie and macronutrient targets manually. You can withdraw consent at any time, which does not affect the lawfulness of earlier processing.',
       ],
     },
     {
-      title: '4. Legal bases for processing',
+      title: '4. Why we process data',
       items: [
-        'Article 6(1)(b) GDPR, necessity for the performance of the contract for the provision of electronic services: account management, meal plan, recipes, shopping list, photos, recipe import and notifications.',
-        'Article 9(2)(a) GDPR, the user\'s explicit consent: profile data that may constitute data concerning health.',
-        'Article 6(1)(f) GDPR, the Controller\'s legitimate interests: ensuring the security of the App, preventing abuse, applying import limits and creating backups.',
-      ],
-    },
-    {
-      title: '5. Recipients of data',
-      paragraphs: [
-        'The Controller entrusts the processing of personal data to processors acting on its instructions and only to the extent necessary to provide their services:',
-      ],
-      items: [
-        'Heroku (Salesforce, Inc.): application server and database, with data stored in the European Union.',
-        'Cloudflare, Inc.: website hosting, domain management and protection against network attacks.',
-        'Clerk, Inc.: user authentication and account management.',
-        'Google LLC: sign-in with a Google account, where the user chooses this method.',
-        'Supabase, Inc.: storage of recipe photos.',
-        'OpenRouter, Inc. and the artificial intelligence model providers to which OpenRouter forwards requests (in particular Anthropic PBC, OpenAI, L.L.C. and Google LLC): reading recipes from material submitted for import. These providers may retain submitted content for a limited period in accordance with their own terms.',
-        'Browser push notification providers (in particular Google LLC, Mozilla Corporation and Apple Inc.): delivery of notifications, the content of which is encrypted.',
+        'To create and run your account and let you sign in (Article 6(1)(b) GDPR).',
+        'To provide the meal plan, recipes, shopping list, recipe import and notifications you use (Article 6(1)(b) GDPR).',
+        'To calculate your daily needs from health data (Article 9(2)(a) GDPR, explicit consent).',
+        'To protect the service from abuse, apply daily import limits, make backups and fix errors (Article 6(1)(f) GDPR).',
+        'To reply to messages sent to our contact address (Article 6(1)(f) GDPR).',
       ],
       closing: [
-        'Users should not submit for import any material containing personal data of other persons.',
+        'Providing data is voluntary, but you cannot create an account without an email address, and the app cannot calculate your needs without profile data. We do not make decisions about you based solely on automated processing.',
       ],
     },
     {
-      title: '6. Transfers outside the European Economic Area',
-      paragraphs: [
-        'Some processors are established in the United States, and personal data may therefore be transferred outside the European Economic Area. Such transfers take place on the basis of the European Commission adequacy decision (EU-U.S. Data Privacy Framework), where the processor participates in it, or on the basis of standard contractual clauses adopted by the European Commission. Upon request, the Controller will indicate the safeguard applicable to a given processor.',
-      ],
-    },
-    {
-      title: '7. Retention periods',
+      title: '5. Who we share data with',
+      paragraphs: ['We use external providers that process data on our behalf:'],
       items: [
-        'Account data and user content: until the account is deleted.',
-        'Material submitted for import and the import result: no longer than 7 days, after which it is deleted automatically.',
-        'Information about import attempts: 30 days, after which it is deleted automatically.',
-        'Notification subscription: until notifications are disabled, the user signs out or the browser subscription expires.',
-        'Database backups: up to 7 days, with one weekly backup retained for up to 14 days. After this period, data deleted from the App is no longer present in backups.',
+        'Clerk: sign-in, sign-up and account security.',
+        'Heroku (Salesforce): application server and database in the EU region.',
+        'Cloudflare: website hosting, DNS, protection against attacks and forwarding of contact email.',
+        'Supabase: storage of recipe photos.',
+        'OpenRouter and the AI model providers it forwards requests to (for example Anthropic, OpenAI, Google): reading a recipe from the material you send for import. Providers may keep this content for a short time under their own rules, so do not send material containing other people\'s data for import.',
+        'Browser push services (for example Google, Mozilla, Apple): delivering notifications. Their content is encrypted.',
+        'Google: only if you choose to sign in with Google.',
       ],
     },
     {
-      title: '8. User rights',
-      paragraphs: ['Users have the right to:'],
+      title: '6. Transfers outside Europe',
+      paragraphs: [
+        'Some providers process data in the United States. Such transfers are based on the EU-U.S. Data Privacy Framework or on standard contractual clauses approved by the European Commission.',
+      ],
+    },
+    {
+      title: '7. What other users can see',
+      paragraphs: [
+        'Recipes you mark as public, together with their photos, are visible to other Mealories users. Your name and email address are not shown with them. Everything else, including your profile, goals and meal plan, is visible only to you.',
+      ],
+    },
+    {
+      title: '8. How long we keep data',
       items: [
-        'access their data and obtain a copy of it;',
-        'rectification of their data;',
-        'erasure of their data, including deletion of their account;',
-        'restriction of processing;',
-        'data portability;',
-        'object to processing based on the Controller\'s legitimate interests;',
-        'withdraw consent at any time;',
-        'lodge a complaint with the President of the Personal Data Protection Office in Poland (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl) or with the supervisory authority in their EU Member State.',
-      ],
-      closing: [
-        `To exercise these rights, including deletion of the account together with all associated data, users should contact the Controller at ${PRIVACY_EMAIL} from the email address linked to their account.`,
+        'Account data and everything you add in the app: as long as you have an account. After you ask us to delete your account, we delete it within 30 days.',
+        'Material sent for import and its result: up to 7 days, then deleted automatically.',
+        'Record of import attempts: 30 days, then deleted automatically.',
+        'Notification subscription: until you turn notifications off, sign out or the browser subscription expires.',
+        'Server logs: no longer than 7 days.',
+        'Database backups: up to 14 days. After that, deleted data is also gone from backups.',
+        'Messages sent to our contact address: until the matter is resolved, then at most one year.',
       ],
     },
     {
-      title: '9. Data received from Google accounts',
+      title: '9. Google account data',
       paragraphs: [
-        'Where a user signs in with a Google account, the Controller uses only the user\'s name, email address and profile picture, solely to authenticate the user and display the account in the App. The App\'s use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. This data is not shared with third parties, used for advertising or used to train artificial intelligence models.',
+        'If you sign in with Google, we use your name, email address and profile picture only to sign you in and show your account in the app. Mealories\' use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. We do not share this data with others or use it for advertising or to train AI models.',
       ],
     },
     {
-      title: '10. Cookies and device storage',
+      title: '10. Cookies and browser storage',
       paragraphs: [
-        'The App stores in the browser only information necessary for its operation, in particular the sign-in session, language, theme and view settings. Clerk and Cloudflare may use strictly necessary cookies for authentication and protection against attacks. The Controller does not use advertising or analytics cookies.',
+        'We use only strictly necessary cookies and browser storage: to keep you signed in (Clerk), to protect against attacks (Cloudflare) and to remember your settings. We do not use advertising or tracking cookies.',
       ],
     },
     {
-      title: '11. Age of users',
+      title: '11. Your rights',
       paragraphs: [
-        `The App is intended for persons aged 16 or over. If the Controller becomes aware that an account has been created by a younger person, it will delete the account together with the associated data. A parent or legal guardian who believes that a child has created an account may contact the Controller at ${PRIVACY_EMAIL}.`,
+        'You have the right to access your data, rectify it, erase it, restrict its processing, port it and object to processing based on our legitimate interests. You can withdraw consent to the processing of health data at any time.',
+        `To use these rights, including deleting your account with all its data, write to ${CONTACT_EMAIL} from the email address linked to your account.`,
+        'You also have the right to lodge a complaint with the Polish data protection authority, the President of the Personal Data Protection Office (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl), or with the authority in your EU country.',
       ],
     },
     {
-      title: '12. Data security',
+      title: '12. Age',
       paragraphs: [
-        'The Controller applies appropriate technical and organisational measures to protect personal data. Connections to the App are encrypted (HTTPS), access to data is limited to the account to which it belongs, and only the Controller has access to the server infrastructure.',
+        `Mealories is for people aged 16 or over. If we learn that a younger person has created an account, we will delete it together with its data. A parent or guardian who believes their child has created an account can write to ${CONTACT_EMAIL}.`,
       ],
     },
     {
-      title: '13. Changes to this Privacy Policy',
+      title: '13. Security',
       paragraphs: [
-        'The Controller may amend this Privacy Policy, in particular in the event of changes to the way data is processed or to applicable law. The current version is published on this page together with its effective date. Users will be informed of material changes in the App.',
+        'Connections to the service are encrypted (HTTPS), account data is available only to its owner, and only the administrator has access to the servers.',
+      ],
+    },
+    {
+      title: '14. Changes to this policy',
+      paragraphs: [
+        'We will tell you about important changes in the app. The current version is always available on this page.',
       ],
     },
   ],
