@@ -244,8 +244,8 @@ export function Login({ mode = 'sign-in', error = null }: LoginProps) {
 
         {step === 'form' ? (
           <>
-            <div className="flex-1 flex flex-col justify-center py-8">
-              <h1 className="font-headline font-extrabold tracking-tight text-[clamp(38px,12vw,52px)] leading-[1.02]">
+            <div className="flex-1 flex flex-col justify-center py-[clamp(8px,3dvh,32px)]">
+              <h1 className="font-headline font-extrabold tracking-tight text-[clamp(28px,min(12vw,4.5dvh),52px)] leading-[1.02]">
                 {HEADLINE_LINES.map((line, index) => (
                   <Fragment key={line}>
                     {index > 0 && ' '}
