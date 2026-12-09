@@ -37,6 +37,7 @@ function AppRoutes() {
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !userId) {
       clearSession();
+      if (isLoaded && !isSignedIn) forgetSubscription().catch(() => undefined);
       return;
     }
     let active = true;

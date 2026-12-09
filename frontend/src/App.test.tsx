@@ -59,6 +59,7 @@ describe('App', () => {
     render(<App />);
 
     expect(screen.getByText(t('auth.loading'))).toBeTruthy();
+    expect(forgetSubscription).not.toHaveBeenCalled();
   });
 
   it('shows sign-up to visitors on a device that never signed in', async () => {
@@ -68,6 +69,7 @@ describe('App', () => {
 
     expect(await screen.findByText('login-sign-up')).toBeTruthy();
     expect(window.location.pathname).toBe('/sign-up');
+    expect(forgetSubscription).toHaveBeenCalled();
     expect(screen.getByTestId('user').textContent).toBe('signed-out');
   });
 
