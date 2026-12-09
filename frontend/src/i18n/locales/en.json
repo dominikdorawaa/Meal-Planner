@@ -909,5 +909,9 @@
   "auth.headline.line1": "Know",
   "auth.headline.line2": "what you'll eat",
   "auth.headline.line3": "before",
-  "auth.headline.line4": "you're hungry."
+  "auth.headline.line4": "you're hungry.",
+  "privacy.back": "Back",
+  "privacy.language": "Privacy policy language",
+  "privacy.link": "Privacy policy",
+  "privacy.contact": "Privacy contact"
 }

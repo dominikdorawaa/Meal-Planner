@@ -139,4 +139,12 @@ describe('App', () => {
     expect(clerk.signOut).toHaveBeenCalledOnce();
     expect(await screen.findByText('login-sign-in')).toBeTruthy();
   });
+
+  it('shows the privacy policy without signing in', () => {
+    window.history.pushState({}, '', '/privacy');
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Polityka prywatności Mealories' })).toBeTruthy();
+  });
 });

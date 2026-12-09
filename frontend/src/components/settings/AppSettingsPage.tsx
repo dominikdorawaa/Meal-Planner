@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getLanguage, setLanguage, t, type Language } from '../../i18n';
 import { ProductDataAttribution } from '../ProductDataAttribution';
 import { ChoiceList } from './ChoiceList';
@@ -51,6 +52,9 @@ export function AppSettingsPage({ depth, onBack }: AppSettingsPageProps) {
       <div className="mt-10">
         <ProductDataAttribution />
       </div>
+      <Link to="/privacy" className="mt-6 block px-1 text-[13px] font-semibold text-primary underline underline-offset-2">
+        {t('privacy.link')}
+      </Link>
     </SettingsPage>
   );
 }
