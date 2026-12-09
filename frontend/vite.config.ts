@@ -68,18 +68,11 @@ export default defineConfig({
         navigateFallback: '/index.html',
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com',
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'google-fonts-stylesheets'
-            }
-          },
-          {
-            urlPattern: ({ url }) => url.origin === 'https://fonts.gstatic.com',
+            urlPattern: ({ request, sameOrigin }) => request.destination === 'font' && sameOrigin,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'google-fonts-files',
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: 'fonts',
+              cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 30, maxAgeSeconds: ONE_YEAR_IN_SECONDS }
             }
           },
