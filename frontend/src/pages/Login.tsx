@@ -108,6 +108,7 @@ export function Login({ mode = 'sign-in', error = null }: LoginProps) {
     const params = { strategy: 'oauth_google' as const, redirectUrl: DESTINATIONS[mode], redirectCallbackUrl: SSO_CALLBACK_PATH };
     const { error: ssoError } = signingUp ? await signUp.sso(params) : await signIn.sso(params);
     if (ssoError) fail(ssoError);
+    else setBusy(null);
   };
 
   const signInWithPassword = async () => {
@@ -271,47 +272,47 @@ export function Login({ mode = 'sign-in', error = null }: LoginProps) {
                 ))}
               </div>
 
-                <div className="mt-3.5">
-                  <GoogleButton onClick={() => void continueWithGoogle()} busy={busy === 'google'} disabled={busy !== null} />
-                </div>
+              <div className="mt-3.5">
+                <GoogleButton onClick={() => void continueWithGoogle()} busy={busy === 'google'} disabled={busy !== null} />
+              </div>
 
-                <div role="separator" className="my-4 flex items-center gap-3 text-xs text-on-surface-variant before:h-px before:flex-1 before:bg-surface-container-highest after:h-px after:flex-1 after:bg-surface-container-highest">
-                  {t('auth.orEmail')}
-                </div>
+              <div role="separator" className="my-4 flex items-center gap-3 text-xs text-on-surface-variant before:h-px before:flex-1 before:bg-surface-container-highest after:h-px after:flex-1 after:bg-surface-container-highest">
+                {t('auth.orEmail')}
+              </div>
 
-                <div className="flex flex-col gap-2">
-                  <AuthField
-                    label={t('auth.email')}
-                    type="email"
-                    value={email}
-                    onValueChange={value => {
-                      setEmail(value);
-                      if (errors.email) setErrors(current => ({ ...current, email: undefined }));
-                    }}
-                    onBlur={() => setTouched(current => ({ ...current, email: true }))}
-                    error={shownErrors.email}
-                    autoComplete={signingUp ? 'email' : 'username'}
-                    inputMode="email"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                  />
-                  <AuthField
-                    label={t('auth.password')}
-                    type="password"
-                    value={password}
-                    onValueChange={value => {
-                      setPassword(value);
-                      if (errors.password) setErrors(current => ({ ...current, password: undefined }));
-                    }}
-                    onFocus={() => setPasswordFocused(true)}
-                    onBlur={() => setTouched(current => ({ ...current, password: true }))}
-                    error={shownErrors.password}
-                    hint={signingUp && passwordFocused ? <PasswordRule met={password.length >= MIN_PASSWORD_LENGTH} /> : undefined}
-                    autoComplete={signingUp ? 'new-password' : 'current-password'}
-                    enterKeyHint="go"
-                  />
-                </div>
+              <div className="flex flex-col gap-2">
+                <AuthField
+                  label={t('auth.email')}
+                  type="email"
+                  value={email}
+                  onValueChange={value => {
+                    setEmail(value);
+                    if (errors.email) setErrors(current => ({ ...current, email: undefined }));
+                  }}
+                  onBlur={() => setTouched(current => ({ ...current, email: true }))}
+                  error={shownErrors.email}
+                  autoComplete={signingUp ? 'email' : 'username'}
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                />
+                <AuthField
+                  label={t('auth.password')}
+                  type="password"
+                  value={password}
+                  onValueChange={value => {
+                    setPassword(value);
+                    if (errors.password) setErrors(current => ({ ...current, password: undefined }));
+                  }}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setTouched(current => ({ ...current, password: true }))}
+                  error={shownErrors.password}
+                  hint={signingUp && passwordFocused ? <PasswordRule met={password.length >= MIN_PASSWORD_LENGTH} /> : undefined}
+                  autoComplete={signingUp ? 'new-password' : 'current-password'}
+                  enterKeyHint="go"
+                />
+              </div>
 
               {!signingUp && (
                 <button

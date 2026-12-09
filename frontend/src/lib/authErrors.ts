@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n';
 
-export type AuthErrorField = 'name' | 'email' | 'password' | 'code';
+export type AuthErrorField = 'email' | 'password' | 'code';
 
 export interface AuthError {
   field?: AuthErrorField;

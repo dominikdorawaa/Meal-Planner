@@ -22,8 +22,7 @@ export function getLanguage(): Language {
 }
 
 export function languageFromDevice(preferred: readonly string[]): Language {
-  const first = preferred.find(Boolean)?.toLowerCase();
-  if (!first) return DEFAULT_LANGUAGE;
+  const first = preferred.find(Boolean)?.toLowerCase() ?? '';
   return first.startsWith('pl') ? 'pl' : 'en';
 }
 

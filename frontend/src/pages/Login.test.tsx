@@ -442,6 +442,7 @@ describe('Login screen', () => {
     await click('Kontynuuj z Google')
 
     expect(signInMethods().sso).toHaveBeenCalledWith({ strategy: 'oauth_google', redirectUrl: '/', redirectCallbackUrl: '/sso-callback' })
+    expect(screen.getByRole('button', { name: 'Kontynuuj z Google' }).hasAttribute('disabled')).toBe(false)
 
     cleanup()
     renderAt('/sign-up')
