@@ -909,5 +909,17 @@
   "auth.headline.line1": "Wiesz,",
   "auth.headline.line2": "co zjesz,",
   "auth.headline.line3": "zanim",
-  "auth.headline.line4": "zgłodniejesz."
+  "auth.headline.line4": "zgłodniejesz.",
+  "onboarding.body.consent": "Zgadzam się na przetwarzanie moich danych o zdrowiu do wyliczenia planu.",
+  "onboarding.body.consentHint": "Wiek, płeć, wzrost, waga, cel i aktywność mogą mówić o Twoim zdrowiu. Zgodę możesz wycofać w ustawieniach.",
+  "onboarding.body.consentPrivacy": "Polityka prywatności",
+  "settings.privacy": "Prywatność",
+  "settings.privacy.healthConsent": "Zgoda na dane o zdrowiu",
+  "settings.privacy.healthConsentGiven": "Udzielona {date}",
+  "settings.privacy.withdraw": "Wycofaj zgodę na dane o zdrowiu",
+  "settings.privacy.withdrawTitle": "Wycofać zgodę na dane o zdrowiu?",
+  "settings.privacy.withdrawText": "Usuniemy z profilu wiek, płeć, wzrost, wagę, cel, aktywność i wyliczone cele. Żeby dalej korzystać z planu, przejdziesz konfigurację od nowa i ponownie wyrazisz zgodę.",
+  "settings.privacy.withdrawConfirm": "Wycofaj zgodę",
+  "settings.privacy.withdrawFailed": "Nie udało się wycofać zgody. Spróbuj ponownie.",
+  "settings.privacy.policy": "Polityka prywatności"
 }

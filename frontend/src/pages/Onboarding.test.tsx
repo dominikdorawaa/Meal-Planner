@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   getProfile: vi.fn(),
   updateProfile: vi.fn(),
+  giveHealthConsent: vi.fn(),
   refreshProfile: vi.fn(),
   navigate: vi.fn(),
   firstName: null as string | null,
@@ -20,7 +21,7 @@ vi.mock('@clerk/react', () => ({
 vi.mock('../lib/apiClient', () => ({
   api: {
     auth: { getUser: mocks.getUser },
-    profile: { get: mocks.getProfile, update: mocks.updateProfile },
+    profile: { get: mocks.getProfile, update: mocks.updateProfile, giveHealthConsent: mocks.giveHealthConsent },
   },
 }))
 
@@ -43,7 +44,17 @@ function renderOnboarding() {
   )
 }
 
+function consentBox() {
+  return screen.queryByRole('checkbox', { name: /^(Zgadzam się|I agree)/ }) as HTMLInputElement | null
+}
+
+function giveConsent() {
+  const box = consentBox()
+  if (box && !box.checked) fireEvent.click(box)
+}
+
 function next() {
+  giveConsent()
   fireEvent.click(screen.getByRole('button', { name: /^(Dalej|Pokaż mój cel)$/ }))
 }
 
@@ -70,6 +81,7 @@ beforeEach(() => {
   mocks.getUser.mockReturnValue({ userId: 'user-1' })
   mocks.getProfile.mockResolvedValue(null)
   mocks.updateProfile.mockResolvedValue({})
+  mocks.giveHealthConsent.mockResolvedValue({})
   mocks.refreshProfile.mockResolvedValue(undefined)
 })
 
@@ -310,6 +322,73 @@ describe('Onboarding guided setup', () => {
   })
 })
 
+describe('Onboarding health data consent', () => {
+  it('asks for consent on the body step before going further', () => {
+    renderOnboarding()
+    next()
+
+    const box = consentBox()
+    expect(box?.checked).toBe(false)
+    expect(screen.getByText('Zgadzam się na przetwarzanie moich danych o zdrowiu do wyliczenia planu.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Polityka prywatności' }).getAttribute('href')).toBe('/privacy')
+    const dalej = screen.getByRole('button', { name: 'Dalej' }) as HTMLButtonElement
+    expect(dalej.disabled).toBe(true)
+
+    fireEvent.click(box as HTMLInputElement)
+
+    expect(dalej.disabled).toBe(false)
+    fireEvent.click(dalej)
+    expect(heading()).toBe('Ile chcesz schudnąć?')
+  })
+
+  it('does not ask for consent on the goal step', () => {
+    renderOnboarding()
+
+    expect(consentBox()).toBeNull()
+    expect((screen.getByRole('button', { name: 'Dalej' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('remembers the consent with the rest of the progress', () => {
+    renderOnboarding()
+    next()
+    giveConsent()
+    cleanup()
+
+    renderOnboarding()
+    expect(consentBox()?.checked).toBe(true)
+  })
+
+  it('goes back to the body step when saved progress has no consent', () => {
+    localStorage.setItem('mp_onboarding_draft', JSON.stringify({ step: 'day', goal: 'maintain', profile: { weight: 80 }, targetTouched: false }))
+
+    renderOnboarding()
+
+    expect(heading()).toBe('Opowiedz nam o sobie')
+    expect(consentBox()?.checked).toBe(false)
+  })
+
+  it('records the consent before saving the profile', async () => {
+    renderOnboarding()
+    for (let index = 0; index < 5; index += 1) next()
+    await finish()
+
+    expect(mocks.giveHealthConsent).toHaveBeenCalledOnce()
+    expect(mocks.giveHealthConsent.mock.invocationCallOrder[0]).toBeLessThan(mocks.updateProfile.mock.invocationCallOrder[0])
+    expect(mocks.navigate).toHaveBeenCalledWith('/')
+  })
+
+  it('does not save the profile when the consent cannot be recorded', async () => {
+    mocks.giveHealthConsent.mockRejectedValue(new Error('Server error (500)'))
+    renderOnboarding()
+    for (let index = 0; index < 5; index += 1) next()
+    await finish()
+
+    expect(mocks.updateProfile).not.toHaveBeenCalled()
+    expect(alertMock).toHaveBeenCalledWith(t('onboarding.profileSaveFailed'))
+    expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+})
+
 describe('Onboarding saving', () => {
   async function goToResultAndFinish() {
     renderOnboarding()
@@ -332,7 +411,10 @@ describe('Onboarding saving', () => {
     setLanguage('en')
     mocks.updateProfile.mockRejectedValue(new Error('Server error (500)'))
     renderOnboarding()
-    for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole('button', { name: /^(Next|Show my goal)$/ }))
+    for (let index = 0; index < 5; index += 1) {
+      giveConsent()
+      fireEvent.click(screen.getByRole('button', { name: /^(Next|Show my goal)$/ }))
+    }
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Plan today/ }))
     })

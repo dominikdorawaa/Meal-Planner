@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { useAppData } from '../lib/AppDataContext';
 import { t, type MessageKey } from '../i18n';
@@ -21,9 +21,11 @@ type Draft = {
   goal: WeightGoal;
   profile: SettingsProfile;
   targetTouched: boolean;
+  healthConsent: boolean;
 };
 
 const DRAFT_KEY = 'mp_onboarding_draft';
+const STEPS_BEFORE_CONSENT: Step[] = ['goal', 'body'];
 const HEALTHY_BMI = 18.5;
 const SUGGESTED_CHANGE = 0.05;
 
@@ -58,11 +60,13 @@ function healthyMinimum(height: number): number {
 }
 
 function initialDraft(): Draft {
-  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false };
+  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false, healthConsent: false };
   try {
     const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
     if (!stored || !stored.step || !stored.goal || !stored.profile) return fallback;
-    return { step: stored.step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true };
+    const healthConsent = stored.healthConsent === true;
+    const step = healthConsent || STEPS_BEFORE_CONSENT.includes(stored.step) ? stored.step : 'body';
+    return { step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true, healthConsent };
   } catch {
     return fallback;
   }
@@ -109,7 +113,7 @@ export function Onboarding() {
   const untouchedDraft = useRef(draft);
   const [overlay, setOverlay] = useState<'breakdown' | null>(null);
   const [loading, setLoading] = useState(false);
-  const { step, goal, profile, targetTouched } = draft;
+  const { step, goal, profile, targetTouched, healthConsent } = draft;
 
   useEffect(() => {
     if (hasStoredDraft() || !api.auth.getUser()) return;
@@ -164,7 +168,9 @@ export function Onboarding() {
       return false;
     }
     setLoading(true);
-    const result = await Promise.resolve(api.profile.update({ id: user.userId, ...data })).catch((error: unknown) => ({ error }));
+    const result = await Promise.resolve(api.profile.giveHealthConsent())
+      .then(() => api.profile.update({ id: user.userId, ...data }))
+      .catch((error: unknown) => ({ error }));
     if (result && typeof result === 'object' && 'error' in result && result.error) {
       console.error('Profile save failed:', result.error);
       alert(t('onboarding.profileSaveFailed'));
@@ -238,6 +244,21 @@ export function Onboarding() {
         </Row>
       </SettingsGroup>
       <p className="mt-2 px-1 text-[13px] text-on-surface-variant">{t('settings.weight.typeHint')}</p>
+      <label className="mt-5 flex items-start gap-3 rounded-[18px] bg-surface-container-lowest p-4 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={healthConsent}
+          onChange={event => setDraft(current => ({ ...current, healthConsent: event.target.checked }))}
+          className="mt-0.5 w-5 h-5 shrink-0 accent-[var(--color-primary)]"
+        />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-semibold leading-snug text-on-surface">{t('onboarding.body.consent')}</span>
+          <span className="block mt-1 text-[13px] leading-snug text-on-surface-variant">
+            {t('onboarding.body.consentHint')}{' '}
+            <Link to="/privacy" className="text-on-surface underline underline-offset-2">{t('onboarding.body.consentPrivacy')}</Link>
+          </span>
+        </span>
+      </label>
     </>
   );
 
@@ -377,7 +398,7 @@ export function Onboarding() {
               {loading ? t('onboarding.saving') : t('onboarding.result.start')}
             </PrimaryButton>
           ) : (
-            <PrimaryButton onClick={next} icon="arrow_forward">
+            <PrimaryButton onClick={next} disabled={step === 'body' && !healthConsent} icon="arrow_forward">
               {step === 'training' ? t('onboarding.showGoal') : t('onboarding.next')}
             </PrimaryButton>
           )}

@@ -909,5 +909,17 @@
   "auth.headline.line1": "Know",
   "auth.headline.line2": "what you'll eat",
   "auth.headline.line3": "before",
-  "auth.headline.line4": "you're hungry."
+  "auth.headline.line4": "you're hungry.",
+  "onboarding.body.consent": "I agree to the processing of my health data to calculate my plan.",
+  "onboarding.body.consentHint": "Age, sex, height, weight, goal and activity can say something about your health. You can withdraw consent in the settings.",
+  "onboarding.body.consentPrivacy": "Privacy policy",
+  "settings.privacy": "Privacy",
+  "settings.privacy.healthConsent": "Health data consent",
+  "settings.privacy.healthConsentGiven": "Given on {date}",
+  "settings.privacy.withdraw": "Withdraw health data consent",
+  "settings.privacy.withdrawTitle": "Withdraw health data consent?",
+  "settings.privacy.withdrawText": "We will remove your age, sex, height, weight, goal, activity and calculated targets from your profile. To keep using the plan, you will go through the setup again and give consent once more.",
+  "settings.privacy.withdrawConfirm": "Withdraw consent",
+  "settings.privacy.withdrawFailed": "Could not withdraw consent. Please try again.",
+  "settings.privacy.policy": "Privacy policy"
 }

@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { AppDataProvider, useAppData } from './AppDataContext'
 import { ApiError } from './apiClient'
 
+const CONSENT = '2026-12-09T10:00:00Z'
+
 const mocks = vi.hoisted(() => ({
   getProfile: vi.fn(),
   updateProfile: vi.fn(),
@@ -72,7 +74,7 @@ function text(testId: string) {
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  mocks.getProfile.mockResolvedValue({ target_kcal: 2000, meal_config: JSON.stringify(oldConfig), visible_meals: '["breakfast","lunch"]' })
+  mocks.getProfile.mockResolvedValue({ target_kcal: 2000, health_consent_at: CONSENT, meal_config: JSON.stringify(oldConfig), visible_meals: '["breakfast","lunch"]' })
   mocks.getRecipes.mockResolvedValue([])
   mocks.getMeals.mockResolvedValue([])
   mocks.getRecentMeals.mockResolvedValue([])
@@ -195,6 +197,14 @@ describe('AppDataProvider loading', () => {
     await waitForLoad()
 
     expect(text('profile')).toBe('null')
+    expect(text('status')).toBe('needsOnboarding')
+  })
+
+  it('needs onboarding when the user has not consented to processing health data', async () => {
+    mocks.getProfile.mockResolvedValue({ target_kcal: 2000, health_consent_at: null })
+    renderProvider()
+    await waitForLoad()
+
     expect(text('status')).toBe('needsOnboarding')
   })
 
@@ -344,14 +354,14 @@ describe('AppDataProvider saveProfile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(text('meal-names')).toBe('Late lunch, Early breakfast'))
-    expect(JSON.parse(text('profile') ?? '')).toEqual({ target_kcal: 2000, meal_config: newConfig, visible_meals: ['lunch', 'breakfast'] })
+    expect(JSON.parse(text('profile') ?? '')).toEqual({ target_kcal: 2000, health_consent_at: CONSENT, meal_config: newConfig, visible_meals: ['lunch', 'breakfast'] })
     expect(mocks.updateProfile).toHaveBeenCalledWith(changes)
     expect(mocks.getProfile).toHaveBeenCalledTimes(1)
   })
 
   it('becomes ready once a calorie goal is saved after a failed start', async () => {
     mocks.getProfile.mockRejectedValue(new TypeError('Failed to fetch'))
-    mocks.updateProfile.mockResolvedValue({ target_kcal: 1800 })
+    mocks.updateProfile.mockResolvedValue({ target_kcal: 1800, health_consent_at: CONSENT })
     renderProvider({ changes: { target_kcal: 1800 } })
     await waitForLoad()
     expect(text('status')).toBe('failed')

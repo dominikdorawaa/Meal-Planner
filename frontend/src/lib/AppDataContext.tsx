@@ -93,9 +93,9 @@ async function fetchProfile(): Promise<{ fetch: ProfileFetch, data: unknown }> {
   }
 }
 
-function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: number } | null): ProfileStatus {
+function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: number; health_consent_at?: string | null } | null): ProfileStatus {
   if (fetch !== 'loaded') return fetch;
-  return (profile?.target_kcal ?? 0) > 0 ? 'ready' : 'needsOnboarding';
+  return (profile?.target_kcal ?? 0) > 0 && profile?.health_consent_at ? 'ready' : 'needsOnboarding';
 }
 
 function uniqueListRecipes(entries: any[]) {
