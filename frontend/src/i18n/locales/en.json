@@ -924,5 +924,9 @@
   "privacy.back": "Back",
   "privacy.language": "Privacy policy language",
   "privacy.link": "Privacy policy",
-  "privacy.contact": "Privacy contact"
+  "privacy.contact": "Privacy contact",
+  "healthConsent.title": "We need your consent",
+  "healthConsent.text": "We calculate your plan from your age, sex, height, weight, goal and activity. This data can say something about your health, so we process it only with your explicit consent. Your plan and targets stay the same.",
+  "healthConsent.save": "Save consent",
+  "healthConsent.failed": "Could not save your consent. Please try again."
 }

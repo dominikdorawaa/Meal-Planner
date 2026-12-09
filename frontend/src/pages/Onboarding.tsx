@@ -22,6 +22,7 @@ type Draft = {
   profile: SettingsProfile;
   targetTouched: boolean;
   healthConsent: boolean;
+  owner: string;
 };
 
 const DRAFT_KEY = 'mp_onboarding_draft';
@@ -59,14 +60,19 @@ function healthyMinimum(height: number): number {
   return Math.ceil(HEALTHY_BMI * (height / 100) ** 2);
 }
 
+function currentOwner(): string {
+  return api.auth.getUser()?.userId ?? '';
+}
+
 function initialDraft(): Draft {
-  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false, healthConsent: false };
+  const owner = currentOwner();
+  const fallback: Draft = { step: 'goal', goal: 'reduce', profile: { ...toSettingsProfile({ weight: 70 }), is_manual_macros: false }, targetTouched: false, healthConsent: false, owner };
   try {
     const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
-    if (!stored || !stored.step || !stored.goal || !stored.profile) return fallback;
+    if (!stored || !stored.step || !stored.goal || !stored.profile || stored.owner !== owner) return fallback;
     const healthConsent = stored.healthConsent === true;
     const step = healthConsent || STEPS_BEFORE_CONSENT.includes(stored.step) ? stored.step : 'body';
-    return { step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true, healthConsent };
+    return { step, goal: stored.goal, profile: toSettingsProfile(stored.profile as unknown as Record<string, unknown>), targetTouched: stored.targetTouched === true, healthConsent, owner };
   } catch {
     return fallback;
   }
@@ -74,7 +80,8 @@ function initialDraft(): Draft {
 
 function hasStoredDraft(): boolean {
   try {
-    return localStorage.getItem(DRAFT_KEY) !== null;
+    const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
+    return stored?.owner === currentOwner();
   } catch {
     return false;
   }

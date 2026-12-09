@@ -3,13 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppData } from '../lib/AppDataContext';
 import { hasNewShare } from '../lib/sharedRecipe';
 
-const HELD_PATHS = ['/login', '/onboarding'];
+const HELD_PATHS = ['/login', '/onboarding', '/health-consent'];
 
 export function SharedRecipeRedirect() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { profileStatus } = useAppData();
-  const held = HELD_PATHS.includes(pathname) || profileStatus === 'loading' || profileStatus === 'needsOnboarding';
+  const held = HELD_PATHS.includes(pathname) || profileStatus === 'loading' || profileStatus === 'needsOnboarding' || profileStatus === 'needsConsent';
   const failed = new URLSearchParams(search).get('share') === 'failed';
 
   const openImport = useEffectEvent((shareFailed: boolean) => {

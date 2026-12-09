@@ -359,11 +359,22 @@ describe('Onboarding health data consent', () => {
   })
 
   it('goes back to the body step when saved progress has no consent', () => {
-    localStorage.setItem('mp_onboarding_draft', JSON.stringify({ step: 'day', goal: 'maintain', profile: { weight: 80 }, targetTouched: false }))
+    localStorage.setItem('mp_onboarding_draft', JSON.stringify({ step: 'day', goal: 'maintain', profile: { weight: 80 }, targetTouched: false, owner: 'user-1' }))
 
     renderOnboarding()
 
     expect(heading()).toBe('Opowiedz nam o sobie')
+    expect(consentBox()?.checked).toBe(false)
+  })
+
+  it('ignores progress and consent saved by another account on this device', () => {
+    localStorage.setItem('mp_onboarding_draft', JSON.stringify({ step: 'day', goal: 'maintain', profile: { weight: 80 }, targetTouched: false, healthConsent: true, owner: 'user-2' }))
+
+    renderOnboarding()
+
+    expect(heading()).toBe('Co chcesz osiągnąć?')
+    expect(mocks.getProfile).toHaveBeenCalled()
+    next()
     expect(consentBox()?.checked).toBe(false)
   })
 

@@ -200,12 +200,12 @@ describe('AppDataProvider loading', () => {
     expect(text('status')).toBe('needsOnboarding')
   })
 
-  it('needs onboarding when the user has not consented to processing health data', async () => {
+  it('asks for consent when the user has a plan but has not consented to processing health data', async () => {
     mocks.getProfile.mockResolvedValue({ target_kcal: 2000, health_consent_at: null })
     renderProvider()
     await waitForLoad()
 
-    expect(text('status')).toBe('needsOnboarding')
+    expect(text('status')).toBe('needsConsent')
   })
 
   it('needs onboarding when the profile has no calorie goal', async () => {

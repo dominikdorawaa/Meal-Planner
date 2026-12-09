@@ -5,7 +5,7 @@ import { profileMealTypes } from './mealTypes';
 import { sortRecipes } from './recipeFilters';
 import { useMealStore, type MealDays } from './useMealStore';
 
-export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'ready';
+export type ProfileStatus = 'loading' | 'failed' | 'needsOnboarding' | 'needsConsent' | 'ready';
 
 type ProfileFetch = 'loading' | 'failed' | 'loaded';
 
@@ -95,7 +95,8 @@ async function fetchProfile(): Promise<{ fetch: ProfileFetch, data: unknown }> {
 
 function resolveProfileStatus(fetch: ProfileFetch, profile: { target_kcal?: number; health_consent_at?: string | null } | null): ProfileStatus {
   if (fetch !== 'loaded') return fetch;
-  return (profile?.target_kcal ?? 0) > 0 && profile?.health_consent_at ? 'ready' : 'needsOnboarding';
+  if ((profile?.target_kcal ?? 0) <= 0) return 'needsOnboarding';
+  return profile?.health_consent_at ? 'ready' : 'needsConsent';
 }
 
 function uniqueListRecipes(entries: any[]) {

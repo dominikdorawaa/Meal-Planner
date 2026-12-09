@@ -924,5 +924,9 @@
   "privacy.back": "Wróć",
   "privacy.language": "Język polityki prywatności",
   "privacy.link": "Polityka prywatności",
-  "privacy.contact": "Kontakt w sprawie danych"
+  "privacy.contact": "Kontakt w sprawie danych",
+  "healthConsent.title": "Potrzebujemy Twojej zgody",
+  "healthConsent.text": "Twój plan liczymy z wieku, płci, wzrostu, wagi, celu i aktywności. Te dane mogą mówić o Twoim zdrowiu, dlatego przetwarzamy je tylko za Twoją wyraźną zgodą. Twój plan i cele zostają bez zmian.",
+  "healthConsent.save": "Zapisz zgodę",
+  "healthConsent.failed": "Nie udało się zapisać zgody. Spróbuj ponownie."
 }

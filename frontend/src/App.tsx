@@ -8,6 +8,7 @@ import AddRecipe from './pages/AddRecipe';
 import ImportRecipe from './pages/ImportRecipe';
 import { RecipeDetails } from './pages/RecipeDetails';
 import { Onboarding } from './pages/Onboarding';
+import { HealthConsent } from './pages/HealthConsent';
 import { Profile } from './pages/Profile';
 import { ProductDetails } from './pages/ProductDetails';
 import { Privacy } from './pages/Privacy';
@@ -134,6 +135,7 @@ function AppRoutes() {
         <Route path="/recipes" element={isLoggedIn ? <Recipes /> : <Navigate to={signedOut} />} />
         <Route path="/cart" element={isLoggedIn ? <ShoppingList /> : <Navigate to={signedOut} />} />
         <Route path="/onboarding" element={isLoggedIn ? <Onboarding /> : <Navigate to={signedOut} />} />
+        <Route path="/health-consent" element={isLoggedIn ? <HealthConsent /> : <Navigate to={signedOut} />} />
         <Route path="/profile" element={isLoggedIn ? <Profile /> : <Navigate to={signedOut} />} />
       </Routes>
     </AppDataProvider>
